@@ -6,9 +6,17 @@ import { createSky, fogRange } from './sky';
 import { LIGHTING } from './lighting';
 import { searchableBuildings } from './navigation';
 import * as THREE from 'three';
+import { bindMapNavigation } from './scene-navigation';
+import {
+  MIN_ORBIT_DISTANCE,
+  MAX_ORBIT_DISTANCE,
+  liftAboveGround,
+} from './map-navigation';
+import { orbitSurfaceDistance } from './orbit-surface';
+import { createNavigationGround } from './navigation-ground';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createConvexCulling } from './convex-culling';
-import type { CameraSnapshot } from './share';
+import { restoreSubjectPivot, type CameraSnapshot } from './share';
 import { fetchJson } from './streaming';
 import {
   asset,
@@ -110,7 +118,7 @@ export function createScene(
   const canvas = renderer.domElement;
   canvas.setAttribute(
     'aria-label',
-    '广西大学三维校园，方向键平移，加减键缩放，Home返回全景',
+    '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景',
   );
   canvas.tabIndex = 0;
   host.appendChild(canvas);
@@ -118,8 +126,9 @@ export function createScene(
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
-  controls.minDistance = 18;
-  controls.maxDistance = 18000;
+  controls.screenSpacePanning = false;
+  controls.minDistance = MIN_ORBIT_DISTANCE;
+  controls.maxDistance = MAX_ORBIT_DISTANCE;
   controls.maxPolarAngle = Math.PI * 0.475;
   controls.minPolarAngle = 0.02;
   controls.mouseButtons = {
@@ -319,7 +328,7 @@ export function createScene(
     locale = value;
     canvas.setAttribute(
       'aria-label',
-      t('广西大学三维校园，方向键平移，加减键缩放，Home返回全景'),
+      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景'),
     );
     labels.setLocale(value);
   }
@@ -349,15 +358,51 @@ export function createScene(
     onHover: setHovered,
     onPick: (id) => focus(id),
   });
+  const terrain = createNavigationGround(ground.position.y);
+  const navigation = bindMapNavigation(
+    canvas,
+    camera,
+    controls,
+    terrain,
+    (direction, far) => {
+      const roots = (baseRoot?.children ?? []).filter(
+        (root) =>
+          classify(root) === 'buildings' || root.name.startsWith('landmark-'),
+      );
+      for (const [key, root] of details.loaded)
+        if (detailLayer(key) === 'buildings' || key.startsWith('landmark-'))
+          roots.push(root);
+      return orbitSurfaceDistance(camera.position, direction, far, roots);
+    },
+    () => {
+      restoredPose = null;
+      tween = null;
+      autoFramed = false;
+      if (orbiting) setOrbit(false);
+      callbacks.onInteract();
+      dirty = true;
+    },
+    () => view('overview'),
+    lifecycle.signal,
+  );
   const highlight = new THREE.Group();
   scene.add(highlight);
-  function moveTo(target: THREE.Vector3, position: THREE.Vector3) {
+  function updateFlightCamera() {
+    liftAboveGround(camera.position, terrain);
+    controls.update();
+  }
+  function moveTo(
+    target: THREE.Vector3,
+    position: THREE.Vector3,
+    subject = Boolean(selected),
+  ) {
+    navigation.reset(subject);
     dirty = true;
     tween = null;
     if (reduced.matches) {
       controls.target.copy(target);
       camera.position.copy(position);
-      controls.update();
+      updateFlightCamera();
     } else
       tween = {
         from: camera.position.clone(),
@@ -368,10 +413,11 @@ export function createScene(
       };
   }
   function jumpTo(pose: { target: THREE.Vector3; position: THREE.Vector3 }) {
+    navigation.reset(Boolean(selected));
     tween = null;
     controls.target.copy(pose.target);
     camera.position.copy(pose.position);
-    controls.update();
+    updateFlightCamera();
     dirty = true;
   }
   function selectionRing(radius: number, center: number[], elevation: number) {
@@ -562,6 +608,7 @@ export function createScene(
   function getSnapshot(): CameraSnapshot {
     return {
       selected,
+      subjectPivot: navigation.subjectPivot,
       view: autoFramed && !orbiting ? selectedView : null,
       preset,
       position: camera.position.toArray() as CameraSnapshot['position'],
@@ -582,8 +629,10 @@ export function createScene(
     );
     tween = null;
     autoFramed = false;
+    navigation.reset(restoreSubjectPivot(restoredPose));
     controls.target.copy(target);
     camera.position.copy(target).addScaledVector(offset, distance);
+    liftAboveGround(camera.position, terrain, controls.target);
     controls.update();
     dirty = true;
   }
@@ -731,6 +780,8 @@ export function createScene(
     if (disposed) return;
     baseRoot = gltf.scene;
     scene.add(baseRoot);
+    terrain.attach(baseRoot);
+    liftAboveGround(camera.position, terrain, controls.target);
     updateLabelAnchors();
     matchGround(ground, baseRoot, {
       nightStyle,
@@ -829,50 +880,15 @@ export function createScene(
       overview();
       return;
     }
-    autoFramed = false;
-    if (v === 'top' || v === 'tilt' || v === 'north') composeViewport();
-    const pose = viewPose(v, controls.target, camera.position, {
-      min: controls.minDistance,
-      max: controls.maxDistance,
-    });
-    moveTo(pose.target, pose.position);
-  }
-  function onKey(e: KeyboardEvent) {
-    const dirs: Record<string, [number, number]> = {
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-    };
-    if (dirs[e.key]) {
-      e.preventDefault();
-      callbacks.onInteract();
-      autoFramed = false;
-      setOrbit(false);
-      tween = null;
-      const d = camera.position.distanceTo(controls.target) * 0.035;
-      const [x, z] = dirs[e.key];
-      camera.position.x += x * d;
-      camera.position.z += z * d;
-      controls.target.x += x * d;
-      controls.target.z += z * d;
-      dirty = true;
-    } else if (['+', '=', '-', 'Home'].includes(e.key)) {
-      e.preventDefault();
-      callbacks.onInteract();
-      view(
-        e.key === 'Home' ? 'overview' : e.key === '-' ? 'zoomOut' : 'zoomIn',
-      );
+    if (v === 'zoomIn' || v === 'zoomOut') {
+      navigation.zoom(v === 'zoomIn' ? 0.75 : 1 / 0.75);
+      return;
     }
-  }
-  canvas.addEventListener('keydown', onKey);
-  controls.addEventListener('start', () => {
-    tween = null;
     autoFramed = false;
-    setOrbit(false);
-    callbacks.onInteract();
-    dirty = true;
-  });
+    composeViewport();
+    const pose = viewPose(v, controls.target, camera.position);
+    moveTo(pose.target, pose.position, navigation.subjectPivot);
+  }
   controls.addEventListener('change', () => {
     cameraChanged = true;
     dirty = true;
@@ -950,6 +966,7 @@ export function createScene(
     if (disposed) return;
     loop = requestAnimationFrame(animate);
     if (!framePacer.shouldUpdate(time, modeSmooth)) return;
+    navigation.moveKeys(time);
     const moving = controls.update();
     if (orbiting && !tween) {
       if (reduced.matches) setOrbit(false);
@@ -972,6 +989,7 @@ export function createScene(
       const e = 1 - (1 - f) ** 3;
       camera.position.lerpVectors(tween.from, tween.to, e);
       controls.target.lerpVectors(tween.fromTarget, tween.toTarget, e);
+      updateFlightCamera();
       if (f === 1) tween = null;
       dirty = true;
     }
@@ -1107,7 +1125,6 @@ export function createScene(
       controls.dispose();
       loader.dispose();
       picking.dispose();
-      canvas.removeEventListener('keydown', onKey);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       convexCulling = null;

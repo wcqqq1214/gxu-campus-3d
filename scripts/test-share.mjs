@@ -5,6 +5,7 @@ import {
   encodeShare,
   decodeShare,
   cameraBearing,
+  restoreSubjectPivot,
 } from '../lib/campus/share.ts';
 const landmarks = JSON.parse(
   await readFile(new URL('../public/data/landmarks.json', import.meta.url)),
@@ -46,4 +47,31 @@ test('东门手动取景可以从完整分享链接恢复，只分享地点时�
   assert.deepEqual(decodeShare('#place=east-gate', ids), {
     selected: 'east-gate',
   });
+});
+
+test('手动缩放后仍以地标为支点，平移后仍是自由支点，旧链接仍可恢复', () => {
+  const pose = {
+    selected: 'donggao-gate',
+    view: null,
+    preset: 'day',
+    position: [604.92, 7.69, -758.2],
+    target: [597.55, 5.56, -755.99],
+    span: 2.47,
+  };
+  for (const subjectPivot of [true, false]) {
+    const saved = { ...pose, subjectPivot };
+    const restored = decodeShare(encodeShare(saved), ids);
+    assert.deepEqual(restored, saved);
+    assert.equal(restoreSubjectPivot(restored), subjectPivot);
+  }
+  assert.deepEqual(decodeShare(encodeShare(pose), ids), pose);
+  assert.equal(restoreSubjectPivot(pose), false);
+  assert.equal(restoreSubjectPivot({ ...pose, view: 'oblique' }), true);
+  assert.equal(
+    decodeShare(
+      encodeShare({ ...pose, selected: null, subjectPivot: true }),
+      ids,
+    ).subjectPivot,
+    undefined,
+  );
 });

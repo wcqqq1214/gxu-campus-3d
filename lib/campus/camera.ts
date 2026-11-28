@@ -396,12 +396,11 @@ export function overviewPose(
       );
 }
 
-/** Changes the viewing angle or zoom around the current target. */
+/** Changes the viewing angle around the current target. */
 export function viewPose(
-  view: MapView,
+  view: 'top' | 'tilt' | 'north',
   target: Vector3,
   position: Vector3,
-  distance: { min: number; max: number },
 ): Pose {
   const t = target.clone();
   const offset = position.clone().sub(t);
@@ -421,20 +420,10 @@ export function viewPose(
             .multiplyScalar(offset.length()),
         ),
     };
-  if (view === 'north')
-    return {
-      target: t,
-      position: t
-        .clone()
-        .add(new Vector3(0, offset.y, Math.hypot(offset.x, offset.z))),
-    };
-  const factor = view === 'zoomIn' ? 0.75 : 1.33;
-  const d = Math.max(
-    distance.min,
-    Math.min(distance.max, offset.length() * factor),
-  );
   return {
     target: t,
-    position: t.clone().add(offset.normalize().multiplyScalar(d)),
+    position: t
+      .clone()
+      .add(new Vector3(0, offset.y, Math.hypot(offset.x, offset.z))),
   };
 }
