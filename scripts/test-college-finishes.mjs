@@ -63,7 +63,7 @@ for (const lod of ['base', 'near']) {
           0.15,
         );
         const [top, ...below] = ray.intersectObjects(meshes);
-        const where = `${site.node} at ${[x, y, z]}`;
+        const where = `${site.node} at ${[x, y, z].join(',')}`;
         assert.ok(top && site.exposed.includes(top.object.name), where);
         assert.ok(
           below.every(
