@@ -175,6 +175,7 @@ def main():
     }
     supported_places = {
         'library',
+        'east-gate',
         'donggao-gate',
         'north-public-gate',
         'north-campus-north-gate',

@@ -51,9 +51,9 @@ export function CampusPlaceDetail({
         <p>{landmarkDescription(landmark, locale)}</p>
       ) : (
         <p className="building-facts">
-          {building!.levels >= 1
+          {building?.levels != null && building.levels >= 1
             ? t('约 {levels} 层，高约 {height} 米', {
-                levels: Math.round(building!.levels),
+                levels: Math.round(building.levels),
                 height: Math.round(building!.height),
               })
             : t('高约 {height} 米', {

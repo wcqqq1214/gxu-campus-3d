@@ -19,7 +19,13 @@ def build(b, z, colors, detail):
         x, y = (left + right) / 2, (bottom + top) / 2
         width, depth = right - left, top - bottom
         height = floors * pitch
-        mesh.box(x, y, height / 2, width - 2.4, depth - 2.4, height, interior)
+        # The opaque screen encloses the final three storeys. End the frame at
+        # the last exposed slab so only the screen supplies the roof surface.
+        exposed_floors = floors - 3
+        frame_height = exposed_floors * pitch
+        mesh.box(
+            x, y, frame_height / 2, width - 2.4, depth - 2.4, frame_height, interior
+        )
         # Open bays continue between the floor plates. Narrow end walls reveal
         # a smaller opening than the repeated bays along the long faces.
         for x_side in (left + 0.22, right - 0.22):
@@ -27,29 +33,34 @@ def build(b, z, colors, detail):
                 bays = round(depth / 3.65)
                 for i in range(bays + 1):
                     v = bottom + 0.22 + i * (depth - 0.44) / bays
-                    mesh.box(x_side, v, height / 2, 0.44, 0.48, height, concrete)
+                    mesh.box(
+                        x_side, v, frame_height / 2, 0.44, 0.48, frame_height, concrete
+                    )
                 continue
             for side in (-1, 1):
                 jamb = depth * 0.32
                 mesh.box(
                     x_side,
                     y + side * (depth - jamb) / 2,
-                    height / 2,
+                    frame_height / 2,
                     0.44,
                     jamb,
-                    height,
+                    frame_height,
                     concrete,
                 )
         bays = max(2, round(width / 3.65))
         for y_side in (bottom + 0.22, top - 0.22):
             for i in range(bays + 1):
                 u = left + 0.22 + i * (width - 0.44) / bays
-                mesh.box(u, y_side, height / 2, 0.48, 0.44, height, concrete)
-        for n in range(1, floors + 1):
+                mesh.box(
+                    u, y_side, frame_height / 2, 0.48, 0.44, frame_height, concrete
+                )
+        for n in range(1, exposed_floors + 1):
             mesh.box(x, y, n * pitch - 0.28, width, depth, 0.56, concrete)
         # Temporary perimeter screens visible at the heads of both wings
         # and the lower link in the two 2026 construction photographs.
-        band = 3 * pitch
+        # Seat the screen midway into the slab so its underside is distinct.
+        band = height - (frame_height - 0.28)
         mesh.box(x, y, height - band / 2, width + 0.14, depth + 0.14, band, screen)
         if detail:
             for side in (-1, 1):
@@ -61,7 +72,7 @@ def build(b, z, colors, detail):
                         height - band / 2,
                         0.06,
                         0.05,
-                        band,
+                        band - 0.28,
                         colors['metal'],
                     )
     ox, oy = frame['origin']

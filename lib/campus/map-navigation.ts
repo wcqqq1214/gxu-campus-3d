@@ -1,0 +1,104 @@
+import { Vector3 } from 'three';
+import type { NavigationGround } from './navigation-ground';
+
+export const MIN_EYE_HEIGHT = 2;
+export const MIN_ORBIT_DISTANCE = 2;
+export const MAX_ORBIT_DISTANCE = 18000;
+
+// The optical axis still passes through the orbit target when the UI offsets the viewport.
+export function groundDistance(
+  eye: Vector3,
+  forward: Vector3,
+  terrain: NavigationGround,
+) {
+  return Math.max(
+    MIN_ORBIT_DISTANCE,
+    Math.min(
+      MAX_ORBIT_DISTANCE,
+      terrain.hitDistance(eye, forward, MAX_ORBIT_DISTANCE),
+    ),
+  );
+}
+
+/** Sweep the eye's clearance plane to the first terrain face, including ridges between endpoints. */
+export function safeTravel(
+  eye: Vector3,
+  direction: Vector3,
+  length: number,
+  terrain: NavigationGround,
+) {
+  if (length <= 0) return 0;
+  const foot = eye.clone();
+  foot.y -= MIN_EYE_HEIGHT;
+  const hit = terrain.obstructionDistance(foot, direction, length);
+  return Math.min(length, Math.max(0, hit - 0.0001));
+}
+
+export function liftAboveGround(
+  position: Vector3,
+  terrain: NavigationGround,
+  target?: Vector3,
+) {
+  const lift = Math.max(
+    0,
+    terrain.heightAt(position.x, position.z) + MIN_EYE_HEIGHT - position.y,
+  );
+  position.y += lift;
+  if (target) target.y += lift;
+}
+
+export function dollyAlongView(
+  position: Vector3,
+  target: Vector3,
+  scale: number,
+  terrain: NavigationGround,
+  keepSubject: boolean,
+) {
+  const forward = target.clone().sub(position).normalize();
+  const ground = groundDistance(position, forward, terrain);
+  const oldRadius = position.distanceTo(target);
+  const requested = Math.max(ground - MAX_ORBIT_DISTANCE, ground * (1 - scale));
+  const sign = Math.sign(requested);
+  const step =
+    sign *
+    safeTravel(
+      position,
+      forward.clone().multiplyScalar(sign),
+      Math.abs(requested),
+      terrain,
+    );
+  position.addScaledVector(forward, step);
+  if (
+    keepSubject &&
+    oldRadius - step >= MIN_ORBIT_DISTANCE &&
+    oldRadius - step <= MAX_ORBIT_DISTANCE
+  )
+    return true;
+  target
+    .copy(position)
+    .addScaledVector(forward, Math.max(MIN_ORBIT_DISTANCE, ground - step));
+  return false;
+}
+
+export function keyboardPan(
+  position: Vector3,
+  target: Vector3,
+  right: number,
+  ahead: number,
+  seconds: number,
+  terrain: NavigationGround,
+) {
+  const forward = target.clone().sub(position).setY(0).normalize();
+  const direction = new Vector3(-forward.z, 0, forward.x)
+    .multiplyScalar(right)
+    .addScaledVector(forward, ahead)
+    .normalize();
+  const ground = terrain.heightAt(position.x, position.z);
+  const speed = Math.max(4, (position.y - ground) * 0.85);
+  direction.multiplyScalar(speed * seconds);
+  direction.y =
+    terrain.heightAt(position.x + direction.x, position.z + direction.z) -
+    ground;
+  position.add(direction);
+  target.add(direction);
+}

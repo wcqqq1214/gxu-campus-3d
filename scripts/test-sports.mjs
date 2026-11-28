@@ -130,3 +130,22 @@ test('足球场四角和球门位于跑道内侧，两个场地保持各自的�
       );
   }
 });
+
+test('西田径场和主席台保留可复查翼端、背面的航拍时间点', async () => {
+  const west = fields.find((field) => field.id === 'west-track');
+  const stand = (await read('buildings.json')).find(
+    (b) => b.id === west.standOsmId,
+  );
+  const sources = (await read('sources.json')).sources;
+  assert.equal(stand.levels, null);
+  assert.equal(Math.round(stand.height), 12);
+  for (const [id, video, seconds] of [
+    ['westStandWingFlight', 'BV1FN411x7B3', '17'],
+    ['westStandRearFlight', 'BV16x421S7v2', '690'],
+  ]) {
+    assert.ok(west.sourceRefs.includes(id) && stand.sourceRefs.includes(id));
+    const url = new URL(sources.find((source) => source.id === id).url);
+    assert.equal(url.pathname, '/video/' + video + '/');
+    assert.equal(url.searchParams.get('t'), seconds);
+  }
+});

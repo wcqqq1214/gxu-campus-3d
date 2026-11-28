@@ -2,7 +2,7 @@
 
 import math
 
-from geometry import MATERIALS, Mesh
+from geometry import MATERIALS, Mesh, tile_material
 
 
 def _split_finish(polygon, boundary):
@@ -121,33 +121,18 @@ def _parking_margins(patch):
     return result
 
 
-def _parking_grass(patch):
-    """Conform rear approach cells to paving triangles across grade breaks."""
-    vs = patch['vertices']
-    ts = patch['triangles']
-    w0 = -20.7 if patch['id'].startswith('north') else 16.5
-    for i in range(7):
-        # Only the last 10 m have the rear grading transitions being refined.
-        for j in range(14, 28):
-            w = w0 + i * 0.6
-            d = -19 + j * 0.65
-            cell = [(w, d), (w + 0.28, d), (w + 0.28, d + 0.28), (w, d + 0.28)]
-            # A minimal lift prevents coplanar flicker. Ease from the front
-            # cells' 8 mm to 4 mm so rear cells read as part of the paving.
-            lift = 0.008 - 0.004 * min(1, max(0, (d + 9.9) / 1.3))
-            for k in range(0, len(ts), 3):
-                triangle = [vs[index] for index in ts[k : k + 3]]
-                inside, _ = _split_finish(triangle, cell)
-                if inside:
-                    yield [(ww, dd, h + lift) for ww, dd, h in inside]
-
-
 def _parking_paving_uv(patch, points):
     # The existing texture has two columns and four rows per repeat.
     # Centre those joints in the solid webs between the 0.28 m grass cells,
     # rather than running the campus-wide 2 x 1 m slab grid through them.
     w0 = -20.7 if patch['id'].startswith('north') else 16.5
     return [((w - w0 + 0.16) / 1.2, (d + 19.185) / 2.6) for w, d, _ in points]
+
+
+def _parking_course_uv(patch, points):
+    # The atlas spans 12 columns and 32 rows. Two plain courses at the
+    # leading edges put the seven-by-28 planted cells on their mapped bays.
+    return [((u + 1) / 6, (v + 0.5) / 8) for u, v in _parking_paving_uv(patch, points)]
 
 
 def _parking_margin_uv(patch, points, course):
@@ -344,6 +329,10 @@ def landscape_mesh(entry, z, C):
         vs = patch['vertices']
         ts = patch['triangles']
         margins = _parking_margins(patch)
+        if margins:
+            tile_material(
+                C, 'entryGrassPaver', 'entry-grass-paver.png', (0.50, 0.48, 0.41), 0.98
+            )
         finishes = []
         for k in range(0, len(ts), 3):
             pts = [vs[i] for i in ts[k : k + 3]]
@@ -373,13 +362,13 @@ def landscape_mesh(entry, z, C):
         for polygon, material, course in (
             _conform_finishes(finishes) if margins else finishes
         ):
-            uvs = (
-                _parking_margin_uv(patch, polygon, course)
-                if course is not None
-                else _parking_paving_uv(patch, polygon)
-                if margins
-                else None
-            )
+            if course is not None:
+                uvs = _parking_margin_uv(patch, polygon, course)
+            elif margins:
+                material = 'entryGrassPaver'
+                uvs = _parking_course_uv(patch, polygon)
+            else:
+                uvs = None
             face(polygon, material, grade=False, uvs=uvs)
 
         def height(w, d):
@@ -473,29 +462,6 @@ def landscape_mesh(entry, z, C):
                         ],
                         C['stone'],
                     )
-        if patch['id'].endswith('parking'):
-            # Repeated grass cells identify permeable parking paving. These
-            # are a material pattern, not surveyed stalls or parked vehicles.
-            w0 = -20.7 if patch['id'].startswith('north') else 16.5
-            for i in range(7):
-                for j in range(14):
-                    w = w0 + i * 0.6
-                    d = -19 + j * 0.65
-                    face(
-                        [
-                            (ww, dd, height(ww, dd) + 0.008)
-                            for ww, dd in [
-                                (w, d),
-                                (w + 0.28, d),
-                                (w + 0.28, d + 0.28),
-                                (w, d + 0.28),
-                            ]
-                        ],
-                        'green',
-                        grade=False,
-                    )
-            for polygon in _parking_grass(patch):
-                face(polygon, 'green', grade=False)
     if north_side_stair:
         mesh = replace_finishes(mesh, first_patch_face, entry, z, C)
     return mesh, grading, masks

@@ -2,6 +2,8 @@ import type { LandmarkView, Preset } from './types';
 export interface CameraSnapshot {
   selected: string | null;
   view: LandmarkView | null;
+  /** The selected building is still the pivot after manual zoom or rotation. */
+  subjectPivot?: boolean;
   preset: Preset;
   position: [number, number, number];
   target: [number, number, number];
@@ -14,6 +16,8 @@ export function encodeShare(snapshot: CameraSnapshot) {
   const params = new URLSearchParams();
   if (snapshot.selected) params.set('place', snapshot.selected);
   if (snapshot.view) params.set('view', snapshot.view);
+  if (snapshot.selected && snapshot.subjectPivot !== undefined)
+    params.set('pivot', snapshot.subjectPivot ? 'place' : 'free');
   params.set('light', snapshot.preset);
   params.set(
     'camera',
@@ -41,20 +45,30 @@ export function decodeShare(
   if (
     numbers?.length === 6 &&
     numbers.every(Number.isFinite) &&
-    numbers.slice(0, 3).every((v) => Math.abs(v) < 25000) &&
-    numbers.slice(3).every((v) => Math.abs(v) < 6000) &&
+    Math.abs(numbers[1]) < 25000 &&
+    Math.abs(numbers[4]) < 6000 &&
     numbers[1] > numbers[4] &&
+    // Coordinates are rounded to centimetres when sharing a 2 m close-up.
     Math.hypot(...numbers.slice(0, 3).map((v, i) => v - numbers[i + 3])) >=
-      18 &&
-    span >= 1 &&
+      1.98 &&
+    span > 0 &&
     span <= 10000
   ) {
+    const pivot = params.get('pivot');
+    if (result.selected && (pivot === 'place' || pivot === 'free'))
+      result.subjectPivot = pivot === 'place';
+    result.view ??= null;
     result.position = numbers.slice(0, 3) as CameraSnapshot['position'];
     result.target = numbers.slice(3) as CameraSnapshot['target'];
     result.span = span;
   }
   return result.selected || result.position || result.preset ? result : null;
 }
+/** Older links only recorded whether the selected place used a named view. */
+export function restoreSubjectPivot(snapshot: Partial<CameraSnapshot>) {
+  return Boolean(snapshot.selected && (snapshot.subjectPivot ?? snapshot.view));
+}
+
 export function cameraBearing(snapshot: CameraSnapshot | null) {
   if (!snapshot) return 0;
   return (

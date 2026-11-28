@@ -19,7 +19,7 @@ export function landmarkDirection(
   if (view === 'top') return new Vector3(0, 1, 0.025).normalize();
   if (view === 'oblique')
     return new Vector3(...(place.cameraOffset ?? [-0.5, 0.66, 1])).normalize();
-  if (place.id === 'new-east-gate' && view === 'entrance')
+  if (['east-gate', 'new-east-gate'].includes(place.id) && view === 'entrance')
     return new Vector3(Math.sin(bearing), 0.12, -Math.cos(bearing)).normalize();
   const reverse = view === 'back' || view === 'rear-entrance' ? -1 : 1;
   return new Vector3(
@@ -170,6 +170,14 @@ export function entranceBox(
   rear: boolean,
   architecture?: Building['architecture'],
 ) {
+  if (place.id === 'east-gate' && !rear) {
+    // Frame the three street-facing openings together, including the upper cornice.
+    const [west, south, east, north] = place.bounds;
+    return new Box3(
+      new Vector3(west, place.elevation, -north),
+      new Vector3(east, place.elevation + place.height + 0.3, -south),
+    );
+  }
   if (place.id === 'new-east-gate' && !rear) {
     // Keep both short enclosure edges, the tower and pedestrian canopy together.
     // The generic entrance crop moves out into the road and fits too much sky.
@@ -288,7 +296,7 @@ export type MapView = 'top' | 'tilt' | 'north' | 'zoomIn' | 'zoomOut';
 
 /** Padded box of an ordinary building, from its footprint and height. */
 function buildingBox(b: Building) {
-  const [x0, y0, x1, y1] = b.bounds;
+  const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
   return new Box3(
     new Vector3(x0 - 4, b.elevation - 0.5, -y1 - 4),
     new Vector3(x1 + 4, b.elevation + b.height + 4, -y0 + 4),
@@ -309,7 +317,9 @@ export function buildingPose(
     buildingBox(b),
     view === 'top'
       ? new Vector3(0, 1, 0.025).normalize()
-      : new Vector3(obliqueX, 0.66, 1).normalize(),
+      : b.id === 'way/948683815'
+        ? new Vector3(-1, 0.72, 0.16).normalize()
+        : new Vector3(obliqueX, 0.66, 1).normalize(),
     frame,
     viewport,
     fov,
@@ -388,12 +398,11 @@ export function overviewPose(
       );
 }
 
-/** Changes the viewing angle or zoom around the current target. */
+/** Changes the viewing angle around the current target. */
 export function viewPose(
-  view: MapView,
+  view: 'top' | 'tilt' | 'north',
   target: Vector3,
   position: Vector3,
-  distance: { min: number; max: number },
 ): Pose {
   const t = target.clone();
   const offset = position.clone().sub(t);
@@ -413,20 +422,10 @@ export function viewPose(
             .multiplyScalar(offset.length()),
         ),
     };
-  if (view === 'north')
-    return {
-      target: t,
-      position: t
-        .clone()
-        .add(new Vector3(0, offset.y, Math.hypot(offset.x, offset.z))),
-    };
-  const factor = view === 'zoomIn' ? 0.75 : 1.33;
-  const d = Math.max(
-    distance.min,
-    Math.min(distance.max, offset.length() * factor),
-  );
   return {
     target: t,
-    position: t.clone().add(offset.normalize().multiplyScalar(d)),
+    position: t
+      .clone()
+      .add(new Vector3(0, offset.y, Math.hypot(offset.x, offset.z))),
   };
 }

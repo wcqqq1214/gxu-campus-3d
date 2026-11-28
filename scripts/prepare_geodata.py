@@ -33,6 +33,7 @@ from building_overrides import (
 )
 from fetch_geodata import CACHE, REGION, ROOT, tile
 from sports_data import prepare_sports
+from west_grandstand_data import FIXTURE_HEIGHT, FLIGHT_REFS, model_bounds
 
 OUT = ROOT / 'public/data'
 OUT.mkdir(parents=True, exist_ok=True)
@@ -307,11 +308,24 @@ def prepare():
                 b['category'] = 'living'
             if eid == 'way/948683815':
                 b['name'] = '西田径场主席台'
-                b['category'] = 'culture'
-                b['facadeBasis'] = (
-                    '2025 校方照片：开放主席台、白色挑檐、桁架及分色阶梯座席；尺寸估算'
+                b.update(
+                    category='culture',
+                    height=FIXTURE_HEIGHT,
+                    levels=None,
+                    heightBasis='从台基附近地面到最高屋面灯具约 12.1 米，白檐顶约 11.6 米',
                 )
-                b['sourceRefs'] = ['osm', 'westTrack2025', 'westMeet2025']
+                props.update(levels=None)
+                b['facadeBasis'] = (
+                    '2026 年校方正面照片可见白色挑檐、双圆柱、钢桁架与红白阶梯看台，尺寸按比例估算'
+                )
+                b['sourceRefs'] = [
+                    'osm',
+                    'westTrack2025',
+                    'westMeet2025',
+                    'westStand2026',
+                    *FLIGHT_REFS,
+                ]
+                props['sourceRefs'] = b['sourceRefs']
             if lm and lm['id'] in (
                 'library',
                 'international-residence',
@@ -413,10 +427,13 @@ def prepare():
             x, y = l['center']
             if l.get('placeKind') == 'gate':
                 # Gate nodes are POIs, not fabricated mapped building footprints.
-                w, d = l['gateWidth'], l['gateDepth']
-                if l['frontBearing'] in (90, 270):
-                    w, d = d, w
-                l['bounds'] = [x - w / 2, y - d / 2, x + w / 2, y + d / 2]
+                if 'gateWidth' in l:
+                    w, d = l['gateWidth'], l['gateDepth']
+                    if l['frontBearing'] in (90, 270):
+                        w, d = d, w
+                    l['bounds'] = [x - w / 2, y - d / 2, x + w / 2, y + d / 2]
+                else:
+                    l['bounds'] = list(Polygon(l['pickPolygon']).bounds)
                 ref = l.get('osmId', l.get('positionRoad'))
                 if ref:
                     typ, num = ref.split('/')
@@ -524,6 +541,10 @@ def prepare():
     (OUT / 'geography.geojson').write_text(
         json.dumps(geo, ensure_ascii=False, separators=(',', ':'))
     )
+    sports = prepare_sports(ROOT, features, project)
+    west_track = next(field for field in sports if field['id'] == 'west-track')
+    stand = next(b for b in buildings if b['id'] == west_track['standOsmId'])
+    stand['modelBounds'] = model_bounds(stand['bounds'], west_track['ground'])
     for b in buildings:
         b['roofTriangles'] = [
             earcut.triangulate_float64(
@@ -577,7 +598,6 @@ def prepare():
         return float(a[j, i])
 
     grading = []
-    sports = prepare_sports(ROOT, features, project)
     for field in sports:
         ring = field['ground'][:-1]
         field['groundTriangles'] = earcut.triangulate_float64(

@@ -12,24 +12,38 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
+sys.path.insert(0, str(ROOT / 'scripts'))
 BASE_ONLY = '--base-only' in sys.argv
 if BASE_ONLY:
     # A rejected base-only update must leave even a fresh checkout untouched.
     sys.dont_write_bytecode = True
 import student_residences
+from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
+from east_lake_bridges import CROSSINGS as EAST_LAKE_CROSSINGS
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh, material
 from huicui import compact_source
 from infrastructure import approaches, bridge, lake_bridge, road_chunk
 from landmarks import landmark
-from sports import athletics, west_stand
+from sports import athletics
+from west_grandstand import NorthPassageBed, west_stand
 from west_market import DATUM as MARKET_DATUM
 from west_market import market_building, market_ground
-
-sys.path.insert(0, str(ROOT / 'scripts'))
-from building_chunks import CHUNK_METERS, grid_chunk
+from west_sport_courts import (
+    BANKS,
+    FINISH,
+    VolleyballTerrace,
+    grade_ground,
+    grade_tennis_drive,
+    grade_volleyball_path,
+    load_banks,
+    tennis_walkways,
+    west_approaches,
+)
+from west_sport_courts import court_model as west_court_model
+from west_sport_roads import grade_sport_roads, west_road_grades
 
 DATA = ROOT / 'public/data'
 MODELS = ROOT / 'public/models'
@@ -113,6 +127,7 @@ landmarks = json.loads((DATA / 'landmarks.json').read_text())
 surfaces = json.loads((DATA / 'surfaces.json').read_text())
 trees = json.loads((DATA / 'vegetation.json').read_text())
 fields = json.loads((DATA / 'sports.json').read_text())
+west_field = next(f for f in fields if f['id'] == 'west-track')
 infrastructure = json.loads((DATA / 'infrastructure.json').read_text())
 surroundings = json.loads((DATA / 'surroundings.json').read_text())
 basketball = json.loads((DATA / 'basketball.json').read_text())
@@ -516,7 +531,7 @@ def generic(b, detail):
     cx, cy = b['center']
     z = building_elevation(b)
     if b['id'] == 'way/948683815':
-        return west_stand(b, z, C, detail)
+        return west_stand(b, z, C, detail, west_field)
     if b['tags'].get('memorial') == 'column':
         # The four mapped historic inner-gate piers are monuments, not windowed houses.
         x0, y0, x1, y1 = b['bounds']
@@ -601,8 +616,17 @@ for patch in infrastructure['terrainPatch'] + basketball['terrainPatch']:
         base['terrain'].face(
             [patch['vertices'][k] for k in patch['triangles'][i : i + 3]], C['grass']
         )
+west_basketball = next(
+    b for b in basketball['banks'] if b['id'] == 'basketball-bank-897194442'
+)
+west_banks = load_banks(surfaces, west_basketball)
+west_court_ids = {f'way/{i}' for _, ids in BANKS for i in ids}
 for si, original in enumerate(surfaces):
-    if original.get('suppressed') or original['id'] in north_replaced:
+    if (
+        original.get('suppressed')
+        or original['id'] in north_replaced
+        or original['id'] in west_court_ids
+    ):
         continue
     s = original
     if s['id'] in infrastructure['replaceSurfaceIds']:
@@ -812,12 +836,19 @@ for chunk in infrastructure['chunks']:
     build = lambda detail: (
         road_chunk(chunk, C, detail)
         if chunk['kind'] == 'corridor'
-        else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail)
+        else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail, lake_by_id)
     )
     base[key] = build(False)
     if not BASE_ONLY:
         high = build(True)
         infra_near[key] = high
+        if (
+            chunk['kind'] == 'lake'
+            and lake_by_id[chunk['bridgeId']]['osmId'] in EAST_LAKE_CROSSINGS
+        ):
+            # Include the shore ramps in the near-model streaming envelope.
+            xs, ys, _ = zip(*high.v)
+            chunk['bounds'] = [min(xs), min(ys), max(xs), max(ys)]
         high.object(
             ('农院路 · 路段 ' if chunk['kind'] == 'corridor' else '跨水桥 · ') + key,
             GROUND,
@@ -948,6 +979,10 @@ for index, b in enumerate(buildings):
         for k in range(2):
             bounds[k] = min(bounds[k], b['bounds'][k] - margin)
             bounds[k + 2] = max(bounds[k + 2], b['bounds'][k + 2] + margin)
+        if b.get('id') == west_field['standOsmId']:
+            # The two seating wings extend beyond the mapped canopy.
+            bounds[1] = min(bounds[1], min(v[1] for v in high.v))
+            bounds[3] = max(bounds[3], max(v[1] for v in high.v))
         if not BASE_ONLY:
             near[key].extend(high)
             obj = high.object(
@@ -1244,6 +1279,33 @@ from verge_west import apply as apply_west_verges
 apply_west_verges(base, C)
 apply_east_verges(base, C)
 apply_wall_grades(base)
+
+terrace = VolleyballTerrace(west_basketball)
+drive_bed = grade_tennis_drive(base['roads'], C['road'], west_banks[0].level + FINISH)
+volleyball_path = grade_volleyball_path(base['roads'], C['road'], terrace.finish)
+road_grades = west_road_grades(terrace.finish)
+grade_sport_roads(base['roads'], road_grades, {C['road'], C['path']})
+grade_ground(
+    base['terrain'],
+    [
+        *west_approaches(west_banks, west_field, terrace),
+        drive_bed,
+        volleyball_path,
+        *road_grades,
+    ],
+)
+stand = next(b for b in buildings if b['id'] == west_field['standOsmId'])
+grade_ground(base['terrain'], [NorthPassageBed(stand, building_elevation(stand))])
+base['sports-west-courts'] = west_court_model(west_banks, C)
+tennis_drive = next(s['vertices'] for s in surfaces if s['id'] == 'way/1076517245')
+base['sports-west-courts'].extend(
+    tennis_walkways(west_banks, tennis_drive, C['drainStone'])
+)
+base['sports-west-courts'].extend(terrace.surround(west_banks[-1], C['drainStone']))
+if not BASE_ONLY:
+    base['sports-west-courts'].object(
+        '西运动场网球与排球场', GROUND, {'layer': 'sports'}
+    )
 sync_tree_contacts(previous_surface)
 
 
@@ -1389,7 +1451,13 @@ def export(name, groups):
     # byte-identical vertex attributes, without lowering geometry/UV precision.
     if (
         name.startswith('chunk-dorm-')
-        or name in {'new-east-gate.glb', 'south-side-gate.glb', 'west-gate.glb'}
+        or name
+        in {
+            'east-gate.glb',
+            'new-east-gate.glb',
+            'south-side-gate.glb',
+            'west-gate.glb',
+        }
         or any(
             # Preserve the graduate school's narrow roof faces in its shared chunk.
             (b['id'] == 'way/1501460942' or b.get('customModel') == 'west-market')
@@ -1429,10 +1497,17 @@ def export(name, groups):
         from incremental_glb import splice_nodes
 
         for obj in objs:
-            if obj.get('landmark') in {'new-east-gate', 'south-side-gate', 'west-gate'}:
+            if obj.get('landmark') in {
+                'east-gate',
+                'new-east-gate',
+                'south-side-gate',
+                'west-gate',
+            }:
                 with TemporaryDirectory(prefix='gxu-gate-export-') as directory:
                     precise = Path(directory) / 'gate.glb'
-                    export_detail(obj, precise)
+                    export_detail(
+                        obj, precise, base_chunk=obj.get('landmark') == 'east-gate'
+                    )
                     path.write_bytes(
                         splice_nodes(
                             path.read_bytes(), precise.read_bytes(), {obj.name}

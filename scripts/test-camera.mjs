@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import {
+  buildingPose,
   fitBox,
   fitPoints,
   campusOverviewPoints,
@@ -230,6 +231,26 @@ test('六教南北门近景沿建筑轴线定位，四向入口与三个内院�
   assert.ok(l.additionalReferences.includes('teachingSixEntrances2025'));
 });
 
+test('东门入口近景从秀灵路一侧取景，覆盖门额与两侧通道', () => {
+  const place = landmarks.find((p) => p.id === 'east-gate');
+  const crop = entranceBox(place, landmarkBox(place), false);
+  const direction = landmarkDirection(place, 'entrance');
+  assert.ok(direction.x > 0.98 && direction.y < 0.15);
+  const [x, y] = place.center;
+  for (const side of [-1, 1]) {
+    assert.ok(
+      crop.containsPoint(
+        new Vector3(x, place.elevation + place.height + 0.24, -(y + side * 11)),
+      ),
+    );
+    assert.ok(
+      crop.containsPoint(
+        new Vector3(x, place.elevation + 0.5, -(y + side * 7.77)),
+      ),
+    );
+  }
+});
+
 test('新东园门近景降低俯角，远近资源就绪前后构图一致且保留高塔和雨棚', async () => {
   const place = landmarks.find((l) => l.id === 'new-east-gate');
   const bytes = await readFile(
@@ -296,29 +317,58 @@ test('新东园门近景降低俯角，远近资源就绪前后构图一致且�
   }
 });
 
-test('俯视、鸟瞰与朝北保持目标和距离，缩放受控制器距离限制', () => {
+test('俯视、鸟瞰与朝北保持目标和距离', () => {
   const target = new Vector3(10, 0, -20);
   const position = new Vector3(310, 400, 380);
   const distance = position.distanceTo(target);
   for (const view of ['top', 'tilt', 'north']) {
-    const pose = viewPose(view, target, position, { min: 18, max: 18000 });
+    const pose = viewPose(view, target, position);
     assert.ok(pose.target.equals(target), view);
     assert.ok(
       Math.abs(pose.position.distanceTo(target) - distance) < 1e-6,
       view,
     );
   }
-  const north = viewPose('north', target, position, { min: 18, max: 18000 });
+  const north = viewPose('north', target, position);
   assert.ok(Math.abs(north.position.x - target.x) < 1e-9);
   assert.ok(north.position.z > target.z);
-  const zoomIn = viewPose('zoomIn', target, position, { min: 18, max: 18000 });
-  assert.ok(
-    Math.abs(zoomIn.position.distanceTo(target) - distance * 0.75) < 1e-6,
-  );
-  const clamped = viewPose('zoomOut', target, position, { min: 18, max: 600 });
-  assert.ok(Math.abs(clamped.position.distanceTo(target) - 600) < 1e-6);
   assert.ok(
     target.equals(new Vector3(10, 0, -20)),
     'input target is not mutated',
   );
+});
+
+test('西田径场搜索定位让两翼落在面板外的可视区域内', () => {
+  const b = buildings.find((entry) => entry.id === 'way/948683815');
+  assert.ok(b.modelBounds[3] - b.modelBounds[1] > 78);
+  const [west, south, east, north] = b.modelBounds;
+  for (const [width, height, left, top, w, h] of [
+    [1280, 720, 368, 106, 816, 572],
+    [390, 844, 18, 94, 298, 310],
+  ]) {
+    const frame = { left, top, width: w, height: h };
+    for (const view of ['oblique', 'top']) {
+      const pose = buildingPose(b, view, frame, { width, height });
+      const camera = new PerspectiveCamera(41, width / height, 1, 30000);
+      camera.setViewOffset(
+        width,
+        height,
+        width / 2 - left - w / 2,
+        height / 2 - top - h / 2,
+        width,
+        height,
+      );
+      camera.position.copy(pose.position);
+      camera.lookAt(pose.target);
+      camera.updateMatrixWorld();
+      for (const x of [west, east])
+        for (const y of [south, north])
+          for (const z of [b.elevation, b.elevation + b.height]) {
+            const p = new Vector3(x, z, -y).project(camera);
+            const u = ((1 + p.x) * width) / 2,
+              v = ((1 - p.y) * height) / 2;
+            assert.ok(u > left && u < left + w && v > top && v < top + h);
+          }
+    }
+  }
 });

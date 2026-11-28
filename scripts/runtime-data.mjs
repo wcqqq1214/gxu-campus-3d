@@ -17,6 +17,7 @@ export const RUNTIME_BUILDING_FIELDS = [
   'landmark',
   'polygons',
   'bounds',
+  'modelBounds',
   'architecture',
 ];
 
