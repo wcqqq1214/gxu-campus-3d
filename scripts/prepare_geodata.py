@@ -413,10 +413,13 @@ def prepare():
             x, y = l['center']
             if l.get('placeKind') == 'gate':
                 # Gate nodes are POIs, not fabricated mapped building footprints.
-                w, d = l['gateWidth'], l['gateDepth']
-                if l['frontBearing'] in (90, 270):
-                    w, d = d, w
-                l['bounds'] = [x - w / 2, y - d / 2, x + w / 2, y + d / 2]
+                if 'gateWidth' in l:
+                    w, d = l['gateWidth'], l['gateDepth']
+                    if l['frontBearing'] in (90, 270):
+                        w, d = d, w
+                    l['bounds'] = [x - w / 2, y - d / 2, x + w / 2, y + d / 2]
+                else:
+                    l['bounds'] = list(Polygon(l['pickPolygon']).bounds)
                 ref = l.get('osmId', l.get('positionRoad'))
                 if ref:
                     typ, num = ref.split('/')
