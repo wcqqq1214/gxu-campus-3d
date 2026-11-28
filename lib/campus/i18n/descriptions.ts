@@ -5,7 +5,7 @@ export const englishDescriptions: Record<string, string> = {
   'north-campus-north-gate':
     'On the north side of Xiuxiang Avenue, the former Xingjian East Gate leads into the North Campus teaching area. Globe lamps top the gateposts, with a single-storey guardhouse on the east side.',
   'north-public-gate':
-    'Two stepped stone pillars and low walls flank the entrance on Nongyuan Road, north of the west campus tennis centre.',
+    'Two stone pillars mark the Nongyuan Road entrance north of the West Campus tennis centre. Just inside, vehicles pass on either side of a guard booth on the central island.',
   'donggao-gate':
     'A low pavilion with a rectangular sign above its street-facing eave marks this entrance on Xiuling Road.',
   'veterinary-hospital':
