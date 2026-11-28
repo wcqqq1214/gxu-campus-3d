@@ -31,7 +31,19 @@ from sports import athletics
 from west_grandstand import NorthPassageBed, west_stand
 from west_market import DATUM as MARKET_DATUM
 from west_market import market_building, market_ground
-from west_sport_courts import grade_ground
+from west_sport_courts import (
+    BANKS,
+    FINISH,
+    VolleyballTerrace,
+    grade_ground,
+    grade_tennis_drive,
+    grade_volleyball_path,
+    load_banks,
+    tennis_walkways,
+    west_approaches,
+)
+from west_sport_courts import court_model as west_court_model
+from west_sport_roads import grade_sport_roads, west_road_grades
 
 DATA = ROOT / 'public/data'
 MODELS = ROOT / 'public/models'
@@ -604,8 +616,17 @@ for patch in infrastructure['terrainPatch'] + basketball['terrainPatch']:
         base['terrain'].face(
             [patch['vertices'][k] for k in patch['triangles'][i : i + 3]], C['grass']
         )
+west_basketball = next(
+    b for b in basketball['banks'] if b['id'] == 'basketball-bank-897194442'
+)
+west_banks = load_banks(surfaces, west_basketball)
+west_court_ids = {f'way/{i}' for _, ids in BANKS for i in ids}
 for si, original in enumerate(surfaces):
-    if original.get('suppressed') or original['id'] in north_replaced:
+    if (
+        original.get('suppressed')
+        or original['id'] in north_replaced
+        or original['id'] in west_court_ids
+    ):
         continue
     s = original
     if s['id'] in infrastructure['replaceSurfaceIds']:
@@ -1259,8 +1280,32 @@ apply_west_verges(base, C)
 apply_east_verges(base, C)
 apply_wall_grades(base)
 
+terrace = VolleyballTerrace(west_basketball)
+drive_bed = grade_tennis_drive(base['roads'], C['road'], west_banks[0].level + FINISH)
+volleyball_path = grade_volleyball_path(base['roads'], C['road'], terrace.finish)
+road_grades = west_road_grades(terrace.finish)
+grade_sport_roads(base['roads'], road_grades, {C['road'], C['path']})
+grade_ground(
+    base['terrain'],
+    [
+        *west_approaches(west_banks, west_field, terrace),
+        drive_bed,
+        volleyball_path,
+        *road_grades,
+    ],
+)
 stand = next(b for b in buildings if b['id'] == west_field['standOsmId'])
 grade_ground(base['terrain'], [NorthPassageBed(stand, building_elevation(stand))])
+base['sports-west-courts'] = west_court_model(west_banks, C)
+tennis_drive = next(s['vertices'] for s in surfaces if s['id'] == 'way/1076517245')
+base['sports-west-courts'].extend(
+    tennis_walkways(west_banks, tennis_drive, C['drainStone'])
+)
+base['sports-west-courts'].extend(terrace.surround(west_banks[-1], C['drainStone']))
+if not BASE_ONLY:
+    base['sports-west-courts'].object(
+        '西运动场网球与排球场', GROUND, {'layer': 'sports'}
+    )
 sync_tree_contacts(previous_surface)
 
 
