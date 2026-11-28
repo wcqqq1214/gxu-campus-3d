@@ -492,9 +492,10 @@ export function createScene(
     proxy.geometry.dispose();
     (proxy.material as THREE.Material).dispose();
     highlight.add(outline);
-    const [x0, y0, x1, y1] = b.bounds;
+    const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
+    const center = b.modelBounds ? [(x0 + x1) / 2, (y0 + y1) / 2] : b.center;
     const radius = Math.max(10, Math.hypot(x1 - x0, y1 - y0) * 0.54);
-    highlight.add(selectionRing(radius, b.center, b.elevation));
+    highlight.add(selectionRing(radius, center, b.elevation));
     callbacks.onSelect(id, origin);
     details.reconcile(true);
   }

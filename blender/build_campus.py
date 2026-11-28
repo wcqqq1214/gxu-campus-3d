@@ -12,11 +12,13 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
+sys.path.insert(0, str(ROOT / 'scripts'))
 BASE_ONLY = '--base-only' in sys.argv
 if BASE_ONLY:
     # A rejected base-only update must leave even a fresh checkout untouched.
     sys.dont_write_bytecode = True
 import student_residences
+from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
 from east_lake_bridges import CROSSINGS as EAST_LAKE_CROSSINGS
@@ -25,12 +27,11 @@ from geometry import MATERIALS, Mesh, material
 from huicui import compact_source
 from infrastructure import approaches, bridge, lake_bridge, road_chunk
 from landmarks import landmark
-from sports import athletics, west_stand
+from sports import athletics
+from west_grandstand import NorthPassageBed, west_stand
 from west_market import DATUM as MARKET_DATUM
 from west_market import market_building, market_ground
-
-sys.path.insert(0, str(ROOT / 'scripts'))
-from building_chunks import CHUNK_METERS, grid_chunk
+from west_sport_courts import grade_ground
 
 DATA = ROOT / 'public/data'
 MODELS = ROOT / 'public/models'
@@ -114,6 +115,7 @@ landmarks = json.loads((DATA / 'landmarks.json').read_text())
 surfaces = json.loads((DATA / 'surfaces.json').read_text())
 trees = json.loads((DATA / 'vegetation.json').read_text())
 fields = json.loads((DATA / 'sports.json').read_text())
+west_field = next(f for f in fields if f['id'] == 'west-track')
 infrastructure = json.loads((DATA / 'infrastructure.json').read_text())
 surroundings = json.loads((DATA / 'surroundings.json').read_text())
 basketball = json.loads((DATA / 'basketball.json').read_text())
@@ -517,7 +519,7 @@ def generic(b, detail):
     cx, cy = b['center']
     z = building_elevation(b)
     if b['id'] == 'way/948683815':
-        return west_stand(b, z, C, detail)
+        return west_stand(b, z, C, detail, west_field)
     if b['tags'].get('memorial') == 'column':
         # The four mapped historic inner-gate piers are monuments, not windowed houses.
         x0, y0, x1, y1 = b['bounds']
@@ -956,6 +958,10 @@ for index, b in enumerate(buildings):
         for k in range(2):
             bounds[k] = min(bounds[k], b['bounds'][k] - margin)
             bounds[k + 2] = max(bounds[k + 2], b['bounds'][k + 2] + margin)
+        if b.get('id') == west_field['standOsmId']:
+            # The two seating wings extend beyond the mapped canopy.
+            bounds[1] = min(bounds[1], min(v[1] for v in high.v))
+            bounds[3] = max(bounds[3], max(v[1] for v in high.v))
         if not BASE_ONLY:
             near[key].extend(high)
             obj = high.object(
@@ -1252,6 +1258,9 @@ from verge_west import apply as apply_west_verges
 apply_west_verges(base, C)
 apply_east_verges(base, C)
 apply_wall_grades(base)
+
+stand = next(b for b in buildings if b['id'] == west_field['standOsmId'])
+grade_ground(base['terrain'], [NorthPassageBed(stand, building_elevation(stand))])
 sync_tree_contacts(previous_surface)
 
 

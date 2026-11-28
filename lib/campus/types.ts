@@ -40,11 +40,13 @@ export interface Building {
   center: [number, number];
   height: number;
   elevation: number;
-  levels: number;
+  levels: number | null;
   insideCampus: boolean;
   landmark: string | null;
   polygons: number[][][][];
   bounds: number[];
+  /** Full model footprint when the mapped building covers only part of the structure. */
+  modelBounds?: number[];
 }
 export interface Landmark {
   modelingBasis: 'photo' | 'type' | 'inferred';

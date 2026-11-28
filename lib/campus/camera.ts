@@ -296,7 +296,7 @@ export type MapView = 'top' | 'tilt' | 'north' | 'zoomIn' | 'zoomOut';
 
 /** Padded box of an ordinary building, from its footprint and height. */
 function buildingBox(b: Building) {
-  const [x0, y0, x1, y1] = b.bounds;
+  const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
   return new Box3(
     new Vector3(x0 - 4, b.elevation - 0.5, -y1 - 4),
     new Vector3(x1 + 4, b.elevation + b.height + 4, -y0 + 4),
@@ -317,7 +317,9 @@ export function buildingPose(
     buildingBox(b),
     view === 'top'
       ? new Vector3(0, 1, 0.025).normalize()
-      : new Vector3(obliqueX, 0.66, 1).normalize(),
+      : b.id === 'way/948683815'
+        ? new Vector3(-1, 0.72, 0.16).normalize()
+        : new Vector3(obliqueX, 0.66, 1).normalize(),
     frame,
     viewport,
     fov,

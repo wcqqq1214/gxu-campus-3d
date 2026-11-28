@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import {
+  buildingPose,
   fitBox,
   fitPoints,
   campusOverviewPoints,
@@ -335,4 +336,39 @@ test('俯视、鸟瞰与朝北保持目标和距离', () => {
     target.equals(new Vector3(10, 0, -20)),
     'input target is not mutated',
   );
+});
+
+test('西田径场搜索定位让两翼落在面板外的可视区域内', () => {
+  const b = buildings.find((entry) => entry.id === 'way/948683815');
+  assert.ok(b.modelBounds[3] - b.modelBounds[1] > 78);
+  const [west, south, east, north] = b.modelBounds;
+  for (const [width, height, left, top, w, h] of [
+    [1280, 720, 368, 106, 816, 572],
+    [390, 844, 18, 94, 298, 310],
+  ]) {
+    const frame = { left, top, width: w, height: h };
+    for (const view of ['oblique', 'top']) {
+      const pose = buildingPose(b, view, frame, { width, height });
+      const camera = new PerspectiveCamera(41, width / height, 1, 30000);
+      camera.setViewOffset(
+        width,
+        height,
+        width / 2 - left - w / 2,
+        height / 2 - top - h / 2,
+        width,
+        height,
+      );
+      camera.position.copy(pose.position);
+      camera.lookAt(pose.target);
+      camera.updateMatrixWorld();
+      for (const x of [west, east])
+        for (const y of [south, north])
+          for (const z of [b.elevation, b.elevation + b.height]) {
+            const p = new Vector3(x, z, -y).project(camera);
+            const u = ((1 + p.x) * width) / 2,
+              v = ((1 - p.y) * height) / 2;
+            assert.ok(u > left && u < left + w && v > top && v < top + h);
+          }
+    }
+  }
 });
