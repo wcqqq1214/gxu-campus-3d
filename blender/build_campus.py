@@ -19,6 +19,7 @@ if BASE_ONLY:
 import student_residences
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
+from east_lake_bridges import CROSSINGS as EAST_LAKE_CROSSINGS
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh, material
 from huicui import compact_source
@@ -812,12 +813,19 @@ for chunk in infrastructure['chunks']:
     build = lambda detail: (
         road_chunk(chunk, C, detail)
         if chunk['kind'] == 'corridor'
-        else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail)
+        else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail, lake_by_id)
     )
     base[key] = build(False)
     if not BASE_ONLY:
         high = build(True)
         infra_near[key] = high
+        if (
+            chunk['kind'] == 'lake'
+            and lake_by_id[chunk['bridgeId']]['osmId'] in EAST_LAKE_CROSSINGS
+        ):
+            # Include the shore ramps in the near-model streaming envelope.
+            xs, ys, _ = zip(*high.v)
+            chunk['bounds'] = [min(xs), min(ys), max(xs), max(ys)]
         high.object(
             ('农院路 · 路段 ' if chunk['kind'] == 'corridor' else '跨水桥 · ') + key,
             GROUND,

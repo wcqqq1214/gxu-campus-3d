@@ -6,6 +6,7 @@ explicit estimates in infrastructure.json, not a claim of engineering accuracy.
 
 import math
 
+from east_lake_bridges import CROSSINGS, refined_bridge
 from geometry import Mesh
 from new_east_neighbours import paving_height
 from west_dorm_garden import front_section, grade
@@ -1038,7 +1039,9 @@ def bridge(b, C, detail):
     return m
 
 
-def lake_bridge(b, C, detail):
+def lake_bridge(b, C, detail, crossings=None):
+    if b['osmId'] in CROSSINGS:
+        return refined_bridge(b, C, detail, crossings)
     m = Mesh()
     path = b['path']
     half = b['width'] / 2
