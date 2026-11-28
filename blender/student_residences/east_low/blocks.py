@@ -286,11 +286,18 @@ def comb(m, b, z, P, detail):
         ring = [cross(r[low]), r[low], r[high], cross(r[high])]
         # The crossbars abut the wings. Emit exposed faces only.
         ring = clockwise(ring)
-        cap(m, ring, z + 6.6, P['roof'])
-        for a, c in zip(ring, ring[1:] + ring[:1]):
+        # Only the long sides are exposed. Carry the link roof out past the
+        # projecting floor band, with a fascia and a soffit on each side.
+        roof_ring = list(ring)
+        for i, (a, c) in enumerate(zip(ring, ring[1:] + ring[:1])):
             edge = Edge(a, c)
             if abs(edge.uy) > 0.9:
                 facade(m, edge, z, 2, 3.3, 'plain', P, detail)
+                roof_ring[i] = edge.p(0, 0.16, 0)[:2]
+                roof_ring[(i + 1) % len(ring)] = edge.p(edge.length, 0.16, 0)[:2]
+                edge.rect(m, 0, edge.length, z + 6.55, z + 6.70, 0.16, P['roof'])
+                edge.strip(m, 0, edge.length, 0.16, 0, z + 6.55, P['roof'], True)
+        cap(m, roof_ring, z + 6.70, P['roof'])
 
 
 def north_spine(m, e, z, p):

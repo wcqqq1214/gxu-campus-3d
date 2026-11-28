@@ -8,6 +8,7 @@ import old_high_housing
 import student_residences
 import teaching_classrooms
 from generic_buildings import ordinary_building
+from roof_finishes import repair_roof
 
 SURVEYED = {
     fid: module.build
@@ -23,6 +24,11 @@ SURVEYED = {
 
 
 def building_mesh(b, z, colors, detail):
+    mesh = _building_mesh(b, z, colors, detail)
+    return repair_roof(mesh, b['id'], z, b['height'], colors)
+
+
+def _building_mesh(b, z, colors, detail):
     if b['id'] in SURVEYED:
         return SURVEYED[b['id']](b, z, colors, detail)
     if b['id'] in student_residences.IDS:

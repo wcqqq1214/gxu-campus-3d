@@ -12,6 +12,7 @@ from library import library
 from north_campus_north_gate import build as north_campus_north_gate
 from north_public_gate import build as north_public_gate
 from quanxue_island import build as quanxue_island
+from roof_finishes import repair_roof
 from south_gate import south_gate
 from student_center import student_center
 from teaching_six import teaching_six
@@ -104,9 +105,10 @@ def steps(m, x, y, z, width, depth, height, mat, n=12):
 def landmark(l, b, z, C, detail=True):
     k = l['id']
     if k in DEDICATED_LANDMARKS:
-        return DEDICATED_LANDMARKS[k](l, b, z, C, detail)
+        mesh = DEDICATED_LANDMARKS[k](l, b, z, C, detail)
+        return repair_roof(mesh, k, z, l.get('height', 0), C)
     if k == 'huicui':
-        return huicui(b, z, C, detail)
+        return repair_roof(huicui(b, z, C, detail), k, z, l['height'], C)
     if l.get('placeKind') == 'sculpture':
         return time_gate(l, z, C, detail)
     if l.get('placeKind') == 'gate':

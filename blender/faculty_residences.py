@@ -658,21 +658,37 @@ def build(b, z, C, detail):
     se, ne = sorted(sorted(ring)[2:], key=lambda p: p[1])
     h = z + b['form']['height']
 
+    # The waterproofing turns down over the wall heads. Keep the fascia
+    # beyond the outer finish so its upper edge is visible at grazing angles.
+    du = 0.12 / math.dist(sw, se)
+    dv = 0.12 / math.dist(sw, nw)
+
     def point(u, v):
+        u = u * (1 + 2 * du) - du
+        v = v * (1 + 2 * dv) - dv
         return (
             *(
                 (1 - v) * ((1 - u) * sw[k] + u * se[k])
                 + v * ((1 - u) * nw[k] + u * ne[k])
                 for k in (0, 1)
             ),
-            h,
+            h + 0.08,
         )
 
     roof = Mesh()
     for (v0, v1), finishes in zip(((0, 0.54), (0.54, 1)), rows):
         for u0, u1, finish in zip(breaks, breaks[1:], finishes):
-            roof.face(
-                [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)], C[finish]
-            )
+            corners = [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)]
+            roof.face(corners, C[finish])
+            for i, outer in enumerate((v0 == 0, u1 == 1, v1 == 1, u0 == 0)):
+                if outer:
+                    a, end = corners[i], corners[(i + 1) % 4]
+                    roof.face(
+                        [(*a[:2], h - 0.08), (*end[:2], h - 0.08), end, a], C[finish]
+                    )
+    roof.face(
+        [(*point(u, v)[:2], h - 0.08) for u, v in ((0, 0), (0, 1), (1, 1), (1, 0))],
+        C['paleRoof'],
+    )
     mesh.add_part('航片可辨屋面分区', roof)
     return mesh
