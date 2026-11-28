@@ -2,40 +2,42 @@ import json
 import math
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from north_public_gate import build
+import bpy
+from mathutils import Vector
+
+from geometry import MATERIALS, material
+from north_public_gate import TEXTURES, build
 
 DATA = Path(__file__).resolve().parents[1] / 'public/data'
 
 
-COLORS = {
-    name: i
-    for i, name in enumerate(
-        (
-            'stone',
-            'stoneCool',
-            'dark',
-            'metal',
-            'glass',
-            'curb',
-            'roadYellow',
-            'paleRoof',
-            'fenceIron',
-            'white',
-            'northGateSigns',
-            'northBoothGlass',
-            'northPierFace',
-            'northGateSandstone',
-            'courtOrange',
-        )
-    )
-}
-
-
 class NorthPublicGateTest(unittest.TestCase):
+    def setUp(self):
+        self.colors = {
+            name: material(name, (0.5, 0.5, 0.5))
+            for name in (
+                'stone',
+                'dark',
+                'metal',
+                'curb',
+                'roadYellow',
+                'paleRoof',
+                'fenceIron',
+                'white',
+                'courtOrange',
+            )
+        }
+        self.gate = next(
+            g
+            for g in json.loads((DATA / 'landmarks.json').read_text())
+            if g['id'] == 'north-public-gate'
+        )
+
     def test_opening_and_wings_follow_the_street_fence(self):
-        places = json.loads((DATA / 'landmarks.json').read_text())
-        gate = next(p for p in places if p['id'] == 'north-public-gate')
+        gate = self.gate
         x, y = gate['center']
         roads = json.loads((DATA / 'geography.geojson').read_text())['features']
         approach = next(r for r in roads if r['id'] == gate['positionRoad'])
@@ -67,7 +69,7 @@ class NorthPublicGateTest(unittest.TestCase):
                 gate,
                 None,
                 gate['elevation'],
-                COLORS,
+                self.colors,
                 detail,
             )
             caps = []
@@ -92,11 +94,7 @@ class NorthPublicGateTest(unittest.TestCase):
             self.assertLess(math.dist(midpoint, (x, y)), 0.01)
 
     def test_booth_sits_on_the_central_island_in_both_lods(self):
-        gate = next(
-            g
-            for g in json.loads((DATA / 'landmarks.json').read_text())
-            if g['id'] == 'north-public-gate'
-        )
+        gate = self.gate
         roads = json.loads((DATA / 'geography.geojson').read_text())['features']
         road = next(r for r in roads if r['id'] == gate['positionRoad'])
         (lon0, lat0), (lon1, lat1) = road['geometry']['coordinates']
@@ -105,7 +103,7 @@ class NorthPublicGateTest(unittest.TestCase):
         length = math.hypot(dx, dy)
         x, y = gate['center']
         for detail in (True, False):
-            mesh = build(gate, None, gate['elevation'], COLORS, detail)
+            mesh = build(gate, None, gate['elevation'], self.colors, detail)
             ((start, end),) = [
                 (s, e) for name, s, e in mesh.parts if name == '中央保安亭与分隔岛'
             ]
@@ -122,3 +120,59 @@ class NorthPublicGateTest(unittest.TestCase):
             self.assertTrue(
                 all(xmin <= px <= xmax and ymin <= py <= ymax for px, py, _ in points)
             )
+
+    def test_equipment_feet_follow_the_island_surface(self):
+        mesh = build(self.gate, None, 0, self.colors, True)
+        (curb,) = [f for f, m in zip(mesh.f, mesh.m) if m == self.colors['curb']]
+        a, b, c = (Vector(mesh.v[i]) for i in curb[:3])
+        normal = (b - a).cross(c - a).normalized()
+        # Find the four side-wall feet independently of the cabin transform.
+        # The only tall, narrow metal upright on the island is the entrance signpost.
+        for name in ('metal', 'courtOrange'):
+            feet = set()
+            for f, m in zip(mesh.f, mesh.m):
+                if m != self.colors[name] or len(f) != 4:
+                    continue
+                points = [mesh.v[i] for i in f]
+                low, high = min(p[2] for p in points), max(p[2] for p in points)
+                if not (high - low > (1.7 if name == 'metal' else 1.0)):
+                    continue
+                feet.update(p for p in points if p[2] < (low + high) / 2)
+            self.assertEqual(len(feet), 4, name)
+            for foot in feet:
+                self.assertAlmostEqual(
+                    (Vector(foot) - a).dot(normal), 0, places=4, msg=name
+                )
+
+    def test_saved_gate_refreshes_both_packed_textures(self):
+        gate = self.gate
+        for label, detail in (('北门近景', True), ('北门远景', False)):
+            build(gate, None, 0, self.colors, detail).object(
+                label, bpy.context.scene.collection, {}
+            )
+        with TemporaryDirectory() as folder:
+            folder = Path(folder)
+            scene = str(folder / 'north-gate.blend')
+            bpy.ops.wm.save_as_mainfile(filepath=scene)
+            bpy.ops.wm.open_mainfile(filepath=scene)
+            MATERIALS[:] = list(bpy.data.materials)
+            colors = {mat.name: i for i, mat in enumerate(MATERIALS)}
+            replacements = {
+                'northGateSigns': ('north-gate-signs.png', 'arts-court-pavers.png'),
+                'northGateSandstone': ('north-gate-sandstone.jpg', 'asphalt.jpg'),
+            }
+            for filename, alternate in replacements.values():
+                (folder / filename).write_bytes((TEXTURES / alternate).read_bytes())
+            with patch('north_public_gate.TEXTURES', folder):
+                for _ in range(2):
+                    build(gate, None, 0, colors, True)
+                    for name, (filename, _) in replacements.items():
+                        shader = MATERIALS[colors[name]].node_tree.nodes.get(
+                            'Principled BSDF'
+                        )
+                        image = shader.inputs['Base Color'].links[0].from_node.image
+                        self.assertEqual(
+                            image.packed_file.data,
+                            (folder / filename).read_bytes(),
+                            name,
+                        )

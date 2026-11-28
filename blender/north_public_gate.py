@@ -1,9 +1,12 @@
 """West Campus north gate, its stone piers and the central guard booth."""
 
 import math
+from pathlib import Path
+
+import bpy
 
 from building_finishes import rgb
-from geometry import Mesh, material, tile_material
+from geometry import MATERIALS, Mesh, material, tile_material
 
 # Signed distances from the access-road centre to the two breaks in the
 # Nongyuan Road fence (infra-road-04). The western break already has a post.
@@ -17,6 +20,31 @@ GRADE = -0.422 / (EAST_JOIN - WEST_JOIN)
 # The access road runs 2.01 degrees west of north, independently of the fence.
 ACCESS_ANGLE = math.radians(2.01)
 BOOTH_SETBACK = 8.7
+
+
+TEXTURES = Path(__file__).resolve().parent / 'textures'
+
+
+def gate_texture(colors, name, filename, roughness):
+    path = TEXTURES / filename
+    source = path.read_bytes()
+    tile_material(colors, name, path, (1, 1, 1), roughness)
+    mat = MATERIALS[colors[name]]
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    texture = shader.inputs['Base Color'].links[0].from_node
+    old = texture.image
+    if old and old.packed_file and old.packed_file.data == source:
+        return
+
+    # A reopened scene can contain a packed image from an earlier build directory.
+    # Load the current file independently of Blender's path-based image cache.
+    image = bpy.data.images.load(str(path), check_existing=False)
+    image.pack()
+    texture.image = image
+    if old and not old.users:
+        old_name = old.name
+        bpy.data.images.remove(old)
+        image.name = old_name
 
 
 def sign_face(mesh, x, y, z, width, height, region, C):
@@ -141,10 +169,8 @@ def guard_booth(x, y, z, C, detail):
     booth.box(0, 1.568, 3.118, 1.375, 0.014, 0.87, C['fenceIron'])
     if detail:
         sign_face(booth, 0, 1.580, 3.118, 1.365, 0.86, (2, 2, 510, 318), C)
-        booth.box(0.37, 1.96, 0.46, 0.30, 0.34, 1.06, C['courtOrange'])
         booth.box(0.37, 1.96, 1.04, 0.33, 0.37, 0.11, frame)
         booth.box(0.37, 1.98, 1.12, 0.39, 0.43, 0.045, metal)
-        booth.box(0.15, 2.58, 0.84, 0.047, 0.048, 1.83, metal)
         booth.box(0.15, 2.58, 1.30, 0.54, 0.055, 1.08, frame)
         sign_face(booth, 0.15, 2.611, 1.30, 0.53, 1.07, (262, 326, 508, 508), C)
         for side in (-1, 1):
@@ -162,10 +188,24 @@ def guard_booth(x, y, z, C, detail):
     # The island follows the road; the cabin is nearly square to geographic north.
     yaw = math.radians(-1.2)
     c, s = math.cos(yaw), math.sin(yaw)
-    booth.v[cabin_start:] = [
-        (u * 0.905 * c - v * s - 0.052, u * 0.905 * s + v * c - 0.093, h * 1.03)
-        for u, v, h in booth.v[cabin_start:]
-    ]
+
+    def cabin_point(u, v, h):
+        return (u * 0.905 * c - v * s - 0.052, u * 0.905 * s + v * c - 0.093, h * 1.03)
+
+    booth.v[cabin_start:] = [cabin_point(*p) for p in booth.v[cabin_start:]]
+    if detail:
+        # Keep the mounting heights and upright sides; cut each foot to the island plane.
+        for u, v, width, depth, top, mat in (
+            (0.37, 1.96, 0.30, 0.34, 0.99, C['courtOrange']),
+            (0.15, 2.58, 0.047, 0.048, 1.755, metal),
+        ):
+            lid = [
+                cabin_point(u + du * width / 2, v + dv * depth / 2, top)
+                for du, dv in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ]
+            booth.face(lid, mat)
+            for a, b in zip(lid, lid[1:] + lid[:1]):
+                booth.face([edge(a[0], a[1], 0), edge(b[0], b[1], 0), b, a], mat)
     for u in (-0.72, 0.72):
         booth.cylinder(u, 2.49, 0.30, 0.055, 0.86, C['roadYellow'], 8)
         if detail:
@@ -187,11 +227,9 @@ def build(l, b, z, C, detail):
     if 'northBoothGlass' not in C:
         C['northBoothGlass'] = material('northBoothGlass', rgb('#50474a'), 0.24, 0.30)
     if detail:
-        tile_material(
-            C, 'northGateSandstone', 'north-gate-sandstone.jpg', (1, 1, 1), 0.92
-        )
+        gate_texture(C, 'northGateSandstone', 'north-gate-sandstone.jpg', 0.92)
         stone = C['northGateSandstone']
-        tile_material(C, 'northGateSigns', 'north-gate-signs.png', (1, 1, 1), 0.65)
+        gate_texture(C, 'northGateSigns', 'north-gate-signs.png', 0.65)
     for side in (-1, 1):
         pier = Mesh()
         u = side * 5.85
