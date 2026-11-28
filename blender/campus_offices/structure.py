@@ -175,12 +175,14 @@ def full_details(key, z, C, detail):
             return (228.18 + s * 0.9805 - d * 0.196, -251.70 + s * 0.196 + d * 0.9805)
 
         for a, b, top in [(0, 35.80, 21.08), (35.80, 62.8, 20.15)]:
+            # Seat the wall head below the roof finish while keeping its lower edge.
+            thickness = 0.26
             box(
                 *xy((a + b) / 2, 0.01),
-                top - 0.17,
+                top - 0.34 + thickness / 2,
                 b - a,
                 0.55,
-                0.34,
+                thickness,
                 'animalWest' if a == 0 else 'animalMiddle',
                 theta,
             )

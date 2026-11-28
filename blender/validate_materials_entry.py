@@ -93,7 +93,7 @@ def ray(ts, start, direction, distance):
 
 def parking_joint_alignment(objects):
     # Inspect actual source/exported UVs after batching and quantization.
-    # Hole centres must sit halfway between texture joints in both directions.
+    # Two plain courses precede the planted region on each axis of the atlas.
     triangles = []
     for o in objects:
         if o.type != 'MESH' or not o.data.uv_layers.active:
@@ -101,7 +101,10 @@ def parking_joint_alignment(objects):
         mesh = o.data
         uvs = mesh.uv_layers.active.data
         for f in mesh.polygons:
-            if re.sub(r'\.\d+$', '', mesh.materials[f.material_index].name) != 'path':
+            if (
+                re.sub(r'\.\d+$', '', mesh.materials[f.material_index].name)
+                != 'entryGrassPaver'
+            ):
                 continue
             verts = []
             for loop in f.loop_indices:
@@ -136,7 +139,7 @@ def parking_joint_alignment(objects):
                     break
                 assert sample is not None, ('missing parking UV probe', w, d)
                 error = max(
-                    abs((sample[0] * 2) % 1 - 0.5), abs((sample[1] * 4) % 1 - 0.5)
+                    abs(sample[0] * 12 - (i + 2.5)), abs(sample[1] * 32 - (j + 2.5))
                 )
                 assert error < 0.012, (
                     'paving joint crosses grass-cell centre',
@@ -725,7 +728,9 @@ def check(objects, ground, tol, roads):
             if side < 0 and d <= -8.4:
                 continue
             end = ray(ts, point(side * w, d, 3.8), -up, 3)
-            assert end and end[3] == material, (
+            assert end and end[3] == (
+                'entryGrassPaver' if material == 'path' else material
+            ), (
                 'wall-foot inlay has a blunt start',
                 side,
                 d,
@@ -739,7 +744,9 @@ def check(objects, ground, tol, roads):
         (-21.6, -0.37, 'stone'),
     ):
         hit = ray(ts, point(w, d, 3.8), -up, 3)
-        assert hit and hit[3] == material, ('rear inlay/lane junction', w, d, hit)
+        assert hit and hit[3] == (
+            'entryGrassPaver' if material == 'path' else material
+        ), ('rear inlay/lane junction', w, d, hit)
     # The stone rear course must continue down the road-facing shallow edge.
     for w in (-20, -18, 18, 20):
         top = ray(ts, point(w, -0.33, 3.8), -up, 3)
@@ -750,12 +757,11 @@ def check(objects, ground, tol, roads):
             w,
             edge,
         )
-    # Closely probe rear grass-cell edges as well as their centres. A reduced
-    # lift must remain clear of the paving after each LOD's quantization.
-    grass_clearances = []
+    # Each grass cell replaces the paver surface at the same grade.
+    grass_samples = 0
     for w0 in (-20.7, 16.5):
         for i in range(7):
-            for j in range(14, 28):
+            for j in range(28):
                 for dw, dd in (
                     (0.14, 0.14),
                     (0.03, 0.03),
@@ -768,27 +774,18 @@ def check(objects, ground, tol, roads):
                     if in_northeast_stair(w, d):
                         continue
                     grass = ray(ts, point(w, d, 6), -up, 6)
-                    assert grass and grass[3] == 'green', (
-                        'missing or buried grass-cell edge',
+                    assert grass and grass[3] == 'entryGrassPaver', (
+                        'missing grass-paver surface',
                         w,
                         d,
                         grass,
                     )
-                    paving = ray(ts, grass[1] - up * 0.0002, -up, 0.025)
-                    assert paving and paving[3] == 'path', (
-                        'grass-cell backing missing',
+                    assert ray(ts, grass[1] - up * 0.0002, -up, 0.025) is None, (
+                        'stacked finish below grass cell',
                         w,
                         d,
-                        paving,
                     )
-                    clearance = grass[1].z - paving[1].z
-                    assert 0.0004 < clearance < 0.012, (
-                        'grass-cell lift or intersection',
-                        w,
-                        d,
-                        clearance,
-                    )
-                    grass_clearances.append(clearance)
+                    grass_samples += 1
     # Check the neighbouring grades as well as the last road-matching strip:
     # moving the whole slope break one station inward is not a smooth join.
     transition_bends = []
@@ -800,9 +797,6 @@ def check(objects, ground, tol, roads):
         heights = []
         for d in stations:
             hit = ray(ts, point(w, d, 3.8), -up, 3)
-            # Grass-cell lifts vary between 4 and 8 mm above the paving grade.
-            if hit and hit[3] == 'green':
-                hit = ray(ts, hit[1] - up * 0.0002, -up, 0.03)
             assert hit, ('missing rear blending station', w, d)
             heights.append(hit[1].z)
         slopes = [
@@ -850,8 +844,7 @@ def check(objects, ground, tol, roads):
         passed=True,
         borderJointPhaseError=border_course_alignment(objects),
         parkingJointPhaseError=parking_joint_alignment(objects),
-        grassMinClearance=min(grass_clearances),
-        grassMaxClearance=max(grass_clearances),
+        grassCellSamples=grass_samples,
         probes=rows,
         apronMinClearance=min(clearances),
         apronMaxClearance=max(clearances),

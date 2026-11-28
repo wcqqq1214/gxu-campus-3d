@@ -55,11 +55,7 @@ WEST = {
 BANDS = {
     'huicui': [band(31.1, 'huicuiTrim', 'huiJoint', 'huiLimestone')],
     'student-center': [band(8.8, 'cafeWarmDeck', 'white')],
-    'relation/11564704': [
-        band(20.15, 'paleRoof', 'Office animalMiddle'),
-        band(21.08, 'paleRoof', 'Office animalWest'),
-    ],
-    'relation/11564999': [band(9.9, 'white', 'stone'), (2.4, 3.3, ('path', 'green'))],
+    'relation/11564999': [band(9.9, 'white', 'stone')],
     'relation/12874251': [
         band(10.7, 'metal', 'white'),
         band(19.26, 'white', 'shadeGlass'),
