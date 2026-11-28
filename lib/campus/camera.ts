@@ -19,7 +19,7 @@ export function landmarkDirection(
   if (view === 'top') return new Vector3(0, 1, 0.025).normalize();
   if (view === 'oblique')
     return new Vector3(...(place.cameraOffset ?? [-0.5, 0.66, 1])).normalize();
-  if (place.id === 'new-east-gate' && view === 'entrance')
+  if (['east-gate', 'new-east-gate'].includes(place.id) && view === 'entrance')
     return new Vector3(Math.sin(bearing), 0.12, -Math.cos(bearing)).normalize();
   const reverse = view === 'back' || view === 'rear-entrance' ? -1 : 1;
   return new Vector3(
@@ -170,6 +170,14 @@ export function entranceBox(
   rear: boolean,
   architecture?: Building['architecture'],
 ) {
+  if (place.id === 'east-gate' && !rear) {
+    // Frame the three street-facing openings together, including the upper cornice.
+    const [west, south, east, north] = place.bounds;
+    return new Box3(
+      new Vector3(west, place.elevation, -north),
+      new Vector3(east, place.elevation + place.height + 0.3, -south),
+    );
+  }
   if (place.id === 'new-east-gate' && !rear) {
     // Keep both short enclosure edges, the tower and pedestrian canopy together.
     // The generic entrance crop moves out into the road and fits too much sky.

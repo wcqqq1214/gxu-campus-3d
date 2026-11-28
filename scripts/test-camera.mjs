@@ -230,6 +230,26 @@ test('六教南北门近景沿建筑轴线定位，四向入口与三个内院�
   assert.ok(l.additionalReferences.includes('teachingSixEntrances2025'));
 });
 
+test('东门入口近景从秀灵路一侧取景，覆盖门额与两侧通道', () => {
+  const place = landmarks.find((p) => p.id === 'east-gate');
+  const crop = entranceBox(place, landmarkBox(place), false);
+  const direction = landmarkDirection(place, 'entrance');
+  assert.ok(direction.x > 0.98 && direction.y < 0.15);
+  const [x, y] = place.center;
+  for (const side of [-1, 1]) {
+    assert.ok(
+      crop.containsPoint(
+        new Vector3(x, place.elevation + place.height + 0.24, -(y + side * 11)),
+      ),
+    );
+    assert.ok(
+      crop.containsPoint(
+        new Vector3(x, place.elevation + 0.5, -(y + side * 7.77)),
+      ),
+    );
+  }
+});
+
 test('新东园门近景降低俯角，远近资源就绪前后构图一致且保留高塔和雨棚', async () => {
   const place = landmarks.find((l) => l.id === 'new-east-gate');
   const bytes = await readFile(

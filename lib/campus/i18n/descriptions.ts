@@ -37,7 +37,7 @@ export const englishDescriptions: Record<string, string> = {
   'new-east-gate':
     'The Xindongyuan entrance on Xiuling Road West Lane 1, with silver fins, a gold university name and an east-side pedestrian entrance beside Student Residence Hall East 25.',
   'east-gate':
-    'A stone gateway on Xiuling Road, with a broad central arch, two smaller side arches and a continuous horizontal cornice.',
+    'A stone gateway on Xiuling Road. A broad, shallow arch spans the roadway, with a smaller, nearly semicircular arch over each side walkway.',
   'west-gate':
     'A curved beige gatehouse and a university name wall with a sloping edge mark the tree-lined entrance on Luban Road.',
   'chongzuo-bridge':

@@ -157,6 +157,32 @@ def wordmark_glyphs():
     ]
 
 
+def raised_glyph(m, glyph, x, y, z, width_scale, height_scale, mat):
+    """Extrude one traced character, preserving its counters."""
+    depth = 0.045
+    for outline in glyph['outlines']:
+        rings = [
+            [(x + a * width_scale, z + b * height_scale) for a, b in ring]
+            for ring in outline['rings']
+        ]
+        flat = [p for ring in rings for p in ring]
+        for start in range(0, len(outline['triangles']), 3):
+            triangle = [flat[k] for k in outline['triangles'][start : start + 3]]
+            m.face([(a, y - depth, b) for a, b in triangle], mat)
+            m.face([(a, y, b) for a, b in reversed(triangle)], mat)
+        for ring in rings:
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                m.face(
+                    [
+                        (a[0], y, a[1]),
+                        (b[0], y, b[1]),
+                        (b[0], y - depth, b[1]),
+                        (a[0], y - depth, a[1]),
+                    ],
+                    mat,
+                )
+
+
 def gate_wordmark(x, y, z, width, height, mat):
     """Official handwritten outlines, spaced as four solid south-facing letters.
 
@@ -166,7 +192,6 @@ def gate_wordmark(x, y, z, width, height, mat):
     m = Mesh()
     glyphs = wordmark_glyphs()
     sizes = [1.0, 0.86, 0.9, 0.98]
-    depth = 0.045
     glyph_widths = [
         max(p[0] for o in g['outlines'] for r in o['rings'] for p in r)
         - min(p[0] for o in g['outlines'] for r in o['rings'] for p in r)
@@ -178,27 +203,7 @@ def gate_wordmark(x, y, z, width, height, mat):
     for i, (glyph, size) in enumerate(zip(glyphs, sizes)):
         cx = x + (i - 1.5) * step
         scale = height * size
-        for outline in glyph['outlines']:
-            rings = [
-                [(cx + a * scale, z + b * scale) for a, b in ring]
-                for ring in outline['rings']
-            ]
-            flat = [p for ring in rings for p in ring]
-            for start in range(0, len(outline['triangles']), 3):
-                triangle = [flat[k] for k in outline['triangles'][start : start + 3]]
-                m.face([(a, y - depth, b) for a, b in triangle], mat)
-                m.face([(a, y, b) for a, b in reversed(triangle)], mat)
-            for ring in rings:
-                for a, b in zip(ring, ring[1:] + ring[:1]):
-                    m.face(
-                        [
-                            (a[0], y, a[1]),
-                            (b[0], y, b[1]),
-                            (b[0], y - depth, b[1]),
-                            (a[0], y - depth, a[1]),
-                        ],
-                        mat,
-                    )
+        raised_glyph(m, glyph, cx, y, z, scale, scale, mat)
     return m
 
 

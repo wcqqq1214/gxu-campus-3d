@@ -32,3 +32,18 @@ test('分享保留地标、相机与光照，输入异常不会生成无效镜�
   assert.equal(cameraBearing({ ...snapshot, position: [204, 85, 580] }), 0);
   assert.equal(cameraBearing({ ...snapshot, position: [304, 85, 480] }), 90);
 });
+
+test('东门手动取景可以从完整分享链接恢复，只分享地点时保留默认构图', () => {
+  const snapshot = {
+    selected: 'east-gate',
+    view: null,
+    preset: 'day',
+    position: [105, 12, 90],
+    target: [85, 4, 90],
+    span: 12,
+  };
+  assert.deepEqual(decodeShare(encodeShare(snapshot), ids), snapshot);
+  assert.deepEqual(decodeShare('#place=east-gate', ids), {
+    selected: 'east-gate',
+  });
+});

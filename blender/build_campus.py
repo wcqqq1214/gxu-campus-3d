@@ -1389,7 +1389,13 @@ def export(name, groups):
     # byte-identical vertex attributes, without lowering geometry/UV precision.
     if (
         name.startswith('chunk-dorm-')
-        or name in {'new-east-gate.glb', 'south-side-gate.glb', 'west-gate.glb'}
+        or name
+        in {
+            'east-gate.glb',
+            'new-east-gate.glb',
+            'south-side-gate.glb',
+            'west-gate.glb',
+        }
         or any(
             # Preserve the graduate school's narrow roof faces in its shared chunk.
             (b['id'] == 'way/1501460942' or b.get('customModel') == 'west-market')
@@ -1429,10 +1435,17 @@ def export(name, groups):
         from incremental_glb import splice_nodes
 
         for obj in objs:
-            if obj.get('landmark') in {'new-east-gate', 'south-side-gate', 'west-gate'}:
+            if obj.get('landmark') in {
+                'east-gate',
+                'new-east-gate',
+                'south-side-gate',
+                'west-gate',
+            }:
                 with TemporaryDirectory(prefix='gxu-gate-export-') as directory:
                     precise = Path(directory) / 'gate.glb'
-                    export_detail(obj, precise)
+                    export_detail(
+                        obj, precise, base_chunk=obj.get('landmark') == 'east-gate'
+                    )
                     path.write_bytes(
                         splice_nodes(
                             path.read_bytes(), precise.read_bytes(), {obj.name}

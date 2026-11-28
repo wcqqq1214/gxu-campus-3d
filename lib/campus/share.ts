@@ -49,6 +49,7 @@ export function decodeShare(
     span >= 1 &&
     span <= 10000
   ) {
+    result.view ??= null;
     result.position = numbers.slice(0, 3) as CameraSnapshot['position'];
     result.target = numbers.slice(3) as CameraSnapshot['target'];
     result.span = span;
