@@ -1296,6 +1296,11 @@ grade_ground(
 )
 stand = next(b for b in buildings if b['id'] == west_field['standOsmId'])
 grade_ground(base['terrain'], [NorthPassageBed(stand, building_elevation(stand))])
+# Recheck the graduate forecourt after every road and ground refinement. The
+# earlier bed remains a downstream grading reference; this pass fixes late changes.
+from next_terrain_east import bed_forecourt
+
+base['terrain'] = bed_forecourt(base['roads'], base['terrain'], C, force=True)
 base['sports-west-courts'] = west_court_model(west_banks, C)
 tennis_drive = next(s['vertices'] for s in surfaces if s['id'] == 'way/1076517245')
 base['sports-west-courts'].extend(
