@@ -6,15 +6,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from geometry import Mesh
-from next_terrain_east import WALK, bed_forecourt, fit
-
-AREA = (
-    (614.8097858616937, -461.5549839997145),
-    (614.8405617428814, -500.0828359998893),
-    (574.2882084787182, -500.12736400001415),
-    (574.2471739694961, -456.968599999904),
-    (614.7995272351171, -456.9240719997791),
-)
+from next_terrain_east import FORECOURT, WALK, bed_forecourt, fit
 
 
 def tree(mesh):
@@ -38,7 +30,7 @@ class EastRoadTerrainTest(unittest.TestCase):
 
     def fixture(self):
         road = Mesh()
-        road.face([(x, y, 1.0) for x, y in AREA], self.colors['path'])
+        road.face([(x, y, 1.0) for x, y in FORECOURT], self.colors['path'])
         road.face(
             [(606.0, -470.0, 3.0), (608.0, -470.0, 3.0), (606.0, -468.0, 3.0)],
             self.colors['path'],
@@ -118,7 +110,7 @@ class EastRoadTerrainTest(unittest.TestCase):
 
     def test_outer_boundary_corner_uses_nearest_pavement(self):
         road = Mesh()
-        road.face([(x, y, 2.0) for x, y in AREA], self.colors['path'])
+        road.face([(x, y, 2.0) for x, y in FORECOURT], self.colors['path'])
         soil = Mesh()
         soil.face(
             [

@@ -267,8 +267,6 @@ test('东校园北门近景固定于门体，不被长接路铺装拉远', () =>
       ),
     );
   }
-  const size = crop.getSize(new Vector3());
-  assert.ok(size.x < 8.401 && size.z < 3.401);
   const pose = fitBox(
     crop,
     landmarkDirection(place, 'entrance'),

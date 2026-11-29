@@ -9,6 +9,7 @@ from mathutils.geometry import delaunay_2d_cdt
 
 from geometry import Mesh
 from refine_roads_west import _bands, _source_uv, _split
+from shore_geometry import bounds
 from site_geometry import inside, mesh_triangles, ring_distance
 
 # West wall lane; walkway across the dining forecourt. Both stop before the
@@ -172,10 +173,7 @@ def bed_forecourt(road, soil, colors, *, force=False):
     """
     if not force and getattr(soil, 'graduate_forecourt_bedded', False):
         return soil
-    x0 = min(p[0] for p in FORECOURT)
-    y0 = min(p[1] for p in FORECOURT)
-    x1 = max(p[0] for p in FORECOURT)
-    y1 = max(p[1] for p in FORECOURT)
+    x0, y0, x1, y1 = bounds(FORECOURT)
     extent = (
         x0 - FORECOURT_FADE,
         y0 - FORECOURT_FADE,

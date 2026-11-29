@@ -21,6 +21,10 @@ from smooth_roads_north import (
 )
 
 
+def source_height(x, y):
+    return 3 + 0.01 * x - 0.02 * y
+
+
 class SmoothRoadsNorthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,7 +33,7 @@ class SmoothRoadsNorthTests(unittest.TestCase):
     def source_mesh(self):
         mesh = Mesh()
         for quad in source_quads(self.config):
-            mesh.face([(x, y, 3 + 0.01 * x - 0.02 * y) for x, y in quad], 7)
+            mesh.face([(x, y, source_height(x, y)) for x, y in quad], 7)
         original = _sections(self.config['axis'], self.config['halfWidth'])
         axis = self.config['axis']
         for direction, outer_center, cap, approach in [
@@ -49,7 +53,7 @@ class SmoothRoadsNorthTests(unittest.TestCase):
                 if approach
                 else [cap[0], outer[0], outer[1], cap[-1]]
             )
-            mesh.face([(x, y, 3 + 0.01 * x - 0.02 * y) for x, y in quad[::-1]], 7)
+            mesh.face([(x, y, source_height(x, y)) for x, y in quad[::-1]], 7)
         mesh.face([(-50, -50, 9), (-49, -50, 9), (-50, -49, 9)], 8)
         return mesh
 
@@ -140,10 +144,10 @@ class SmoothRoadsNorthTests(unittest.TestCase):
             matches = [p for p in result.v if math.dist(p[:2], point) < 1e-7]
             self.assertTrue(matches)
             for x, y, z in matches:
-                self.assertAlmostEqual(z, 3 + 0.01 * x - 0.02 * y, places=5)
+                self.assertAlmostEqual(z, source_height(x, y), places=5)
         for x, y, z in result.v:
             if 114 < x < 178 and 1161 < y < 1184 and z < 8:
-                self.assertAlmostEqual(z, 3 + 0.01 * x - 0.02 * y, places=5)
+                self.assertAlmostEqual(z, source_height(x, y), places=5)
         # The replacement is applied only once when later build stages rerun it.
         self.assertIsNone(apply(base, {'road': 7}))
         self.assertIs(base['roads'], result)
@@ -168,13 +172,13 @@ class SmoothRoadsNorthTests(unittest.TestCase):
                 left[0] + t * (right[0] - left[0]),
                 left[1] + t * (right[1] - left[1]),
             )
-            z = 3 + 0.01 * x - 0.02 * y + (0.08 if t in (0.25, 0.75) else 0)
+            z = source_height(x, y) + (0.08 if t in (0.25, 0.75) else 0)
             cap.append((x, y, z))
             expected.append((t, z))
             factor = 2 * t if t <= 0.5 else 2 * t - 1
             a, b = (outer_left, axis[0]) if t <= 0.5 else (axis[0], outer_right)
             ox, oy = a[0] + factor * (b[0] - a[0]), a[1] + factor * (b[1] - a[1])
-            outer.append((ox, oy, 3 + 0.01 * ox - 0.02 * oy))
+            outer.append((ox, oy, source_height(ox, oy)))
         for i in range(len(parameters) - 1):
             mesh.face([outer[i], cap[i], cap[i + 1], outer[i + 1]][::-1], 7)
         base = {'roads': mesh}
@@ -234,9 +238,4 @@ class SmoothRoadsNorthTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if (
-        not unittest.TextTestRunner(verbosity=2)
-        .run(unittest.defaultTestLoader.loadTestsFromTestCase(SmoothRoadsNorthTests))
-        .wasSuccessful()
-    ):
-        raise SystemExit(1)
+    unittest.main(argv=[__file__])

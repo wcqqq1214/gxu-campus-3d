@@ -10,6 +10,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from geometry import Mesh
+from shore_geometry import bounds, overlaps
 from site_geometry import mesh_triangles, split_convex
 
 
@@ -121,20 +122,12 @@ def smooth_axis(config):
 
 def _height_sampler(mesh, material, quads, stats=None, maximum_distance=2.0):
     points = [p for quad in quads for p in quad]
-    bounds = (
-        min(p[0] for p in points) - 3,
-        min(p[1] for p in points) - 3,
-        max(p[0] for p in points) + 3,
-        max(p[1] for p in points) + 3,
-    )
+    x0, y0, x1, y1 = bounds(points)
+    extent = (x0 - 3, y0 - 3, x1 + 3, y1 + 3)
     local = Mesh()
     for face, mat in zip(mesh.f, mesh.m):
         pts = [mesh.v[i] for i in face]
-        if mat != material:
-            continue
-        if max(p[0] for p in pts) < bounds[0] or min(p[0] for p in pts) > bounds[2]:
-            continue
-        if max(p[1] for p in pts) < bounds[1] or min(p[1] for p in pts) > bounds[3]:
+        if mat != material or not overlaps(bounds(pts), extent):
             continue
         local.face(pts, mat)
     triangles = [tuple(local.v[i] for i in ids) for ids, _ in mesh_triangles(local)]
@@ -208,17 +201,18 @@ def _cap_profile(mesh, material, left, right, fallback):
     dx, dy = right[0] - left[0], right[1] - left[1]
     length_squared = dx * dx + dy * dy
     length = math.sqrt(length_squared)
+    extent = (
+        min(left[0], right[0]) - 0.001,
+        min(left[1], right[1]) - 0.001,
+        max(left[0], right[0]) + 0.001,
+        max(left[1], right[1]) + 0.001,
+    )
     local = Mesh()
     for face, mat in zip(mesh.f, mesh.m):
         if mat != material:
             continue
         points = [mesh.v[i] for i in face]
-        if (
-            max(p[0] for p in points) < min(left[0], right[0]) - 0.001
-            or min(p[0] for p in points) > max(left[0], right[0]) + 0.001
-            or max(p[1] for p in points) < min(left[1], right[1]) - 0.001
-            or min(p[1] for p in points) > max(left[1], right[1]) + 0.001
-        ):
+        if not overlaps(bounds(points), extent):
             continue
         local.face(points, mat)
 
@@ -284,24 +278,15 @@ def _section_point(points, parameters, value):
 
 def _cut_source(mesh, material, quads):
     points = [p for quad in quads for p in quad]
-    bounds = (
-        min(p[0] for p in points) - 0.001,
-        min(p[1] for p in points) - 0.001,
-        max(p[0] for p in points) + 0.001,
-        max(p[1] for p in points) + 0.001,
-    )
+    x0, y0, x1, y1 = bounds(points)
+    extent = (x0 - 0.001, y0 - 0.001, x1 + 0.001, y1 + 0.001)
     result = copy(mesh)
     result.v = list(mesh.v)
     result.f, result.m, result.face_uvs = [], [], {}
     removed = 0.0
     for i, (face, mat) in enumerate(zip(mesh.f, mesh.m)):
         pts = [mesh.v[j] for j in face]
-        active = mat == material and not (
-            max(p[0] for p in pts) < bounds[0]
-            or min(p[0] for p in pts) > bounds[2]
-            or max(p[1] for p in pts) < bounds[1]
-            or min(p[1] for p in pts) > bounds[3]
-        )
+        active = mat == material and overlaps(bounds(pts), extent)
         if not active:
             if i in mesh.face_uvs:
                 result.face_uvs[len(result.f)] = mesh.face_uvs[i]

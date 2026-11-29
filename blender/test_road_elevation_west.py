@@ -73,9 +73,4 @@ class WestRoadElevationTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if (
-        not unittest.TextTestRunner(verbosity=2)
-        .run(unittest.defaultTestLoader.loadTestsFromTestCase(WestRoadElevationTests))
-        .wasSuccessful()
-    ):
-        raise SystemExit(1)
+    unittest.main(argv=[__file__])
