@@ -1532,7 +1532,9 @@ def export(name, groups):
         from gltf_bounds import compact_glb_float_bounds
 
         compact_glb_float_bounds(path)
-    if name in ('base.glb', 'chunk-n2-n3.glb', 'chunk-p0-n3.glb'):
+    if name in ('base.glb', 'chunk-n2-n3.glb', 'chunk-p0-n3.glb') and not globals().get(
+        '_RETAIN_BASE_BUILDING_CHUNKS'
+    ):
         from college_chunk_budget import optimize_export
 
         optimize_export(path)
