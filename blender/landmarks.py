@@ -3,6 +3,7 @@
 from campus_gates import campus_gate
 from computer_college import computer_college
 from donggao_gate import build as donggao_gate
+from east_campus_north_gate import build as east_campus_north_gate
 from geometry import Mesh
 from huicui import huicui
 from huixue import huixue
@@ -21,6 +22,7 @@ from time_gate import time_gate
 from veterinary_hospital import build as veterinary_hospital
 
 DEDICATED_LANDMARKS = {
+    'east-campus-north-gate': east_campus_north_gate,
     'north-campus-north-gate': north_campus_north_gate,
     'north-public-gate': north_public_gate,
     'donggao-gate': donggao_gate,

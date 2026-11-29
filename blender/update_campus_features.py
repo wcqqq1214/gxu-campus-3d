@@ -177,6 +177,7 @@ def main():
         'library',
         'east-gate',
         'donggao-gate',
+        'east-campus-north-gate',
         'north-public-gate',
         'north-campus-north-gate',
         'quanxue-island',

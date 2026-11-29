@@ -190,6 +190,13 @@ export function entranceBox(
       new Vector3(21.3, 11.4, 13),
     );
   }
+  if (place.id === 'east-campus-north-gate') {
+    // The long road apron belongs in the full view, not the architectural close-up.
+    return new Box3().setFromCenterAndSize(
+      new Vector3(place.center[0], place.elevation + 1.75, -place.center[1]),
+      new Vector3(8.4, 4.2, 3.4),
+    );
+  }
   if (place.id === 'huicui' && architecture && !rear) {
     const { origin, angle } = architecture;
     const localY = 34;

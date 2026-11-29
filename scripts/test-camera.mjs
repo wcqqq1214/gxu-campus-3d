@@ -251,6 +251,33 @@ test('东门入口近景从秀灵路一侧取景，覆盖门额与两侧通道',
   }
 });
 
+test('东校园北门近景固定于门体，不被长接路铺装拉远', () => {
+  const place = landmarks.find((l) => l.id === 'east-campus-north-gate');
+  const [x, y] = place.center;
+  const loadedApron = new Box3(
+    new Vector3(x - 7, place.elevation - 0.2, -y - 12),
+    new Vector3(x + 7, place.elevation + place.height, -y + 2),
+  );
+  const crop = entranceBox(place, loadedApron, false);
+  assert.ok(crop.equals(entranceBox(place, landmarkBox(place), false)));
+  for (const side of [-1, 1]) {
+    assert.ok(
+      crop.containsPoint(
+        new Vector3(x + side * 3.4, place.elevation + place.height, -y),
+      ),
+    );
+  }
+  const size = crop.getSize(new Vector3());
+  assert.ok(size.x < 8.401 && size.z < 3.401);
+  const pose = fitBox(
+    crop,
+    landmarkDirection(place, 'entrance'),
+    { left: 18, top: 94, width: 298, height: 310 },
+    { width: 390, height: 844 },
+  );
+  assert.ok(pose.position.distanceTo(pose.target) < 45);
+});
+
 test('新东园门近景降低俯角，远近资源就绪前后构图一致且保留高塔和雨棚', async () => {
   const place = landmarks.find((l) => l.id === 'new-east-gate');
   const bytes = await readFile(

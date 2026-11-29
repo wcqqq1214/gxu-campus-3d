@@ -102,6 +102,7 @@ export const campusNames: Record<string, readonly [string, string]> = {
   东高门: ['东高门', 'Donggao Gate'],
   劝学岛: ['劝学岛', 'Quanxue Island'],
   秀厢北门: ['秀厢北门', 'Xiuxiang North Gate'],
+  '北门（东校园）': ['北门（东校园）', 'East Campus North Gate'],
   '北门（西校园）': ['北门（西校园）', 'West Campus North Gate'],
   东校园教师集资房1号楼: [
     '东校园教师集资房1号楼',

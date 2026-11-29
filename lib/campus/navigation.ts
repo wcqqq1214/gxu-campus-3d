@@ -3,6 +3,12 @@ import { placeName, translate, type Locale } from './i18n/index.ts';
 import type { Building, Landmark } from './types';
 
 const LANDMARK_ALIASES: Record<string, string[]> = {
+  'east-campus-north-gate': [
+    '东校园北门',
+    '东校园北区北门',
+    '广西大学北门',
+    'East Campus North Gate',
+  ],
   'north-campus-north-gate': [
     '北校园北门',
     '行健东门',

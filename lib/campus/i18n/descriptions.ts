@@ -4,6 +4,8 @@ export const englishDescriptions: Record<string, string> = {
     'Yueya Lake wraps around three sides of this east campus peninsula. The wings of Zhixing Academy enclose a courtyard.',
   'north-campus-north-gate':
     'On the north side of Xiuxiang Avenue, the former Xingjian East Gate leads into the North Campus teaching area. Globe lamps top the gateposts, with a single-storey guardhouse on the east side.',
+  'east-campus-north-gate':
+    'On the south side of Xiuxiang Avenue, just east of Student Residence Hall East 29, a pair of beige capped piers frames two metal gate leaves.',
   'north-public-gate':
     'Two stone pillars mark the Nongyuan Road entrance north of the West Campus tennis centre. Just inside, vehicles pass on either side of a guard booth on the central island.',
   'donggao-gate':
