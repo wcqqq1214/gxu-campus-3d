@@ -281,13 +281,7 @@ test('东校园北门近景固定于门体，不被长接路铺装拉远', () =>
 
 test('东校园北门高清未就绪时，上视图覆盖接路铺装的实际边界', async () => {
   const id = 'east-campus-north-gate';
-  const sources = JSON.parse(
-    await readFile(new URL('../data/landmarks.json', import.meta.url)),
-  );
-  const place = {
-    ...landmarks.find((l) => l.id === id),
-    ...sources.find((l) => l.id === id),
-  };
+  const place = landmarks.find((l) => l.id === id);
   const gltf = await modelDocument(id);
   const apron = gltf.meshes[0].primitives.find(
     (p) => gltf.materials[p.material].name === 'eastNorthApron',
