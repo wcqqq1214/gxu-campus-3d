@@ -546,6 +546,9 @@ const venues: Record<string, CollegeVenue> = {
     schools: [],
     aliases: [
       '西校园俱乐部',
+      'West Campus Club',
+      '中国—东盟金融合作学院（西校园旧图标注）',
+      'China-ASEAN Institute of Financial Cooperation (West Campus, former map label)',
       '原东金院办公楼',
       '中国—东盟金融合作学院',
       'China-ASEAN Institute of Financial Cooperation',

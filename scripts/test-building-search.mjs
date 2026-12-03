@@ -385,3 +385,37 @@ test('every verified venue has a bilingual title that reaches its shipped buildi
       id,
     );
 });
+
+test('专家楼二期和西校园俱乐部按两种语言的现名、旧名定位同一栋楼', () => {
+  for (const catalogue of [buildings, runtimeBuildings(buildings)]) {
+    const search = getPlaceSearchIndex(catalogue, landmarks);
+    for (const locale of ['zh', 'en']) {
+      for (const [id, ...terms] of [
+        [
+          'relation/12874259',
+          '专家楼二期',
+          '财务处',
+          'Experts’ Building Phase II',
+          "Experts' Building Phase II",
+          'Finance Office',
+        ],
+        [
+          'way/759096575',
+          '西校园俱乐部',
+          'West Campus Club',
+          '中国—东盟金融合作学院（西校园旧图标注）',
+          'China-ASEAN Institute of Financial Cooperation (West Campus, former map label)',
+        ],
+      ]) {
+        for (const term of terms) {
+          const result = search.query(term, locale);
+          assert.deepEqual(
+            [...result.places, ...result.buildings].map((p) => p.id),
+            [id],
+            term,
+          );
+        }
+      }
+    }
+  }
+});

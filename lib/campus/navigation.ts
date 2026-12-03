@@ -243,6 +243,14 @@ const east28Aliases = [
 ];
 
 const BUILDING_ALIASES: Record<string, string[]> = {
+  // GXU's public-building procurement inventory, row 14 (gxuOfficeProcurement2026).
+  'relation/12874259': [
+    '专家楼二期',
+    '财务处',
+    'Experts’ Building Phase II',
+    "Experts' Building Phase II",
+    'Finance Office',
+  ],
   'relation/12874252': ['东校园学生宿舍17栋', '东17宿舍'],
   'way/948683801': [...east28Aliases, '东28北栋'],
   'way/948683803': [...east28Aliases, '东28南栋'],

@@ -17,7 +17,7 @@ export const englishDescriptions: Record<string, string> = {
   'south-side-gate':
     'A functional entrance beside the Xueyuan Building on Daxue East Road, with divided vehicle lanes, a central checkpoint and pedestrian passages toward the light industry precinct.',
   library:
-    'Stepped wings frame quiet reading courtyards, clad in blue-green glass and pale walls with open white roof frames.',
+    'Side wings link the north and south buildings around an open-air courtyard. Blue-green glazing and pale walls sit beneath open white roof frames.',
   huixue:
     'A campus hall for performances and cultural events, with dark pitched roofs and colonnades in the university’s traditional style.',
   auditorium:
