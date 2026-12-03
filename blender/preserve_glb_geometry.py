@@ -149,7 +149,7 @@ def replace_compressed_node_parts(path, name, parts):
     path.write_bytes(pack_glb(doc, binary))
 
 
-def compact_buffer_views(path, *, optimize_jpegs=False):
+def compact_buffer_views(path, *, optimize_jpegs=False, progressive_jpegs=False):
     """Pack live views, sharing exact duplicates without decoding geometry.
 
     Optional jpegtran Huffman optimization preserves DCT coefficients and all
@@ -220,6 +220,15 @@ def compact_buffer_views(path, *, optimize_jpegs=False):
                 stderr=subprocess.PIPE,
                 check=True,
             ).stdout
+            if progressive_jpegs:
+                progressive = subprocess.run(
+                    [encoder, '-copy', 'all', '-optimize', '-progressive', '-strict'],
+                    input=payload,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=True,
+                ).stdout
+                candidate = min((candidate, progressive), key=len)
             if len(candidate) < len(payload):
                 payload = candidate
         view['byteLength'] = len(payload)

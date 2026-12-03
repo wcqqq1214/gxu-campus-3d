@@ -5,6 +5,7 @@
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include "draco/attributes/attribute_quantization_transform.h"
 #include "draco/attributes/attribute_octahedron_transform.h"
@@ -28,7 +29,7 @@ std::unique_ptr<d::Mesh> read_mesh(const std::string &data, bool integers) {
     return std::move(result).value();
 }
 
-void compress(const char *input, const char *output) {
+void compress(const char *input, const char *output, bool lossless_position) {
     std::ifstream file(input, std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(file)), {});
     auto mesh = read_mesh(bytes, false);
@@ -61,6 +62,7 @@ void compress(const char *input, const char *output) {
     d::ExpertEncoder encoder(*mesh);
     encoder.SetSpeedOptions(0, 0);
     for (auto semantic : {G::POSITION, G::TEX_COORD}) {
+        if (semantic == G::POSITION && lossless_position) continue;
         int id = mesh->GetNamedAttributeId(semantic);
         auto *a = portable->GetNamedAttribute(semantic);
         d::AttributeQuantizationTransform q;
@@ -74,6 +76,11 @@ void compress(const char *input, const char *output) {
         throw std::runtime_error("missing original octahedral normal transform");
     }
     encoder.SetAttributeQuantization(mesh->GetNamedAttributeId(G::NORMAL), normal.quantization_bits());
+    if (lossless_position) {
+        auto status = encoder.SetAttributePredictionScheme(mesh->GetNamedAttributeId(G::NORMAL),
+                                                         d::PREDICTION_DIFFERENCE);
+        if (!status.ok()) throw std::runtime_error(status.error_msg_string());
+    }
     d::EncoderBuffer result;
     auto status = encoder.EncodeToBuffer(&result);
     if (!status.ok()) throw std::runtime_error(status.error_msg_string());
@@ -84,7 +91,8 @@ void compress(const char *input, const char *output) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
-    try { compress(argv[1], argv[2]); }
+    const bool lossless = argc == 4 && std::string_view(argv[3]) == "--lossless-position";
+    if (argc != 3 && !lossless) return 2;
+    try { compress(argv[1], argv[2], lossless); }
     catch (const std::exception &e) { std::cerr << e.what() << "\n"; return 1; }
 }
