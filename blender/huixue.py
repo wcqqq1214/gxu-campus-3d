@@ -150,14 +150,20 @@ def huixue(l, b, z, C, detail=True):
         box(side * (half - 1), (front + back) / 2, 18.7, 2, back - front, 2, trim)
         box(
             side * (half - gallery / 2),
-            (front + back) / 2,
+            (front + back - 2) / 2,
             18.0,
             gallery,
-            back - front,
+            back - 2 - front,
             0.25,
             trim,
         )
-    box(0, back - 1, 18.7, 2 * half, 2, 2, trim)
+        # Close only the open gallery bay. The hall wall and the long
+        # side beam already own the rest of the west elevation at this level.
+        # Leave the closed beam end a 6 mm joint at the stone wall so that
+        # separately quantized finishes still meet without crossing in base.
+        inner = half - gallery + 0.006
+        outer = half - 2
+        box(side * (inner + outer) / 2, back - 1, 18.7, outer - inner, 2, 2, trim)
 
     # Broad shallow auditorium roof with a rear raised stage volume.
     # The 00:08.5 official aerial constrains its extent, slope and front setback.
