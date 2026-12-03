@@ -1,3 +1,4 @@
+import { buildingFootprints } from '@/lib/campus/building-footprints';
 import { asset } from '@/lib/campus/boot';
 import { loadCampusBoundary } from '@/lib/campus/boundary-data';
 import { useCampusLocale } from '@/components/campus-locale';
@@ -81,26 +82,28 @@ export const CampusMinimap = memo(function CampusMinimap({
       height: (y1 - y0) * scale + 28,
       shapes: buildings
         .filter((b) => b.insideCampus)
-        .map((b) => ({
-          id: b.id,
-          path: b.polygons
-            .map((poly) =>
-              poly
-                .map(
-                  (ring) =>
-                    ring
-                      .map(
-                        ([x, y], i) =>
-                          `${i ? 'L' : 'M'}${point(x, y)
-                            .map((n) => n.toFixed(1))
-                            .join(',')}`,
-                      )
-                      .join(' ') + ' Z',
-                )
-                .join(' '),
-            )
-            .join(' '),
-        })),
+        .flatMap((b) =>
+          buildingFootprints(b).map(({ polygons }, i) => ({
+            id: b.id + '/' + i,
+            path: polygons
+              .map((poly) =>
+                poly
+                  .map(
+                    (ring) =>
+                      ring
+                        .map(
+                          ([x, y], i) =>
+                            `${i ? 'L' : 'M'}${point(x, y)
+                              .map((n) => n.toFixed(1))
+                              .join(',')}`,
+                        )
+                        .join(' ') + ' Z',
+                  )
+                  .join(' '),
+              )
+              .join(' '),
+          })),
+        ),
     };
   }, [buildings, boundary]);
   // Hundreds of footprints stay unchanged while the camera marker moves.

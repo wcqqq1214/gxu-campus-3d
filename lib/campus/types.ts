@@ -33,7 +33,11 @@ export type Category =
   | 'landmark';
 /** Fields published to the page; see scripts/runtime-data.mjs. */
 export interface Building {
-  architecture?: { origin: [number, number]; angle: number };
+  architecture?: {
+    origin: [number, number];
+    angle: number;
+    parts?: { height: number; polygons: number[][][][] }[];
+  };
   id: string;
   name: string;
   category: Category;
