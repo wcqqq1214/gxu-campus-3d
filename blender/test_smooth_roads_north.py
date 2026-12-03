@@ -25,6 +25,10 @@ def source_height(x, y):
     return 3 + 0.01 * x - 0.02 * y
 
 
+def signed_double_area(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
 class SmoothRoadsNorthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -127,8 +131,7 @@ class SmoothRoadsNorthTests(unittest.TestCase):
             quad = [road.v[i] for i in face]
             for i in range(4):
                 a, b, c = quad[i - 2], quad[i - 1], quad[i]
-                signed = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-                self.assertGreater(signed, 0, (a, b, c))
+                self.assertGreater(signed_double_area(a, b, c), 0, (a, b, c))
 
     def test_bend_and_retained_caps_survive_the_released_road_position_grid(self):
         # Decoded 18-bit Draco grid from the Nov 30 aggregate roads node.
@@ -150,11 +153,7 @@ class SmoothRoadsNorthTests(unittest.TestCase):
         for ids, face in mesh_triangles(result):
             if result.m[face] == 7:
                 a, b, c = [on_grid(result.v[i]) for i in ids]
-                self.assertGreater(
-                    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
-                    0,
-                    (a, b, c),
-                )
+                self.assertGreater(signed_double_area(a, b, c), 0, (a, b, c))
 
     def test_mesh_replacement_retains_caps_area_heights_and_unrelated_faces(self):
         mesh = self.source_mesh()
@@ -238,9 +237,7 @@ class SmoothRoadsNorthTests(unittest.TestCase):
                     break
             heights = []
             for a, b, c in triangles:
-                determinant = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (
-                    c[0] - a[0]
-                )
+                determinant = signed_double_area(a, b, c)
                 if abs(determinant) < 1e-10:
                     continue
                 u = (

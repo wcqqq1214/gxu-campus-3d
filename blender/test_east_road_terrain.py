@@ -10,15 +10,16 @@ from geometry import Mesh
 from next_terrain_east import FORECOURT, WALK, bed_forecourt, fit
 
 
-def tree(mesh):
-    return BVHTree.FromPolygons(mesh.v, mesh.f)
+def surface_height(mesh):
+    tree = BVHTree.FromPolygons(mesh.v, mesh.f)
 
+    def sample(x, y):
+        hit = tree.ray_cast(Vector((x, y, 100)), Vector((0, 0, -1)), 200)[0]
+        if hit is None:
+            raise AssertionError(f'Missing surface at {(x, y)}')
+        return hit.z
 
-def height(mesh, x, y):
-    hit = tree(mesh).ray_cast(Vector((x, y, 100)), Vector((0, 0, -1)), 200)[0]
-    if hit is None:
-        raise AssertionError(f'Missing surface at {(x, y)}')
-    return hit.z
+    return sample
 
 
 class EastRoadTerrainTest(unittest.TestCase):
@@ -58,7 +59,9 @@ class EastRoadTerrainTest(unittest.TestCase):
         return road, soil
 
     def test_final_bedding_covers_the_whole_mapped_forecourt(self):
-        road, soil = fit(*self.fixture(), self.colors, WALK)
+        source_road, source_soil = self.fixture()
+        source_xy = [p[:2] for p in source_road.v]
+        road, soil = fit(source_road, source_soil, self.colors, WALK)
         soil = bed_forecourt(road, soil, self.colors, force=True)
         probes = (
             (580.0, -490.0),
@@ -68,18 +71,17 @@ class EastRoadTerrainTest(unittest.TestCase):
             (609.25, -472.0),
             (590.0, -476.5),
         )
+        road_z, soil_z = surface_height(road), surface_height(soil)
         for x, y in probes:
             with self.subTest(x=x, y=y):
-                clearance = height(road, x, y) - height(soil, x, y)
+                clearance = road_z(x, y) - soil_z(x, y)
                 self.assertAlmostEqual(clearance, 0.08, delta=0.025)
         # A higher overlapping step must not raise the bed through the lower
         # forecourt at the same XY; its own road surface remains untouched.
-        self.assertAlmostEqual(height(soil, 606.0, -470.0), 0.92, delta=0.025)
+        self.assertAlmostEqual(soil_z(606.0, -470.0), 0.92, delta=0.025)
         # The bounded soil operation must not move either mapped road in plan.
-        source_road, _ = self.fixture()
-        for before, after in zip(source_road.v, road.v):
-            self.assertEqual(before[:2], after[:2])
-        self.assertEqual(height(soil, 570.5, -503.5), -1.0)
+        self.assertEqual(source_xy, [p[:2] for p in road.v[: len(source_xy)]])
+        self.assertEqual(soil_z(570.5, -503.5), -1.0)
 
     def test_overlapping_pavement_edges_have_independent_soil_heights(self):
         source_road, source_soil = self.fixture()
@@ -103,25 +105,27 @@ class EastRoadTerrainTest(unittest.TestCase):
             (611.55, -471.5),
             (604.75, -457.0),
         )
+        road_z = surface_height(road)
         for label, soil in (('early', early), ('final', final)):
+            soil_z = surface_height(soil)
             for x, y in probes:
                 with self.subTest(stage=label, x=x, y=y):
-                    clearance = height(road, x, y) - height(soil, x, y)
+                    clearance = road_z(x, y) - soil_z(x, y)
                     self.assertAlmostEqual(clearance, 0.08, delta=0.025)
 
     def test_decoded_walk_edge_moves_across_native_grass(self):
-        native, soil = self.fixture()
-        authored = finish_bed(native, soil, self.colors)
-        decoded, _ = self.fixture()
-        decoded.v = [(x, y - 0.008 if z == 1.5 else y, z) for x, y, z in decoded.v]
+        road, soil = self.fixture()
+        authored = finish_bed(road, soil, self.colors)
+        road.v = [(x, y - 0.008 if z == 1.5 else y, z) for x, y, z in road.v]
+        road_z, authored_z = surface_height(road), surface_height(authored)
         sample = (590.0, -475.404)
-        self.assertLess(height(decoded, *sample) - height(authored, *sample), -0.40)
-        fitted = finish_bed(decoded, authored, self.colors, decoded_roads=True)
+        self.assertLess(road_z(*sample) - authored_z(*sample), -0.40)
+        fitted_z = surface_height(
+            finish_bed(road, authored, self.colors, decoded_roads=True)
+        )
         for probe in (sample, (590.0, -475.414)):
-            self.assertAlmostEqual(
-                height(decoded, *probe) - height(fitted, *probe), 0.08, places=4
-            )
-        self.assertEqual(height(authored, 570.5, -503.5), height(fitted, 570.5, -503.5))
+            self.assertAlmostEqual(road_z(*probe) - fitted_z(*probe), 0.08, places=4)
+        self.assertEqual(authored_z(570.5, -503.5), fitted_z(570.5, -503.5))
 
     def test_outer_boundary_corner_uses_nearest_pavement(self):
         road = Mesh()
@@ -137,11 +141,11 @@ class EastRoadTerrainTest(unittest.TestCase):
         )
         early = bed_forecourt(road, soil, self.colors)
         final = bed_forecourt(road, early, self.colors, force=True)
+        corner = (604.75, -457.0)
+        road_height = surface_height(road)(*corner)
         for label, ground in (('early', early), ('final', final)):
             with self.subTest(stage=label):
-                clearance = height(road, 604.75, -457.0) - height(
-                    ground, 604.75, -457.0
-                )
+                clearance = road_height - surface_height(ground)(*corner)
                 self.assertAlmostEqual(clearance, 0.08, delta=0.025)
 
     def test_bedding_only_raises_low_grass_and_is_idempotent(self):
@@ -173,9 +177,10 @@ class EastRoadTerrainTest(unittest.TestCase):
         soil.face(protected, self.colors['asphalt'])
         road_before = road.v.copy()
         result = bed_forecourt(road, soil, self.colors)
+        result_z = surface_height(result)
         self.assertEqual(road.v, road_before)
-        self.assertEqual(height(result, 590.0, -490.0), 10.0)
-        self.assertAlmostEqual(height(result, 590.0, -470.0), 0.92, delta=1e-5)
+        self.assertEqual(result_z(590.0, -490.0), 10.0)
+        self.assertAlmostEqual(result_z(590.0, -470.0), 0.92, delta=1e-5)
         protected_faces = [
             [result.v[j] for j in face]
             for face, mat in zip(result.f, result.m)

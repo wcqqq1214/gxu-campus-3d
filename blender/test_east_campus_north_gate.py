@@ -62,14 +62,10 @@ class EastCampusNorthGateTest(unittest.TestCase):
             midpoint = tuple((a + b) / 2 for a, b in zip(*pier_centres))
             self.assertLess(math.dist(midpoint, self.gate['center']), 0.00001)
 
-            leaves = self.local_points(parts['东侧门扇'] + parts['西侧门扇'])
-            self.assertAlmostEqual(min(p[0] for p in leaves), -2.34, places=3)
-            self.assertAlmostEqual(max(p[0] for p in leaves), 2.34, places=3)
-            self.assertAlmostEqual(
-                max(p[2] for p in leaves) - min(p[2] for p in leaves), 2.35, places=3
-            )
+            leaves = []
             for side, expected in (('东', 1.18), ('西', -1.18)):
                 points = self.local_points(parts[side + '侧门扇'])
+                leaves.extend(points)
                 self.assertAlmostEqual(
                     (min(p[0] for p in points) + max(p[0] for p in points)) / 2,
                     expected,
@@ -80,6 +76,11 @@ class EastCampusNorthGateTest(unittest.TestCase):
                     LEAF_WIDTH,
                     places=3,
                 )
+            self.assertAlmostEqual(min(p[0] for p in leaves), -2.34, places=3)
+            self.assertAlmostEqual(max(p[0] for p in leaves), 2.34, places=3)
+            self.assertAlmostEqual(
+                max(p[2] for p in leaves) - min(p[2] for p in leaves), 2.35, places=3
+            )
             apron = self.local_points(parts['门前接路铺装'])
             self.assertAlmostEqual(min(p[1] for p in apron), -0.55, places=3)
             self.assertAlmostEqual(max(p[1] for p in apron), APRON_DEPTH, places=3)
@@ -126,7 +127,7 @@ class EastCampusNorthGateTest(unittest.TestCase):
         for name, start, end in mesh.parts:
             self.assertNotIn('亭', name)
             if name.endswith('门柱'):
-                points = self.local_points(mesh.v[start:end])
+                points = mesh.v[start:end]
                 nominal_tops.append(max(p[2] for p in points) - self.gate['elevation'])
         self.assertAlmostEqual(
             sum(nominal_tops) / 2 - APRON_GATE_RISE, HEIGHT, places=3
