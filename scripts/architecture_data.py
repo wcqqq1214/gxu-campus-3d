@@ -46,13 +46,16 @@ def architectural_envelope(b):
         # The low front building is the 2003 north library; the 2014 school
         # newspaper places the eleven-storey extension to its SOUTH. Keep the
         # actual footprint/recesses, rather than rotating either whole outline.
-        link = box(-32, -12.1, 35.5, 0.5)
+        # Cut in the open gap between the wings. A cut at y=0.5 left
+        # two strips less than 6 cm thick at the height of the south tower.
+        cut = -0.1
+        link = box(-100, -6.85, 100, cut).union(box(-32, -12.1, 35.5, cut))
         regions = [
-            ('北楼中央阅览区', box(-13.38, 0.5, 12.30, 100), 27, 6),
-            ('北楼西翼', box(-100, 0.5, -13.38, 100), 23.5, 6),
-            ('北楼东翼', box(12.30, 0.5, 100, 100), 23.5, 6),
+            ('北楼中央阅览区', box(-13.38, cut, 12.30, 100), 27, 6),
+            ('北楼西翼', box(-100, cut, -13.38, 100), 23.5, 6),
+            ('北楼东翼', box(12.30, cut, 100, 100), 23.5, 6),
             ('内院两侧连廊', link, 23.5, 6),
-            ('南楼十一层主体', box(-100, -100, 100, 0.5).difference(link), 36, 11),
+            ('南楼十一层主体', box(-100, -100, 100, cut).difference(link), 36, 11),
         ]
         parts = []
         for name, region, height, levels in regions:
@@ -196,20 +199,23 @@ def teaching_ten_envelope(b):
     )
     north = local.intersection(box(-100, 26, 100, 100))
     link = local.intersection(box(-5, 13, 8, 26))
-    central = local.intersection(box(-12, -11, 12, 13))
+    # The 2025-03-25 World Imagery tile resolves a round roof about 21 m across.
+    from shapely.geometry import Point
+
+    central = local.intersection(Point(0.8, 0).buffer(10.5, quad_segs=16))
     low = local.difference(north.union(link).union(central))
     return {
         'origin': list(origin),
         'angle': angle,
         'parts': [
             pack(low, '南侧弧形教学区', 9.9),
-            pack(central, '中央高起采光体量', 13.2),
+            pack(central, '中央圆形高屋面', 13.2),
             pack(link, '南北连接空间', 6.6),
-            pack(north, '北侧八层教学翼', 26.4),
+            pack(north, '北侧六层教学翼', 19.8),
         ],
         'footprint': list(local.exterior.coords),
         'entrance': [0, -19.35],
-        'heightBasis': '北翼按 OSM 8 层乘 3.3 米估算，南部和连接区按照片分区估算',
+        'heightBasis': '中央圆屋面按 2025-03-25 影像估径；基金会项目册记 A 座三层、B 座六层，分区标高按 3.3 米层高估算',
     }
 
 

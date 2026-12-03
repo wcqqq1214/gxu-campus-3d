@@ -5,6 +5,18 @@ North door dimensions follow the 2026 procurement; other dimensions are estimate
 import math
 
 from geometry import Mesh
+from library_facades import (
+    canopy_ends,
+    end_wall,
+    entrance_towers,
+    masonry_windows,
+    roof_grid,
+    south_forecourt,
+    south_screen,
+    upper_wing_caps,
+    west_side_wall,
+    west_window_bays,
+)
 from south_gate import inscription
 
 
@@ -22,8 +34,21 @@ def outline_edges(part):
         for ring in poly:
             for a, b in zip(ring, ring[1:]):
                 ln, angle, dx, dy = edge_frame(a, b)
-                if ln > 0.6:
-                    yield a, b, ln, angle, sign * dy, -sign * dx
+                if ln <= 0.6:
+                    continue
+                nx, ny = sign * dy, -sign * dx
+                # The south front has an uninterrupted vertical glass bay.
+                # Split its baseline so the side ribbons end at the glass jambs.
+                if ny < -0.99 and max(a[1], b[1]) < -35 and ln > 60:
+                    ts = sorted(
+                        (0, 1, *((x - a[0]) / (b[0] - a[0]) for x in (-9.4, 13.0)))
+                    )
+                    for start, end in zip(ts, ts[1:]):
+                        u = (a[0] + dx * ln * start, a[1] + dy * ln * start)
+                        v = (a[0] + dx * ln * end, a[1] + dy * ln * end)
+                        yield u, v, (end - start) * ln, angle, nx, ny
+                else:
+                    yield a, b, ln, angle, nx, ny
 
 
 def library(l, b, z, C, detail):
@@ -40,6 +65,8 @@ def library(l, b, z, C, detail):
     pergolas = Mesh()
     entrance = Mesh()
     stairs = Mesh()
+    ends = Mesh()
+    west_ends = Mesh()
     for part in envelope['parts']:
         h = part['height']
         body.extrude(part['polygons'], part['triangles'], z, h, stone, C['paleRoof'])
@@ -67,7 +94,56 @@ def library(l, b, z, C, detail):
             # generic horizontal ribbons. Its panel is built below the loop.
             if part['name'] == '北楼中央阅览区' and ny > 0.9 and min(a[1], bb[1]) > 26:
                 continue
+            mx, my = (a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2
+            if ny < -0.99 and my < -35 and -9.4 < mx < 13:
+                continue
+            if (
+                ny < -0.99
+                and mx < -38
+                and ln > 17
+                and (-28 < my < -27.5 or 0.4 < my < 0.48)
+            ):
+                west_ends.extend(
+                    west_side_wall(a, bb, ln, angle, nx, ny, h, floors, z, C, detail)
+                )
+                continue
+            if nx < -0.99 and mx < -49 and ln > 18:
+                west_ends.extend(
+                    west_window_bays(a, bb, ln, angle, nx, ny, h, floors, z, C, detail)
+                )
+                continue
+            if abs(nx) > 0.99 and (mx < -49 or mx > 50) and ln > 18:
+                ends.extend(end_wall(a, bb, ln, angle, nx, ny, h, floors, z, C, detail))
+                continue
+            if (
+                abs(nx) < 0.02
+                and abs(mx) > 35
+                and (
+                    (ny < -0.99 and -28.1 < my < -27.3) or (ny > 0.99 and 20 < my < 23)
+                )
+            ):
+                ends.extend(
+                    masonry_windows(a, bb, ln, angle, nx, ny, h, floors, z, C, detail)
+                )
+                continue
+            # Interior section cuts touch the adjoining solid. Keep their exposed
+            # upper courses, omit the buried glass and trim on both sides.
+            buried = 0
+            if (
+                abs(my + 0.1) < 0.015
+                or abs(my + 6.85) < 0.015
+                or abs(my + 12.1) < 0.015
+                or abs(mx + 32) < 0.015
+                or abs(mx - 35.5) < 0.015
+                or abs(mx + 13.38) < 0.015
+                and my < 26.8
+                or abs(mx - 12.30) < 0.015
+                and my < 26.8
+            ):
+                buried = 23.5
             for f in range(floors):
+                if (f + 1) * h / floors <= buried:
+                    continue
                 zz = 0.6 + (f + 0.5) * (h - 0.9) / floors
                 fh = (h - 0.9) / floors
                 box_at(ln / 2, 0.10, zz, ln - 0.45, 0.12, fh * 0.62, glass)
@@ -133,63 +209,27 @@ def library(l, b, z, C, detail):
         for zz in [14.5, 17.5, 20.5]:
             frames.box(xx, north_face + 0.39, z + zz, 10.3, 0.35, 0.38, trim)
 
-    # Open roof frames have genuine air beneath beams, including sloping cantilever edges.
-    def pergola(cx, cy, width, depth, roof_z):
-        for sx in [-1, 1]:
-            for sy in [-1, 1]:
+    # Roof image (2025-03-25): two longitudinal grids, shallow court notch
+    # in the south grid, no tall freestanding pergolas on the outboard roofs.
+    pergolas.extend(roof_grid(1.8, -24.9, 47, 16, 36, z, C, detail, notch=True))
+    pergolas.extend(roof_grid(-0.55, 16.2, 47, 17, 27, z, C, detail))
+    # The central north crown crosses the lower adjacent roofs. Carry its
+    # projecting ends down to those roofs rather than floating the columns.
+    for side in (-1, 1):
+        for edge_y in (7.7, 24.7):
+            for distance in (15.67, 23.50):
                 pergolas.box(
-                    cx + sx * (width / 2 - 2),
-                    cy + sy * (depth / 2 - 1.8),
-                    z + roof_z + 1.9,
-                    0.65,
-                    0.65,
-                    3.8,
-                    trim,
+                    -0.55 + side * distance, edge_y, z + 25.25, 0.58, 0.65, 3.5, trim
                 )
-                if detail:
-                    pergolas.box(
-                        cx + sx * (width / 2 - 1.3),
-                        cy + sy * (depth / 2 - 1.8),
-                        z + roof_z + 1.9,
-                        0.22,
-                        0.55,
-                        3.8,
-                        trim,
-                    )
-        for sy in [-1, 1]:
-            pergolas.box(
-                cx, cy + sy * depth / 2, z + roof_z + 4.1, width + 3, 1.4, 0.50, trim
-            )
-            pergolas.box(
-                cx,
-                cy + sy * (depth / 2 + 0.45),
-                z + roof_z + 4.43,
-                width + 4,
-                0.55,
-                0.14,
-                trim,
-            )
-        for sx in [-1, 1]:
-            pergolas.box(
-                cx + sx * width / 2, cy, z + roof_z + 4.1, 1.4, depth, 0.50, trim
-            )
-        for xx in range(max(2, round(width / 7))):
-            px = cx - width / 2 + 1 + xx * (width - 2) / (max(2, round(width / 7)) - 1)
-            pergolas.box(px, cy, z + roof_z + 3.95, 0.35, depth, 0.4, trim)
-
-    pergola(1.8, -24.5, 61, 11, 36)
-    for xx in [-44, 44.5]:
-        pergola(xx, -17.5, 18, 16, 36)
-    for xx in [-25.5, 24.6]:
-        pergola(xx, 27, 22, 12, 23.5)
-    pergola(panel_x, 20.5, 25, 12, 27)
-    # Six columns stand proud of the entrance; no wall closes the colonnade.
+    pergolas.extend(upper_wing_caps(-0.55, z, C, detail))
+    entrance.extend(canopy_ends(1.8, front - 5.3, -1, z, C, False))
+    # Eight columns in the 2019 south view; a wider bay marks the main doors.
     entrance.box(1.8, front - 2.9, z + 10.7, 43, 6.6, 0.85, stone)
     entrance.box(1.8, front - 3.2, z + 11.22, 45, 7.4, 0.25, trim)
-    entrance.box(1.8, front - 4.7, z + 12.5, 29, 1.25, 2.55, stone)
-    entrance.box(1.8, front - 4.85, z + 13.9, 32, 2.4, 0.25, trim)
-    for j in range(6):
-        xx = 1.8 + (j - 2.5) * 7.5
+    entrance.box(1.8, front - 4.7, z + 12.5, 20, 1.25, 2.55, stone)
+    entrance.box(1.8, front - 4.85, z + 13.9, 22, 2.4, 0.25, trim)
+    for offset in (-19.0, -14.6, -10.2, -5.8, 5.8, 10.2, 14.6, 19.0):
+        xx = 1.8 + offset
         entrance.cylinder(
             xx, front - 4.7, z + 5.9, 0.57, 8.8, trim, 24 if detail else 12, topr=0.49
         )
@@ -227,20 +267,30 @@ def library(l, b, z, C, detail):
         ('03_层间腰线与回纹', bands),
         ('04_幕墙框架', frames),
         ('05_镂空檐架', pergolas),
-        ('06_南侧六柱入口', entrance),
+        ('06_南侧八柱入口', entrance),
         ('07_台阶与扶手', stairs),
     ]:
         m.add_part(name, part)
+    m.add_part('13_南立面通高玻璃与横向花格', south_screen(1.8, front, z, C, detail))
+    m.add_part(
+        '14_南门实墙双塔与挑檐', entrance_towers(1.8, front, -1, z, C, False, detail)
+    )
+    m.add_part(
+        '15_北翼石墩与外挑檐板', entrance_towers(-0.55, 36.2, 1, z, C, True, detail)
+    )
+    m.add_part('18_南门阶前硬铺与接地', south_forecourt(z, C, detail))
+    m.add_part('17_西端上下凸间与凹窗脊', west_ends)
+    m.add_part('16_东西端窗与翼部砌墙花格', ends)
     m.add_part(
         '08_立体馆名',
         inscription(
-            '图 书 馆', 1.8, front - 5.39, z + 12.55, 16, 1.75, C['libraryInk'], False
+            '图 书 馆', 1.8, front - 5.39, z + 12.55, 10.3, 1.30, C['libraryInk'], False
         ),
     )
     # North entrance occupies the mapped 25.7 m central recess, facing local +Y.
     # Official 2026-05-26 specification: opening 6.60 x 2.55 m, six 1 x 2.25 m panes.
     spec = envelope['northEntry']
-    north = Mesh()
+    north = canopy_ends(spec['centerX'], 35.5, 1, z, C, True)
     doors = Mesh()
     north_steps = Mesh()
     cx = spec['centerX']

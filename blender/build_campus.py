@@ -1352,6 +1352,10 @@ base['terrain'].v = list(
 )
 sync_tree_contacts(previous_surface)
 
+from library_south_road import apply as grade_library_south_road
+
+grade_library_south_road(base, C)
+
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):

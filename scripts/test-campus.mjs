@@ -483,12 +483,14 @@ test('时光之门绑定原雕塑节点、保留别名并纳入精选文体地�
   assert.ok(manifest.landmarks.some((m) => m.id === l.id));
 });
 
-test('十教绑定原八层轮廓且不再重复出现在普通区块', async () => {
+test('十教沿用原始足迹并按校方 A 三层、B 六层建模', async () => {
   const l = landmarks.find((p) => p.id === 'teaching-ten');
   const b = buildings.find((p) => p.id === 'way/759170254');
   assert.equal(b.landmark, l.id);
   assert.equal(b.tags['building:levels'], '8');
-  assert.equal(b.height, 26.4);
+  assert.equal(b.levels, 6);
+  assert.equal(b.height, 19.8);
+  assert.equal(l.height, b.height);
   assert.equal(l.category, 'academic');
   assert.ok(
     l.center[1] > landmarks.find((p) => p.id === 'time-gate').center[1],
@@ -507,7 +509,7 @@ test('十教绑定原八层轮廓且不再重复出现在普通区块', async ()
   assert.ok(!manifest.zones.some((z) => z.featureIds.includes(b.id)));
   assert.deepEqual(
     b.architecture.parts.map((p) => p.height),
-    [9.9, 13.2, 6.6, 26.4],
+    [9.9, 13.2, 6.6, 19.8],
   );
   for (const name of ['base', 'teaching-ten']) {
     const gltf = glbJson(

@@ -8,6 +8,7 @@ import old_high_housing
 import stand_neighbour_detail
 import student_residences
 import teaching_classrooms
+import teaching_two_three
 from generic_buildings import ordinary_building
 from roof_finishes import repair_roof
 from yucai_plaza import pavilions
@@ -17,6 +18,7 @@ SURVEYED = {
     for module in (
         stand_neighbour_detail,
         teaching_classrooms,
+        teaching_two_three,
         east_north_buildings,
         faculty_residences,
         old_high_housing,

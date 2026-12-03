@@ -29,7 +29,7 @@ export const englishDescriptions: Record<string, string> = {
   'teaching-six':
     'A large teaching complex on the east campus, built around three enclosed courtyards linked by corridors with entrances on all four sides.',
   'teaching-two':
-    'Also known as Nanning Building, this long teaching block on the west campus features regular rows of windows.',
+    'Nanning Building stands on the west campus. Pink galleries meet the classroom windows on its south face. Its name runs vertically down the pale west end wall.',
   laboratory:
     'A large laboratory building along the southern campus axis behind the South Gate, with a stepped front facade.',
   computer:

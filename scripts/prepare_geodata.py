@@ -292,7 +292,9 @@ def prepare():
                 else None
             )
             if lm and lm['id'] == 'teaching-two':
-                b['facadeBasis'] = '重点体量，立面按类型推定'
+                b['facadeBasis'] = lm['detail']
+                b['sourceRefs'] = ['osm', lm['reference'], *lm['additionalReferences']]
+                props['sourceRefs'] = b['sourceRefs']
             if eid in MARKET_HEIGHTS:
                 b.update(
                     customModel='west-market',
