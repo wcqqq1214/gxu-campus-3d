@@ -72,6 +72,32 @@ def outline(obj):
     return np.array([points[i] for i in convex_hull_2d(points)])
 
 
+def replacement_boxes(objects, old_ids, selected):
+    if not selected:
+        return {}
+    hulls = {fid: outline(objects[fid]) for fid in old_ids}
+    boxes = {}
+    for fid in selected:
+        hull = hulls[fid]
+        overlapping = [
+            other
+            for other in old_ids - {fid}
+            if inside_hull(hulls[other], hull).any()
+            or inside_hull(hull, hulls[other]).any()
+        ]
+        tree = None
+        if overlapping:
+            neighbours = [fid, *overlapping]
+            tree = KDTree(sum(len(objects[i].data.vertices) for i in neighbours))
+            for i in neighbours:
+                obj = objects[i]
+                for v in obj.data.vertices:
+                    tree.insert(obj.matrix_world @ v.co, int(i == fid))
+            tree.balance()
+        boxes[fid] = (hull, tree)
+    return boxes
+
+
 def selected_tree_grounds(buildings, ordinary, target):
     from east_graduate_residence import IDS as graduate_ids
     from old_high_housing import IDS as housing_ids
@@ -286,27 +312,7 @@ def main():
             raise ValueError(f'Unexpected zone membership change: {zone}')
         dedicated = zone.startswith('chunk-dorm-')
         shared = old_ids and not dedicated
-        boxes = (
-            {fid: outline(objects[fid]) for fid in updates & old_ids} if shared else {}
-        )
-        for fid, hull in list(boxes.items()):
-            overlapping = [
-                other
-                for other in old_ids - {fid}
-                if inside_hull(outline(objects[other]), hull).any()
-                or inside_hull(hull, outline(objects[other])).any()
-            ]
-            tree = None
-            if overlapping:
-                tree = KDTree(
-                    sum(len(objects[i].data.vertices) for i in [fid, *overlapping])
-                )
-                for i in [fid, *overlapping]:
-                    obj = objects[i]
-                    for v in obj.data.vertices:
-                        tree.insert(obj.matrix_world @ v.co, int(i == fid))
-                tree.balance()
-            boxes[fid] = (hull, tree)
+        boxes = replacement_boxes(objects, old_ids, updates & old_ids) if shared else {}
         changed_members = [b for b in members if b['id'] in ordinary]
         hall_patch = all(b['id'] in HALL_IDS for b in changed_members)
         for far in [True, False]:

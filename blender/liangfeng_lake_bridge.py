@@ -19,6 +19,13 @@ from site_geometry import split_convex
 NODE = 'site-liangfeng-lake-bridge'
 WEST, EAST = -181.0, -138.0
 AREA = (WEST, -819.0, EAST, -804.75)
+DECK_PROFILE = (
+    (-169.0, 3.56),
+    (-166.0, 3.69),
+    (-150.0, 3.76),
+    (-145.0, 3.68),
+    (-143.5, 3.55),
+)
 
 
 def axis(x):
@@ -159,29 +166,22 @@ def apply(base, colors):
     # The frozen lakes are at different levels. Fit the two approach ends to
     # their existing crossfalls and carry the visible coping above both water planes.
     def surface(x, y):
+        offset = max(-3.994, min(3.994, y - axis(x)))
+
         def tie(station):
-            offset = max(-3.994, min(3.994, y - axis(x)))
             return road(station, axis(station) + offset)
 
-        points = [
-            (WEST, tie(WEST)),
-            (-169.0, 3.56),
-            (-166, 3.69),
-            (-150, 3.76),
-            (-145, 3.68),
-            (-143.5, 3.55),
-            (EAST, tie(EAST)),
-        ]
+        points = [(WEST, tie(WEST)), *DECK_PROFILE, (EAST, tie(EAST))]
         for (a, za), (b, zb) in zip(points, points[1:]):
             if x <= b:
                 return za + (zb - za) * (x - a) / (b - a)
         return points[-1][1]
 
     out = Mesh()
-    slopes = {WEST, EAST, -169.0, -166.0, -150.0, -145.0, -143.5}
+    stations = [WEST, *(x for x, _ in DECK_PROFILE), EAST]
 
     def strip(part, a, b, inner, outer, mat):
-        xs = sorted({a, b, *[x for x in slopes if a < x < b]})
+        xs = [a, *(x for x in stations if a < x < b), b]
         for l, r in zip(xs, xs[1:]):
             pts = [
                 (x, axis(x) + dy, surface(x, axis(x) + dy))
@@ -239,11 +239,9 @@ def apply(base, colors):
         )
         xs = sorted(
             {
-                WEST,
-                EAST,
                 shore_w,
                 shore_e,
-                *slopes,
+                *stations,
                 *[float(x) for x in range(int(WEST) + 1, int(EAST))],
             }
         )
@@ -277,8 +275,8 @@ def apply(base, colors):
                 (x, water_y, bottom),
             ]
 
-        for l, r in zip(xs, xs[1:]):
-            a, b = cross(l), cross(r)
+        sections = [cross(x) for x in xs]
+        for a, b in zip(sections, sections[1:]):
             for j, key in enumerate(('bridgeEdge', 'bridgeConcrete', 'grass', 'stone')):
                 face = [a[j], b[j], b[j + 1], a[j + 1]]
                 if side < 0:
@@ -305,7 +303,7 @@ def apply(base, colors):
         bank_sections(bank_points, axis), surface, axis
     ):
         modules[name].face(poly, colors[mat])
-    for poly in navigation_faces(sorted(slopes), axis, surface, terrain):
+    for poly in navigation_faces(stations, axis, surface, terrain):
         modules[NAV].face(poly, colors['bridgeConcrete'])
     base.update(modules)
     remove_old_crossing(roads)

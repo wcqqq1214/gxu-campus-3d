@@ -63,6 +63,18 @@ def triangles_into(mesh, points, material, transform=lambda p: p):
             mesh.face([transform(a), transform(b), transform(c)], material)
 
 
+def _copy_outside_faces(mesh, area, result):
+    """Copy untouched faces in order and return the face indices to triangulate."""
+    local = set()
+    for i, face in enumerate(mesh.f):
+        points = [mesh.v[k] for k in face]
+        if overlaps(bounds(points), area):
+            local.add(i)
+        else:
+            result.face(points, mesh.m[i])
+    return local
+
+
 def conform_edges(mesh, area, *, epsilon=1e-5, preserve_vertical_faces=False):
     """Split T junctions before Draco rounds long and subdivided edges apart.
 
@@ -85,22 +97,13 @@ def conform_edges(mesh, area, *, epsilon=1e-5, preserve_vertical_faces=False):
             (math.floor(xy[0] / cell), math.floor(xy[1] / cell)), []
         ).append(xy)
     result = Mesh()
-    local = set()
-    faces = []
-    for i, face in enumerate(mesh.f):
-        original = [mesh.v[k] for k in face]
-        if overlaps(bounds(original), area):
-            local.add(i)
-        else:
-            result.face(original, mesh.m[i])
+    local = _copy_outside_faces(mesh, area, result)
     # A terrain quad can be non-planar. Preserve Blender's original diagonal;
     # adding a center directly to that quad would change the untouched slope.
-    faces = [
-        ([mesh.v[k] for k in ids], mesh.m[i])
-        for ids, i in mesh_triangles(mesh)
-        if i in local
-    ]
-    for original, mat in faces:
+    for ids, i in mesh_triangles(mesh):
+        if i not in local:
+            continue
+        original, mat = [mesh.v[k] for k in ids], mesh.m[i]
         ring = []
         changed = False
         for a, b in zip(original, original[1:] + original[:1]):
@@ -162,16 +165,9 @@ def grade_mesh(mesh, shore, target):
         if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0:
             triangle = list(reversed(triangle))
         masks.append((triangle, bounds(triangle)))
-    selected = {
-        i
-        for i, face in enumerate(mesh.f)
-        if overlaps(bounds([mesh.v[k] for k in face]), shore['gradingBounds'])
-    }
     result = Mesh()
+    selected = _copy_outside_faces(mesh, shore['gradingBounds'], result)
     affected = 0
-    for i, face in enumerate(mesh.f):
-        if i not in selected:
-            result.face([mesh.v[k] for k in face], mesh.m[i])
     for ids, face in mesh_triangles(mesh):
         if face not in selected:
             continue

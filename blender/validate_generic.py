@@ -63,13 +63,18 @@ def mesh_tree(obj):
     )
 
 
-def vertex_tree(objects):
-    points = [obj.matrix_world @ v.co for obj in objects for v in obj.data.vertices]
+def point_tree(points):
     kd = KDTree(len(points))
     for i, point in enumerate(points):
         kd.insert(point, i)
     kd.balance()
     return kd
+
+
+def vertex_tree(objects):
+    return point_tree(
+        [obj.matrix_world @ v.co for obj in objects for v in obj.data.vertices]
+    )
 
 
 def facade_vertices(mesh):
@@ -701,10 +706,7 @@ def point_set_error(actual, expected):
     # Welded vertices can have a different order and duplicate count.
     maximum = 0.0
     for points, reference in ((actual, expected), (expected, actual)):
-        tree = KDTree(len(reference))
-        for index, point in enumerate(reference):
-            tree.insert(point, index)
-        tree.balance()
+        tree = point_tree(reference)
         maximum = max(maximum, max(tree.find(point)[2] for point in points))
     return maximum
 
@@ -883,6 +885,25 @@ def check_editable_source(bs, authored, zones, report):
 
 
 def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
+    def check_building(b, key, lod, trees, facade_tree):
+        fid = b['id']
+        level, tolerance = (0, 0.05) if lod == 'base' else (1, 0.02)
+        if fid in RESIDENCE_IDS:
+            assert bpy.data.objects[key].get('buildingId') == fid, (
+                key,
+                f'wrong {lod} residence',
+            )
+        probes = (
+            check_authored_surface(fid, authored[fid][level], trees, tolerance)
+            if fid in authored
+            else check_samples(b, trees, tolerance)
+        )
+        if fid in HALL_IDS:
+            probes.extend(check_samples(b, trees, tolerance))
+        report[lod].append({'id': fid, 'samples': probes})
+        if fid in facades:
+            check_neighbour_facade(fid, facade_tree, facades[fid][level])
+
     # Import shipping meshes, not a newly re-exported test substitute.
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(ROOT / 'public/models/base.glb'))
@@ -902,21 +923,7 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
     report['base'] = []
     for b in bs:
         key = by_building[b['id']] if b['insideCampus'] else 'context'
-        if b['id'] in RESIDENCE_IDS:
-            assert bpy.data.objects[key].get('buildingId') == b['id'], (
-                key,
-                'wrong base residence',
-            )
-        probes = (
-            check_authored_surface(b['id'], authored[b['id']][0], trees[key], 0.05)
-            if b['id'] in authored
-            else check_samples(b, trees[key], 0.05)
-        )
-        if b['id'] in HALL_IDS:
-            probes.extend(check_samples(b, trees[key], 0.05))
-        report['base'].append({'id': b['id'], 'samples': probes})
-        if b['id'] in facades:
-            check_neighbour_facade(b['id'], facade_trees[key], facades[b['id']][0])
+        check_building(b, key, 'base', trees[key], facade_trees.get(key))
     report['near'] = []
     for chunk in sorted({by_building[b['id']] for b in bs if b['insideCampus']}):
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -933,21 +940,7 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
         facade_tree = vertex_tree(objects) if chunk in neighbour_keys else None
         for b in bs:
             if by_building.get(b['id']) == chunk:
-                if b['id'] in RESIDENCE_IDS:
-                    assert bpy.data.objects[chunk].get('buildingId') == b['id'], (
-                        chunk,
-                        'wrong near residence',
-                    )
-                probes = (
-                    check_authored_surface(b['id'], authored[b['id']][1], trees, 0.02)
-                    if b['id'] in authored
-                    else check_samples(b, trees, 0.02)
-                )
-                if b['id'] in HALL_IDS:
-                    probes.extend(check_samples(b, trees, 0.02))
-                report['near'].append({'id': b['id'], 'samples': probes})
-                if b['id'] in facades:
-                    check_neighbour_facade(b['id'], facade_tree, facades[b['id']][1])
+                check_building(b, chunk, 'near', trees, facade_tree)
 
 
 def main():
@@ -1111,10 +1104,7 @@ def main():
                 for v in obj.data.vertices
                 if any(g.group == group for g in v.groups)
             ]
-            kd = KDTree(len(actual))
-            for i, point in enumerate(actual):
-                kd.insert(point, i)
-            kd.balance()
+            kd = point_tree(actual)
             _, start, end = high.parts[1]
             assert all(kd.find(point)[2] < 0.0002 for point in high.v[start:end]), (
                 b['id'],

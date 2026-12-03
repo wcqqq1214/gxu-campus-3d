@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from campus_draco import decode
+from college_chunk_budget import DRACO, view_bytes
 from detail_export import export_detail
 from incremental_glb import splice_nodes
 from liangfeng_channel import WATER, shore_edges, water_faces
@@ -20,10 +21,9 @@ def join_exported_lakes(path, channel):
     for prim in lake['primitives']:
         if doc['materials'][prim['material']]['name'] != 'water':
             continue
-        ext = prim['extensions']['KHR_draco_mesh_compression']
-        view = doc['bufferViews'][ext['bufferView']]
-        start = view.get('byteOffset', 0)
-        attrs, _ = decode(binary[start : start + view['byteLength']], ext['attributes'])
+        attrs, _ = decode(
+            view_bytes(doc, binary, prim), prim['extensions'][DRACO]['attributes']
+        )
         points.extend((float(x), float(-z), float(y)) for x, y, z in attrs['POSITION'])
     polygons = list(water_faces(shore_edges(points), axis))
     mesh = channel.data

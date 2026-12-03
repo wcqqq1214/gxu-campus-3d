@@ -213,24 +213,18 @@ def compact_buffer_views(path, *, optimize_jpegs=False, progressive_jpegs=False)
             raise ValueError('Buffer view exceeds binary payload')
         payload = binary[start:end]
         if index in jpeg_views:
-            candidate = subprocess.run(
-                [encoder, '-copy', 'all', '-optimize', '-strict'],
-                input=payload,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=True,
-            ).stdout
-            if progressive_jpegs:
-                progressive = subprocess.run(
-                    [encoder, '-copy', 'all', '-optimize', '-progressive', '-strict'],
+            best = payload
+            modes = ((), ('-progressive',)) if progressive_jpegs else ((),)
+            for flags in modes:
+                candidate = subprocess.run(
+                    [encoder, '-copy', 'all', '-optimize', *flags, '-strict'],
                     input=payload,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    capture_output=True,
                     check=True,
                 ).stdout
-                candidate = min((candidate, progressive), key=len)
-            if len(candidate) < len(payload):
-                payload = candidate
+                if len(candidate) < len(best):
+                    best = candidate
+            payload = best
         view['byteLength'] = len(payload)
         metadata = {key: value for key, value in view.items() if key != 'byteOffset'}
         signature = (

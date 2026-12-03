@@ -1,5 +1,6 @@
 """West track neighbours. Dimensions in local east/north metres, Z above building datum."""
 
+from functools import cache
 from math import atan2, cos, hypot, pi, sin
 
 from geometry import Mesh
@@ -80,19 +81,22 @@ def tennis(width, depth, C, detail):
         court.v = [(x, y, z + crossfall(x)) for x, y, z in court.v]
         m.add_part('网球棚 · 估算场线与网柱', court)
     skin = Mesh()
+
+    @cache
+    def roof(u, v):
+        return roof_point(u, v, width, depth)
+
     nx, ny = (56, 40) if detail else (28, 20)
     for i in range(nx):
         for j in range(ny):
             coords = [
-                roof_point(a / nx, b / ny, width, depth)
+                roof(a / nx, b / ny)
                 for a, b in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
             ]
             triangles = ((0, 1, 2), (0, 2, 3))
             # Only the two distant silhouette edges need four chords per arch.
             if not detail and j in (0, ny - 1):
-                coords.append(
-                    roof_point((i + 0.5) / nx, float(j == ny - 1), width, depth)
-                )
+                coords.append(roof((i + 0.5) / nx, float(j == ny - 1)))
                 triangles = (
                     ((0, 4, 3), (4, 1, 2), (4, 2, 3))
                     if j == 0
@@ -108,9 +112,9 @@ def tennis(width, depth, C, detail):
                 skin.face([underside[k] for k in indices], C['white'])
             for edge, on_edge in enumerate((j == 0, i == nx - 1, j == ny - 1, i == 0)):
                 if on_edge:
-                    a, b = coords[edge], coords[(edge + 1) % 4]
+                    end = (edge + 1) % 4
                     skin.face(
-                        [(*a[:2], a[2] - 0.085), (*b[:2], b[2] - 0.085), b, a],
+                        [underside[edge], underside[end], coords[end], coords[edge]],
                         C['white'],
                     )
     m.add_part('网球棚 · 三带分格白色膜面与波边', skin)
@@ -120,10 +124,10 @@ def tennis(width, depth, C, detail):
         if not detail and j not in (0, 2, 5, 8, 10):
             continue
         for u in (0, 5 / 14, 9 / 14, 1):
-            x, y, h = roof_point(u, v, width, depth)
+            roof_x, roof_y, h = roof(u, v)
             # Keep perimeter posts just inside the floor edge.
-            x *= 0.975
-            y *= 0.98
+            x = roof_x * 0.975
+            y = roof_y * 0.98
             base = 0.22 + crossfall(x)
             # Two jamb posts and a lintel carry the middle west truss across
             # the screen opening. The column line is visible; spacing is estimated.
@@ -140,22 +144,21 @@ def tennis(width, depth, C, detail):
                 )
             if gate:
                 framing.box(x, y, h - 0.43, 0.19, 4.49, 0.19, C['metal'])
-            attachment = roof_point(u, v, width, depth)
             framing.line(
                 (x, y, h - 0.48),
-                (attachment[0], attachment[1], h - 0.07),
+                (roof_x, roof_y, h - 0.07),
                 0.083,
                 C['metal'],
                 5,
             )
         if not detail:
             continue
+
+        def chord(k, dz):
+            x, y, z = roof(k / 56, v)
+            return x, y * 0.994, z + dz
+
         for i in range(56):
-
-            def chord(k, dz):
-                x, y, z = roof_point(k / 56, v, width, depth)
-                return x, y * 0.994, z + dz
-
             framing.line(chord(i, -0.18), chord(i + 1, -0.18), 0.077, C['metal'], 5)
             framing.line(chord(i, -0.65), chord(i + 1, -0.65), 0.059, C['metal'], 5)
             framing.line(
@@ -169,8 +172,8 @@ def tennis(width, depth, C, detail):
         # Longitudinal purlins give the open canopy depth from the courtside camera.
         for i in range(15):
             for j in range(20):
-                a = roof_point(i / 14, j / 20, width, depth)
-                b = roof_point(i / 14, (j + 1) / 20, width, depth)
+                a = roof(i / 14, j / 20)
+                b = roof(i / 14, (j + 1) / 20)
                 framing.line(
                     (*a[:2], a[2] - 0.18), (*b[:2], b[2] - 0.18), 0.052, C['metal'], 4
                 )
