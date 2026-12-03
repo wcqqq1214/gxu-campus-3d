@@ -330,8 +330,9 @@ test('unverified subdivisions are absent and historical destinations are labelle
   const raw = (id) => buildings.find((b) => b.id === id);
   assert.match(
     destinationName(raw('way/759096575'), 'en'),
-    /former map label/i,
+    /Research Institute Office \(Former China[–-]ASEAN Institute of Financial Cooperation\)/i,
   );
+  assert.ok(ids('原东金院办公楼').includes('way/759096575'));
   assert.match(destinationName(raw('way/759170251'), 'zh'), /环境工程/);
   assert.ok(!ids('国际中文教育学院').includes('way/842784665'));
   assert.ok(!ids('物理学院').includes('relation/11564998'));
@@ -347,7 +348,7 @@ test('unverified subdivisions are absent and historical destinations are labelle
     );
     assert.match(
       destinationName(raw('way/759096575'), locale),
-      locale === 'zh' ? /西校园旧图标注/ : /former map label/,
+      locale === 'zh' ? /研究院办公楼（原中国—东盟金融合作学院）/ : /Research Institute Office \(Former/i,
     );
   }
   const news = landmarks.find((p) => p.id === 'huicui');

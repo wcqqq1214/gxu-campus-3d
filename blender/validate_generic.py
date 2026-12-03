@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from building_models import SURVEYED, building_mesh
 from campus_offices import IDS as OFFICE_IDS
+from circled_building_checks import IDS as CIRCLED_IDS
+from circled_building_checks import check_surveyed_rays
 from college_facades import BUILDERS as COLLEGE_FACADES
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
 from generic_buildings import COLLEGE_MODELS, compact_form_source
@@ -809,6 +811,8 @@ def check_editable_source(bs, authored, zones, report):
         component_tolerance = 0.001 if in_neighbour_chunk else 0.011
         if b['id'] in authored:
             probes = check_authored_source(o, expected, b['id'], component_tolerance)
+            if b['id'] in CIRCLED_IDS:
+                probes.extend(check_surveyed_rays(b, [mesh_tree(o)], 'source', 0.011))
             if b['id'] in HALL_IDS:
                 probes.extend(check_samples(b, [mesh_tree(o)], 0.011))
             report['source'].append({'id': b['id'], 'samples': probes})
@@ -900,6 +904,8 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
         )
         if fid in HALL_IDS:
             probes.extend(check_samples(b, trees, tolerance))
+        if fid in CIRCLED_IDS:
+            probes.extend(check_surveyed_rays(b, trees, lod, tolerance))
         report[lod].append({'id': fid, 'samples': probes})
         if fid in facades:
             check_neighbour_facade(fid, facade_tree, facades[fid][level])
@@ -1071,6 +1077,7 @@ def main():
         | COLLEGE_FACADES.keys()
         | {GATE, MANAGEMENT, YULIN}
     )
+    assert CIRCLED_IDS <= SURVEYED.keys(), 'missing surveyed building dispatch'
     authored = {}
     facades = {}
     for b in bs:

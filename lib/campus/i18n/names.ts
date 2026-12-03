@@ -980,4 +980,6 @@ export const campusNames: Record<string, readonly [string, string]> = {
     '鸪江路（OSM 845251806）',
     'Gujiang Road (OSM 845251806)',
   ],
+  "西校园离退休教职工活动中心": ["西校园离退休教职工活动中心", "West Campus Retired Faculty and Staff Activity Center"],
+  "中国—东盟研究院办公楼（原中国—东盟金融合作学院）": ["中国—东盟研究院办公楼（原中国—东盟金融合作学院）", "China–ASEAN Research Institute Office (Former China–ASEAN Institute of Financial Cooperation)"],
 };
