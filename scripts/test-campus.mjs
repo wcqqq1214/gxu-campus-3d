@@ -333,26 +333,33 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
     Math.abs((library.architecture.angle * 180) / Math.PI - 11.615) < 0.01,
   );
   const parts = library.architecture.parts;
-  assert.equal(parts.length, 10);
-  const terraces = [46, 42, 38, 34, 30].map((height, i) => {
-    const part = parts.find((p) => p.name === `南楼庭院退台${i + 1}`);
-    assert.ok(part);
-    assert.equal(part.height, height);
-    const ys = part.polygons[0][0].map((point) => point[1]);
-    return [Math.min(...ys), Math.max(...ys)];
-  });
-  for (let i = 0; i < terraces.length; i++) {
-    const [south, north] = terraces[i];
-    assert.ok(north > south + 1);
-    if (i > 0) assert.ok(Math.abs(south - terraces[i - 1][1]) < 1e-6);
+  assert.equal(parts.length, 5);
+  const profile = library.architecture.courtyard;
+  const galleries = profile.galleries;
+  assert.deepEqual(galleries.map((g) => g.level), [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  for (const [index, g] of galleries.entries()) {
+    assert.ok(g.floor > g.soffit);
+    assert.ok(g.edgeY - g.glassY > 2.4 && g.edgeY - g.glassY < 3.2);
+    if (index) assert.ok(g.soffit - galleries[index - 1].floor > 2.7);
   }
-  // Test positive-area triangle overlap in the same local metre frame.
-  // Shared edges between the court and roof sections are expected.
+  const lips = galleries.map((g) => g.edgeY);
+  assert.ok(Math.max(...lips) - Math.min(...lips) < 0.6);
+  const fifth = galleries.find((g) => g.level === 5);
+  assert.ok(Math.abs(profile.northGlassY - fifth.edgeY - 19.37) < 0.65);
+  assert.ok(Math.abs(profile.northGlassY - profile.shellRing[2][1] - 9.145) < 0.05);
+  assert.ok(Math.abs(profile.northDoorY - profile.southDoorY - 22.0) < 1);
+  const south = profile.floorSections[0];
+  const north = profile.floorSections.at(-1);
+  assert.ok(Math.abs(north.y - south.y - 17) < 0.01);
+  for (const [i, h] of north.heights.entries()) {
+    const gradeDrop = h - south.heights[i];
+    assert.ok(gradeDrop > 0.17 && gradeDrop < 0.30);
+  }
+  // Roof sections surround the scanned well. The published OSM geometry
+  // separately retains the original mapped building and courtyard.
   const { origin, angle } = library.architecture;
   assert.equal(library.polygons[0].length, 2);
-  const court = library.polygons[0][1].slice(0, -1).map(([x, y]) =>
-    new Vector2(x - origin[0], y - origin[1]).rotateAround(new Vector2(), -angle),
-  );
+  const court = profile.shellRing.slice(0, -1).map(([x, y]) => new Vector2(x, y));
   const courtTriangles = ShapeUtils.triangulateShape(court, []).map((ids) => ids.map((i) => court[i]));
   assert.ok(courtTriangles.length > 0);
   function disjoint(a, b) {
@@ -388,11 +395,29 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
         p.slice(1).reduce((s, r) => s + Math.abs(ringArea(r)), 0),
       0,
     );
-  assert.ok(
-    Math.abs(
-      parts.reduce((s, p) => s + area(p.polygons), 0) - area(library.polygons),
-    ) < 0.001,
-  );
+  const outer = library.polygons[0][0].map(([x, y]) => {
+    const v = new Vector2(x - origin[0], y - origin[1]).rotateAround(new Vector2(), -angle);
+    return [v.x, v.y];
+  });
+  const shifted = outer.map((p) => [...p]);
+  assert.equal(profile.wingReturns.length, 2);
+  for (const wing of profile.wingReturns) {
+    const expected = wing.side === 'west' ? 3.55 : 2.65;
+    for (const [i, point] of wing.oldEdge.entries()) {
+      const at = outer.findIndex((p) => Math.hypot(p[0]-point[0], p[1]-point[1]) < 0.001);
+      assert.ok(at >= 0);
+      const next = wing.newEdge[i];
+      assert.ok(Math.abs(point[0] - next[0]) < 1e-6);
+      assert.ok(Math.abs(point[1] - next[1] - expected) < 1e-6);
+      shifted[at] = next;
+    }
+  }
+  const released = Math.abs(ringArea(outer)) - Math.abs(ringArea(shifted));
+  assert.ok(released > 80 && released < 96);
+  assert.ok(Math.abs(
+    parts.reduce((sum, part) => sum + area(part.polygons), 0)
+    - (Math.abs(ringArea(shifted)) - Math.abs(ringArea(profile.shellRing))),
+  ) < 0.001);
 });
 test('图书馆与公寓入口的树冠避让台阶和柱廊', async () => {
   const trees = await json('vegetation');

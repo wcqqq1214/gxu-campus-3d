@@ -5,6 +5,7 @@ North door dimensions follow the 2026 procurement; other dimensions are estimate
 import math
 
 from geometry import Mesh
+from library_courtyard import court_boundary, library_court
 from library_elevations import (
     end_door,
     finishes,
@@ -22,6 +23,7 @@ from library_facades import (
     south_forecourt,
     south_screen,
 )
+from library_site_paving import site_paving
 from south_gate import inscription
 
 
@@ -72,6 +74,7 @@ def library(l, b, z, C, detail):
     entrance = Mesh()
     stairs = Mesh()
     ends = Mesh()
+    court = envelope['courtyard']
     for part in envelope['parts']:
         h = part['height']
         if part['name'] == '南楼十一层主体':
@@ -102,6 +105,8 @@ def library(l, b, z, C, detail):
                     angle,
                 )
 
+            if court_boundary(a, bb, court):
+                continue
             # Geometric sill lines and a parapet follow every mapped recess / inner ring.
             box_at(ln / 2, 0.03, h + 0.42, ln, 0.34, 0.84, stone, bands)
             box_at(ln / 2, 0.04, h + 0.88, ln + 0.22, 0.55, 0.12, trim, bands)
@@ -112,38 +117,38 @@ def library(l, b, z, C, detail):
             mx, my = (a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2
             if ny < -0.99 and my < -35 and -11.9 < mx < 15.5:
                 continue
-            if abs(nx) > 0.99 and (mx < -49 or mx > 50) and ln > 18:
+            south_end = next(
+                (
+                    r
+                    for r in court['wingReturns']
+                    if abs(mx - r['outerCorner'][0]) < 0.02
+                    and my < -10
+                    and abs(nx) > 0.99
+                ),
+                None,
+            )
+            if abs(nx) > 0.99 and (mx < -49 or mx > 50) and (ln > 18 or south_end):
                 ends.extend(
                     end_window_bays(a, bb, ln, angle, nx, ny, h, floors, z, C, detail)
                 )
-                ends.extend(end_door(a, bb, ln, angle, nx, ny, z, C, detail))
-                continue
-            if part['name'].startswith('南楼庭院退台') or (
-                ny > 0.99 and -21.5 < my < -12.05 and abs(mx) < 15
-            ):
-                # Only the exposed outer riser receives a window. The opposite
-                # side and both cheeks meet adjacent, taller building masses.
-                if ny > 0.99 and ln > 20:
-                    dz = min(4.0, h - 26)
-                    box_at(
-                        ln / 2,
-                        0.13,
-                        h - dz * 0.39,
-                        ln - 0.52,
-                        0.20,
-                        dz * 0.62,
-                        C['libraryRibbon'],
+                door_a, door_b = a, bb
+                if south_end:
+                    # Keep the outer small entrance at its surveyed pre-correction station.
+                    corner = south_end['outerCorner']
+                    door_a, door_b = (corner, bb) if a[1] > bb[1] else (a, corner)
+                ends.extend(
+                    end_door(
+                        door_a,
+                        door_b,
+                        math.dist(door_a, door_b),
+                        angle,
+                        nx,
+                        ny,
+                        z,
+                        C,
+                        detail,
                     )
-                    for j in range(1, 15 if detail else 6):
-                        box_at(
-                            ln * j / (15 if detail else 6),
-                            0.25,
-                            h - dz * 0.39,
-                            0.08,
-                            0.09,
-                            dz * 0.62,
-                            metal,
-                        )
+                )
                 continue
             kind = None
             if ny < -0.99 and my < -35 and ln > 15:
@@ -157,7 +162,14 @@ def library(l, b, z, C, detail):
             elif (
                 abs(ny) > 0.99
                 and abs(mx) > 39
-                and (20 < my < 23 or 0.3 < my < 0.55 or -7.1 < my < -6.6)
+                and (
+                    20 < my < 23
+                    or 0.3 < my < 0.55
+                    or any(
+                        abs(my - r['newEdge'][0][1]) < 0.03
+                        for r in court['wingReturns']
+                    )
+                )
             ):
                 kind = 'north-pierced' if floors == 6 else 'south-pierced'
             if kind:
@@ -470,6 +482,20 @@ def library(l, b, z, C, detail):
         letter.rotate_z(xx, 38.65, math.pi)
         north_sign.extend(letter)
     m.add_part('12_北向立体馆名', north_sign)
+    m.add_part('19_馆周实景铺装', site_paving(z, C))
+    m.add_part(
+        '20_中庭石板与开放阅览廊',
+        library_court(
+            court,
+            z,
+            C,
+            detail,
+            max(p['height'] for p in envelope['parts']),
+            next(
+                p['height'] for p in envelope['parts'] if p['name'] == '北楼中央阅览区'
+            ),
+        ),
+    )
     # Local axes are derived from the OSM edge, never a north-aligned bounding box.
     m.rotate_z(0, 0, envelope['angle'])
     ox, oy = envelope['origin']

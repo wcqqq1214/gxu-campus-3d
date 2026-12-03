@@ -786,5 +786,180 @@
     ],
     "count": 3,
     "arrangement": "外排两顶与内侧一顶组成三角形。功能及设备型号未确认。"
+  },
+  "sitePaving": {
+    "record": "library-site-paving.json",
+    "sourceRefs": [
+      "gxuLibPavingEastCourt2019",
+      "gxuLibPavingEastDrive2019",
+      "gxuLibPavingEastSouth2019",
+      "gxuLibPavingWestDrive2019",
+      "gxuLibPavingWestCourt2019",
+      "gxuLibPavingWestLawn2019",
+      "gxuLibPavingSouthWest2019",
+      "gxuLibPavingNorthWalk2019",
+      "gxuLibPavingSouthEast2019"
+    ],
+    "areaIds": [
+      "north-west",
+      "north-east",
+      "south-west",
+      "south-east",
+      "west-court",
+      "east-court",
+      "west-drive",
+      "east-drive"
+    ],
+    "limits": "可见区段的估计边界。两期卫星用于外围定位；未从树冠、阴影或屋顶反推院底。保留中央内环、路侧植带、树基、门阶及既有铺地。"
+  },
+  "courtSurvey": {
+    "officialNotice": "http://www.lib.gxu.edu.cn/info/7468/12829.htm",
+    "survey": "https://vrar2.bookan.com.cn/gangxiuni/?id=57804&gid=151#/",
+    "sourceFloorDataSHA256": "93f050361cf4f47e6e7ef5b8c5b9a71efe65bf1780fa6277e0b9273bb806d6b2",
+    "surveyFrame": "室内扫描图 x、y 换算成米，+y 朝南。楼层与边界须分别对照。",
+    "measures": [
+      {
+        "floor": 5,
+        "boundary": "“其他” classified plan contour, central section",
+        "method": "native floor-plan cut",
+        "scanX": 33,
+        "scanYM": [
+          104.287,
+          123.657
+        ],
+        "clearM": 19.37,
+        "qualification": "该截线为五层图面轮廓；实际栏沿、梁、后墙的首碰需分层另核。"
+      },
+      {
+        "floor": 5,
+        "boundary": "“其他” classified plan contour, shoulder",
+        "method": "native floor-plan cut",
+        "scanX": 51,
+        "scanYM": [
+          104.287,
+          113.432
+        ],
+        "clearM": 9.145,
+        "qualification": "该截线为五层图面轮廓；实际栏沿、梁、后墙的首碰需分层另核。"
+      }
+    ],
+    "appearance": "49/50 号向南为首层玻璃门，向上为连续开放外廊、浅色层梁、玻璃栏板及后退室内玻璃墙。井底是可行走的石板铺地，两侧可见台阶。",
+    "stations": [
+      49,
+      50,
+      925,
+      1060
+    ],
+    "stationAlignment": {
+      "floors": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "longitudinalSpanM": 0.6,
+      "feature": "south central gallery camera centers",
+      "qualification": "站心与建筑边缘分别记。"
+    },
+    "scanSection": {
+      "frame": "D = -Z 南向米；平面图向南里程 = D + 37.5。",
+      "centralX": -4,
+      "southFrontD": [
+        86.4,
+        86.8
+      ],
+      "southBackWallD": [
+        89,
+        89.4
+      ],
+      "depthM": [
+        2.5,
+        3
+      ],
+      "floors": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "northEdgeD": [
+        66.5,
+        67
+      ],
+      "northEvidenceThroughFloor": 6,
+      "groundLevelCuts": [
+        {
+          "x": -10,
+          "h": 1.8,
+          "southD": 90.54,
+          "northD": 66.69,
+          "clearM": 23.85
+        },
+        {
+          "x": 4,
+          "h": 1.8,
+          "southD": 88.88,
+          "northD": 67.26,
+          "clearM": 21.62
+        }
+      ],
+      "qualification": "F1 两条线为同 X、同高的可见表面首碰；未确认为同一对门框。最终场地尺寸仅取馆方扫描。",
+      "groundFrameBeamCut": {
+        "xRange": [
+          -5,
+          -3
+        ],
+        "xStep": 0.25,
+        "h": 3.1,
+        "northD": [
+          66.418,
+          67.013
+        ],
+        "southD": [
+          88.641,
+          88.665
+        ],
+        "validLines": 9,
+        "pairedClearRangeM": [
+          21.632,
+          22.24
+        ],
+        "measure": "门框横梁高度的院侧两表面。H=1.3 及 1.8 m 的九条入口截线均未同时命中两面，门扇或两门框正面净距未定。"
+      },
+      "floorAlongCenter": {
+        "x": -4,
+        "d": [
+          69.5,
+          86.5
+        ],
+        "h": [
+          0.505,
+          0.294
+        ],
+        "fallM": 0.211,
+        "measure": "摄影扫描同一纵向截线的石板地坪；相邻六线的南降约0.18–0.29 m。"
+      }
+    },
+    "sideCourts": {
+      "west": {
+        "wallCornerSeparationM": 11,
+        "uncertaintyM": 2,
+        "basis": "2019 西站两视向消失点校正，同站。"
+      },
+      "east": {
+        "apparentSeparationM": 9.8,
+        "basis": "2025 影像异高檐投影，精度低于西侧。"
+      }
+    }
   }
 }
