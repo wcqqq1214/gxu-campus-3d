@@ -1,12 +1,12 @@
 import roofs from './map-roofs.json' with { type: 'json' };
 import type { Building } from './types';
 
-type Footprint = Pick<Building, 'polygons' | 'height'>;
+type Footprint = Pick<Building, 'polygons' | 'height'> & { roofOnly?: boolean };
 export type MapBuilding = Footprint &
   Partial<Pick<Building, 'id' | 'landmark' | 'architecture'>>;
 const roofSections: Record<string, Footprint[]> = roofs;
 
-/** World-space building volumes shared by the minimap, picking and selection. */
+/** World-space building sections and projecting roofs for the minimap, picking and selection. */
 export function buildingFootprints(b: MapBuilding): Footprint[] {
   const sections = b.id ? roofSections[b.id] : undefined;
   const arch = b.architecture;
@@ -25,5 +25,8 @@ export function buildingFootprints(b: MapBuilding): Footprint[] {
     ),
   }));
   // Roof projections outside the architectural shell include the reading galleries.
-  return parts.concat(sections ?? []);
+  return [
+    ...parts,
+    ...(sections ?? []).map((roof) => ({ ...roof, roofOnly: true })),
+  ];
 }

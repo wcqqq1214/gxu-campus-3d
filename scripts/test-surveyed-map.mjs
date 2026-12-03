@@ -104,3 +104,25 @@ test('西区三栋楼的选中轮廓与测得的主屋面、梯间和内院相�
     }
   }
 });
+
+test('低机位可穿过图书馆挑檐选中时光之门，也可点中东翼实体外墙', () => {
+  const proxies = navigationFootprints(
+    runtimeBuildings(buildings),
+    landmarks,
+  ).map((b) => {
+    const mesh = footprintMesh(b);
+    mesh.name = b.landmark;
+    return mesh;
+  });
+  const eye = new Vector3(283.565, 7, 477.756);
+  // In the shipped GLBs these rays hit the sculpture at 154 m and the tile wall at 15 m.
+  for (const [target, id] of [
+    [[193.17, 17.245, 345.738], 'time-gate'],
+    [[250, 7, 470], 'library'],
+  ]) {
+    const ray = new Raycaster(eye, new Vector3(...target).sub(eye).normalize());
+    const hit = ray.intersectObjects(proxies, false)[0];
+    assert.equal(hit?.object.name, id);
+    if (id === 'library') assert.ok(Math.abs(hit.distance - 14.955) < 0.02);
+  }
+});

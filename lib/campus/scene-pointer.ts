@@ -5,9 +5,9 @@ import { isTap } from './math.ts';
 import { navigationFootprints } from './navigation.ts';
 import type { Building, Landmark, LayerKey } from './types';
 
-/** Extruded footprint, used both as an invisible pick target and as a highlight outline. */
+/** Building geometry shared by pick targets and selection outlines. */
 export function footprintGeometry(b: MapBuilding) {
-  const parts = buildingFootprints(b).map(({ polygons, height }) => {
+  const parts = buildingFootprints(b).map(({ polygons, height, roofOnly }) => {
     const groupShapes = polygons.map((poly) => {
       const s = new THREE.Shape(
         poly[0].map((v) => new THREE.Vector2(v[0], v[1])),
@@ -18,6 +18,13 @@ export function footprintGeometry(b: MapBuilding) {
         );
       return s;
     });
+    if (roofOnly) {
+      // The projection gives us a roof surface. Only the architectural shell supplies walls.
+      const roof = new THREE.ShapeGeometry(groupShapes);
+      const surface = roof.toNonIndexed().translate(0, 0, height);
+      roof.dispose();
+      return surface;
+    }
     return new THREE.ExtrudeGeometry(groupShapes, {
       depth: height,
       bevelEnabled: false,
