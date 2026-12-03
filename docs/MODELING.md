@@ -6,7 +6,7 @@
 
 | 内容 | 位置与用途 |
 | --- | --- |
-| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门、西菜市场与育才广场的独立可编辑网格随仓库保存在 `blender/assets/`。 |
+| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门、西菜市场与育才广场的独立可编辑 `.blend` 网格及六教《哺育》雕塑静态资源（`six-cow-mesh.json.gz` 与三张 `six-cow-*.jpg`）随仓库保存在 `blender/assets/`。 |
 | 建模规则与参数 | `blender/`、`scripts/`、`data/`，随代码库管理。 |
 | 网页发布资产 | `public/models/`、`public/data/`。模型与清单须成套更新；迭代候选留在 `work/`，验收确认后再一次性提交。 |
 | 本地工作产物 | `work/`（不纳入 Git）。参考资料、候选模型、基准数据、截图报告和归档统一放在此处，不另建 `output/`、`outputs/` 等顶层目录。 |
@@ -34,7 +34,7 @@ npm run build:pages
 - `hooks/`：维护游览计时器与视口尺寸测量。
 - `lib/campus/navigation.ts`、`college-venues.ts`：管理精选地标、学院合用楼、食堂与分栋宿舍的中英文检索、别名映射和排序。
 - `lib/campus/scene.ts`（`createScene`）按职责拆分子模块：
-  - 交互与标注：`scene-pointer.ts`（拾取）、`scene-labels.ts`（地点标注）
+  - 交互、导航与标注：`scene-pointer.ts`（拾取）、`scene-labels.ts`（地点标注）、`scene-navigation.ts`、`map-navigation.ts`、`navigation-ground.ts`（基于 `three-mesh-bvh` 对解码地形与隐藏的 `navigation` 辅助层求交，控制贴地平移与防穿地）、`orbit-surface.ts`
   - 模型与资源：`scene-details.ts`（近景流式加载）、`scene-trees.ts`（树木）、`scene-base.ts`（解码与基础地形细化）、`scene-models.ts`（下载、样式与光照同步）
   - 画面与性能：`scene-effects.ts`（按需后处理）、`quality.ts`（画质与自动降档）、`camera.ts`（相机构图）、`frame-pacing.ts`（帧率统计）
 
@@ -74,19 +74,6 @@ work/venv/bin/python scripts/prepare_geodata.py
 npm run models:build
 ```
 
-### 育才广场与综合实验大楼南台阶
-
-广场从南门内的旧四柱、圆校徽向北，经四处书页地雕，到综合实验大楼南侧的前梯和中央门洞。楼心距现南门中心约 338 m。马君武雕像位于广场西北侧园内。校方路线把西体育馆列在穿过综合大楼后的另一段行程。[校方路线](https://fls.gxu.edu.cn/info/1205/4151.htm) · [西综合楼前合影](https://dqgc.gxu.edu.cn/info/1057/1501.htm) · [校方图库](https://www.gxu.edu.cn/info/1021/18800.htm) · [旧南门与综合实验楼同框](https://www.gxu.edu.cn/__local/3/D7/36/4B140A76DB284EEBF8B86CA937E_E5B0B4C9_8F461.jpg) · [铺地 way/685682491](https://www.openstreetmap.org/way/685682491) · [楼体 relation/11970474](https://www.openstreetmap.org/relation/11970474)
-
-正式构建以 [yucai-plaza.blend](../blender/assets/yucai-plaza.blend) 为可编辑输入，内含按校园米制世界坐标定位的网格与打包贴图。修改时保留对象名的 `yucai-plaza-` 前缀、`siteId=yucai-plaza` 和各对象的 `layer`。运行本页的 `npm run models:build` 时，[build_campus.py](../blender/build_campus.py) 调用 [广场导出模块](../blender/yucai_plaza/build.py)，将对象加入道路、植被集合，再以 18 位位置量化写入首屏 `base.glb`。基于该入口的 `--base-only` 也复用同一资产。正式输入随仓库提供。
-
-| 可见部件 | 来源、取值与误差范围 |
-| --- | --- |
-| 时光轴、书页、铭牌 | 基金会项目册给出的地雕整体设计规格为 220 × 6 m。照片与影像可辨的普通铺带约 4–5 m。模型南段取 4.50 m，第四处书页与前梯之间可量测的约 35 m 取 4.20 m，与两端平顺衔接。四处书页间隔约 40–41 m，书页底铺宽约 6.7 m。铭牌节奏为近似，浮雕仅取照片可辨轮廓。[基金会项目册第 7 页](https://jjh.gxu.edu.cn/__local/A/1C/2D/C94DA67648AB9698A6BE04E1718_D3801DBD_2512297.pdf#page=7) · [铭牌近照](https://cjxy.gxu.edu.cn/__local/6/50/43/C637AD7DF72EF03929048E63B53_4B6C73E5_EE82.jpeg) · [书页近照](https://cjxy.gxu.edu.cn/__local/D/AE/F5/C98B08E1ACC5EE003EBD469A59B_602930FF_86A9.jpeg) |
-| 北段带宽与中线 | 两期影像在 z19 的 116 道横截面上分别量得约 4.12 m（摄于 2024-11-30）和 4.22 m（2025-03-25）。验收组另取后一期的 129 道横截面，均宽 4.21 m。0.275 m/像素，原始分辨率均为 0.34 m。相对南端三根可见柱冠配准后，模型中线约偏西 0.54 m；柱冠高于地面，且距检验段较远，现有读数不足以定标这项偏移。保留四柱至楼梯的既有轴向。[2024 原瓦片](https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/13192/19/227965/419844) · [历史影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r12/MapServer/4/query?geometry=108.28454%2C22.83844&geometryType=esriGeometryPoint&inSR=4326&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=pjson) · [2025 原瓦片（存档）](https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/3692/19/227965/419844) · [2025 量测时的北端影像来源](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/9/query?geometry=108.28453%2C22.83851&geometryType=esriGeometryPoint&inSR=4326&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=pjson) |
-| 南口四柱与校徽 | 两处照片的内柱中心跨度占外柱跨度约 0.50–0.52，既有模型约 0.515。柱冠造型另行复核。校徽盘约 5–6 m，模型取 6 m，西缘折口的方向有照片佐证，深约 0.40 m 为估算。[校方研学近照](https://cjxy.gxu.edu.cn/__local/1/78/7E/8B7921A556236FC8C56120D84FB_1058CBBD_10CE6.jpeg) · [项目册第 22 页](https://jjh.gxu.edu.cn/__local/A/1C/2D/C94DA67648AB9698A6BE04E1718_D3801DBD_2512297.pdf#page=22) · [穿越机 00:26](https://www.bilibili.com/video/BV18T411X7PP/?t=26) |
-| 北端台阶、侧路与地形 | 穿越机可辨前凸下梯、侧回折及后方两组宽梯，中线红带跨越平台。模型下梯宽约 25.5 m、后梯约 41 m，模型中轴踏面为 6、4、8 级。实拍亮边更密，级数、高程、纵横坡均缺现场测量。园路入口位于两根多灯头杆之间，杆位来自 18 个 OSM 节点，杆高约 5 m、现有侧路开口宽度为估算。侧园树冠位置只采可辨部分。[台阶近景 00:08](https://www.bilibili.com/video/BV18T411X7PP/?t=8) · [园路俯斜 00:55](https://www.bilibili.com/video/BV18T411X7PP/?t=55) · [园路与灯杆 01:06](https://www.bilibili.com/video/BV18T411X7PP/?t=66) · [前梯回折 01:30](https://www.bilibili.com/video/BV18T411X7PP/?t=90) |
-
 ### Python 静态检查
 
 开发和 CI 使用 [requirements-dev.txt](../scripts/requirements-dev.txt)（含数据处理依赖及固定版本的 Ruff）。建议激活独立的 Python 3.12 环境后再跑检查，避免调用到系统旧版 Python：
@@ -109,23 +96,28 @@ npm run test:data
 
 全量构建会生成源文件及两档 GLB，但**尚未验证能否逐字节复现全部历史增量精修成果**，且工具版本变化也会影响导出；请妥善保留现有源文件与资产，不要无条件覆写。
 
-- **准备顺序**：依次准备建筑、农院路与桥梁、雕塑与周边背景、篮球场、荟萃楼、校园道路、入口场地、铺地、岸段、植被、学生宿舍名录（`student_residence_data.py`）、北校园补充体块及局部基础指纹（`foundation_data.py`）；待地形和场地成型后再补采树根高程并检查树冠与三维楼体净空。入口标高从本次地形采样（旧场地含 `buildingElevation` 时须重跑准备）；道路接台阶采本次建筑标高，锚点指纹须匹配。
+- **准备顺序**：依次准备建筑（含校医院 `hospital_fields.py` 与育才广场凉亭 `yucai_pavilion_fields.py`）、农院路与桥梁、雕塑与周边背景、篮球场、西田径场主席台（`west_grandstand_data.py`）、荟萃楼、校园道路、入口场地、铺地、岸段、植被、学生宿舍名录（`student_residence_data.py`）、东校园住宅与退役建筑（`east_campus_housing.py`）、北校园补充体块、东校园北门（`east_campus_north_gate_data.py`）及局部基础指纹（`foundation_data.py`）；待地形和场地成型后再补采树根高程并检查树冠与三维楼体净空。入口标高从本次地形采样（旧场地含 `buildingElevation` 时须重跑准备）；道路接台阶采本次建筑标高，锚点指纹须匹配。
 - **离线公开导出**：`npm run data:export`（完整准备链也会自动调用）仅删除前端不用的说明字段并迁移依赖指纹，不抓取数据或导出几何（完整说明保留在 `data/`，需要完整字段的增量脚本仍从完整准备链运行）。轮廓、道路、朝向、标高或台阶变更后须重建下游依赖，不能靠改指纹掩盖过期几何；契约由 `test_public_data_export.py`、`test_recessed_entry_site_data.py` 与 `test_road_landing_contract.py` 保护。
 
 ## 几何与参数入口
 
 | 对象 | 数据与生成入口 | 主要校验入口（`blender/` 下） |
 | --- | --- | --- |
-| 普通建筑与学院专修 | [building-overrides.json](../data/building-overrides.json) → `scripts/building_overrides.py` / `building_forms.py` / `building_chunks.py` → `blender/building_models.py`、`building_finishes.py`、`generic_buildings.py`、`college_facades.py`、`college_refinements.py`、`humanities_facades.py`、`teaching_classrooms.py`、`east_north_buildings.py`、`east_north_fields.py` 及各学院模块 | `validate_generic.py` |
-| 学生宿舍、住宅与办公楼 | [student-residences.json](../data/student-residences.json)、[east-campus-housing.json](../data/east-campus-housing.json)、[east-old-high-housing.json](../data/east-old-high-housing.json)、[east-graduate-residence.json](../data/east-graduate-residence.json)、[retired-campus-buildings.json](../data/retired-campus-buildings.json) → `scripts/student_residence_data.py`、`east_campus_housing.py` → `blender/student_residences/`、`west_dorms.py`、`west_dorm_garden.py`、`faculty_residences.py`、`old_high_housing.py`、`east_graduate_residence.py`；办公楼群见 `blender/campus_offices/`、`office_north.py` | `validate_generic.py`、`test_west_dorm_garden.py` |
+| 普通建筑与学院专修 | [building-overrides.json](../data/building-overrides.json) → `scripts/building_overrides.py` / `building_forms.py` / `building_chunks.py` → `blender/building_models.py`、`building_finishes.py`、`generic_buildings.py`、`college_facades.py`、`college_refinements.py`、`humanities_facades.py`、`teaching_classrooms.py`、`east_north_buildings.py`、`east_north_fields.py`、`stand_neighbour_detail.py`、`stand_neighbour_footing.py` 及各学院模块 | `validate_generic.py` |
+| 校医院与广场亭柱 | [campus-hospital.json](../data/campus-hospital.json)、[yucai-pavilions.json](../data/yucai-pavilions.json) → `scripts/hospital_fields.py`、`yucai_pavilion_fields.py` → `blender/campus_hospital.py`、`hospital_ground.py`、`blender/yucai_plaza/`、`inner_gate_columns.py` | `validate_generic.py` |
+| 学生宿舍、住宅与办公楼 | [student-residences.json](../data/student-residences.json)、[east-campus-housing.json](../data/east-campus-housing.json)、[east-old-high-housing.json](../data/east-old-high-housing.json)、[east-graduate-residence.json](../data/east-graduate-residence.json)、[retired-campus-buildings.json](../data/retired-campus-buildings.json) → `scripts/student_residence_data.py`、`east_campus_housing.py` → `blender/student_residences/`、`west_dorms.py`、`west_dorm_garden.py`、`east27_residence.py`、`faculty_residences.py`、`old_high_housing.py`、`east_graduate_residence.py`；办公楼群见 `blender/campus_offices/`、`office_north.py` | `validate_generic.py`、`test_west_dorm_garden.py` |
 | 食堂与西菜市场 | `blender/dining_halls.py`、`dining_interiors.py`、各餐厅模块及读取 [west-market.blend](../blender/assets/west-market.blend) 的 `west_market.py` | `validate_generic.py` |
-| 独立地标与体育场馆 | [landmarks.json](../data/landmarks.json) 及 `blender/` 专用模块（如 `library.py`、`teaching_six.py`、`south_gate.py`、`quanxue_island.py`、`veterinary_hospital.py`、`west_gym_shell.py`、`west_gym_entrances.py`） | `validate_landmarks.py`、`validate_landmark_refinements.py` |
-| 道路与桥梁 | `scripts/infrastructure_data.py`、`campus_roads_data.py` → `blender/infrastructure.py`、`road_export.py`、`bocui_junction.py` 及分区道路模块 | `validate_bridge_joins.py`、`validate_civil_edges.py`、`validate_civil_grade.py` |
+| 独立地标与体育场馆 | [landmarks.json](../data/landmarks.json)、[sports.json](../data/sports.json) 及 `blender/` 专用模块（如 `library.py`、`teaching_six.py`、`sixth_frontage.py`、`sixth_bull.py`、`south_gate.py`、`quanxue_island.py`、`veterinary_hospital.py`、`west_grandstand.py`、`west_sport_courts.py`、`west_gym_shell.py`、`west_gym_entrances.py`、`west_gym_apron.py`、`west_gym_sides.py`、`basketball_edge_grade.py`） | `validate_landmarks.py`、`validate_landmark_refinements.py` |
+| 道路与桥梁 | `scripts/infrastructure_data.py`、`campus_roads_data.py`、`east_road_survey.py` → `blender/infrastructure.py`、`road_export.py`、`bocui_junction.py`、`east_lake_bridges.py`、`east_lake_junctions.py`、`liangfeng_lake_bridge.py`、`liangfeng_channel.py`、`liangfeng_bed.py`、`liangfeng_water_export.py`、`mainwalk.py`、`yucai_sidewalks.py`、`west_market_sidewalk.py`、`smooth_roads_north.py` 及分区道路模块 | `validate_bridge_joins.py`、`validate_civil_edges.py`、`validate_civil_grade.py`、`test_east_lake_bridges.py`、`test_smooth_roads_north.py` |
 | 入口与铺地 | [site-overrides.json](../data/site-overrides.json)、[paving-overrides.json](../data/paving-overrides.json) → `scripts/site_data.py`、`paving_data.py` | `validate_materials_entry.py` |
-| 岸段与局部基础 | [shore-overrides.json](../data/shore-overrides.json)、[foundation-overrides.json](../data/foundation-overrides.json) 及 `blender/lakes_*.py` | `inspect_foundation_clearance.py`、`inspect_wall_ground_gaps.py` |
-| 植被与绿篱 | `data/vegetation-zones.json`、`vegetation-avenues.json`、`west-dorm-canopy.json`、`east-north-field-vegetation.json`、`low-planting.json` → 植被准备、`scripts/field_tree_review.py` 及 `blender/tree_layout.py`、`tree_terrain_changes.py` | `validate_tree_clearance.py`（支持 `--scope=buildings\|site\|all`）、`validate_vegetation.py` |
+| 岸段与局部基础 | [shore-overrides.json](../data/shore-overrides.json)、[foundation-overrides.json](../data/foundation-overrides.json) 及 `blender/lakes_*.py`、`forecourt_road_bed.py`、`forecourt_terrain_export.py` | `inspect_foundation_clearance.py`、`inspect_wall_ground_gaps.py` |
+| 植被与绿篱 | `data/vegetation-zones.json`、`vegetation-avenues.json`、`west-dorm-canopy.json`、`east-north-field-vegetation.json`、`office-garden.json`、`low-planting.json` → 植被准备、`scripts/field_tree_review.py` 及 `blender/tree_layout.py`、`tree_terrain_changes.py`、`office_garden.py` | `validate_tree_clearance.py`（支持 `--scope=buildings\|site\|all`）、`validate_vegetation.py` |
 | 南门字形与场地 | `blender/fonts/gxu-wordmark.json`、`data/south-gate-site.json`；`scripts/prepare_gate_wordmark.py`、`prepare_south_gate_site.py` | 南门专项及入口场地检查 |
-| 其余独立校门 | `blender/campus_gates.py`、`east_gate.py`（秀灵路东门）、`new_east_gate.py`、`west_gate.py`（读取 [west-gate.blend](../blender/assets/west-gate.blend)）、`south_side_gate.py`、`donggao_gate.py`、`north_public_gate.py`、`north_campus_north_gate.py` | `validate_new_east_gate.py`、`validate_west_gate.py`、`validate_south_side_gate.py` |
+| 其余独立校门 | `blender/campus_gates.py`、`east_gate.py`（秀灵路东门）、`new_east_gate.py`、`west_gate.py`（读取 [west-gate.blend](../blender/assets/west-gate.blend)）、`south_side_gate.py`、`donggao_gate.py`、`north_public_gate.py`、`north_campus_north_gate.py`、`east_campus_north_gate.py` | `validate_new_east_gate.py`、`validate_west_gate.py`、`validate_south_side_gate.py`、`test_east_campus_north_gate.py` |
+
+### 育才广场可编辑资产
+
+育才广场的测绘依据与误差范围见 [DATA.md](DATA.md#育才广场与综合实验大楼南台阶)。正式构建以 [yucai-plaza.blend](../blender/assets/yucai-plaza.blend) 为可编辑输入，内含按校园米制世界坐标定位的网格与打包贴图。修改时保留对象名的 `yucai-plaza-` 前缀、`siteId=yucai-plaza` 和各对象的 `layer`。运行 `npm run models:build` 时，[build_campus.py](../blender/build_campus.py) 调用 [广场导出模块](../blender/yucai_plaza/build.py)，将对象加入道路、植被集合，再以 18 位位置量化写入首屏 `base.glb`；基于该入口的 `--base-only` 也复用同一资产。
 
 ### 宿舍、办公楼与楼边地形
 
@@ -208,7 +200,7 @@ blender --background --python-exit-code 1 --python blender/validate_materials_en
 
 ### 发布与恢复
 
-道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码、哈希或预算检查失败则只保留候选和日志）。
+道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码、哈希或预算检查失败则只保留候选和日志；道路与球场等增量入口另通过 `check_blend_growth` 限制 `gxu-campus.blend` 相对基线增长不超过 8 MiB）。
 
 - **发布锁**：复制与发布期间通过 `work/.incremental-publish.lock`（macOS/Linux `flock`）加锁，构建与校验时释放，**不要手动删除该锁文件**。等待者取得锁后以及备份、逐文件替换与整批完成时均复核哈希；仍须避免无锁工具并行写资产。
 - **回滚与恢复**：替换前逐项记录状态，收到 `SIGINT` 时按实际哈希逐文件回滚；若替换后已被外部改动则保留并报冲突。确认原文件恢复、新增文件清除后才删备份；否则原始备份与 `recovery.json` 留在报错指定的 `work/gxu-publish-*` 目录并阻拦后续复制和发布。遇到异常遗留记录时，须先停掉其他写入者，按恢复目录中的哈希与备份手动还原一致资产集，再将该目录移出工作区归档，不可直接删除记录绕过检查。

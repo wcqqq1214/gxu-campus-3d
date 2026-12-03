@@ -65,7 +65,7 @@ Pushes to `dev` trigger CI jobs in parallel by changed paths across frontend, Py
 The model covers the east, west, and north campus areas. It is not based on an on-site survey; some heights, facades, and layouts are estimated from public sources. Documentation is in Chinese:
 
 - [Data sources and accuracy](docs/DATA.md)
-- [Model structure, tests, and rebuilding](docs/MODELING.md) (Blender source files are not distributed; the website runs without them)
+- [Model structure, tests, and rebuilding](docs/MODELING.md) (the full campus Blender source file is not distributed; the website runs without it)
 - [Interface and interactions](docs/DESIGN.md)
 
 Original code, documentation, models, materials, and renders are [MIT-licensed](LICENSE). OpenStreetMap geographic databases and derived databases are licensed under ODbL with attribution to **© OpenStreetMap contributors**. See [third-party notices](licenses/THIRD_PARTY.md) for other assets. Reference photos and videos are not distributed.

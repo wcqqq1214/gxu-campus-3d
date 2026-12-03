@@ -65,7 +65,7 @@ npm run preview       # 本地预览：http://127.0.0.1:4300/gxu-campus-3d/
 模型涵盖东、西、北三个校园区域。由于未做实地测绘，部分建筑高度、外立面和场地布局依据公开资料估算。
 
 - [数据来源与精度](docs/DATA.md)
-- [模型结构、测试与重建](docs/MODELING.md)（Blender 源文件不随仓库分发，运行网页无需该文件）
+- [模型结构、测试与重建](docs/MODELING.md)（完整校园 Blender 源文件不随仓库分发，运行网页无需该文件）
 - [界面与交互](docs/DESIGN.md)
 
 项目原创代码、文档、模型、材质和渲染图采用 [MIT](LICENSE) 许可；OpenStreetMap 地理数据库及其衍生数据遵循 ODbL，署名 **© OpenStreetMap contributors**。其余资源的授权见[第三方说明](licenses/THIRD_PARTY.md)，参考照片与视频不随仓库分发。
