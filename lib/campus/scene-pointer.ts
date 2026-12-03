@@ -1,14 +1,10 @@
 import * as THREE from 'three';
-import { isTap } from './math';
-import { navigationFootprints } from './navigation';
+import { isTap } from './math.ts';
+import { navigationFootprints } from './navigation.ts';
 import type { Building, Landmark, LayerKey } from './types';
 
 /** Extruded footprint, used both as an invisible pick target and as a highlight outline. */
-export function footprintMesh(b: {
-  polygons: number[][][][];
-  height: number;
-  elevation: number;
-}) {
+export function footprintGeometry(b: Pick<Building, 'polygons' | 'height'>) {
   const groupShapes = b.polygons.map((poly) => {
     const s = new THREE.Shape(
       poly[0].map((v) => new THREE.Vector2(v[0], v[1])),
@@ -24,9 +20,14 @@ export function footprintMesh(b: {
     bevelEnabled: false,
     steps: 1,
   });
-  geo.rotateX(-Math.PI / 2);
+  return geo.rotateX(-Math.PI / 2);
+}
+
+export function footprintMesh(
+  b: Pick<Building, 'polygons' | 'height' | 'elevation'>,
+) {
   const mesh = new THREE.Mesh(
-    geo,
+    footprintGeometry(b),
     new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
   );
   mesh.position.y = b.elevation;
