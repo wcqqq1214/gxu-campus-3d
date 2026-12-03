@@ -3,6 +3,7 @@
 import math
 
 from geometry import MATERIALS, Mesh, material
+from library_side_gallery import side_gallery
 
 
 def finishes(colors):
@@ -12,6 +13,9 @@ def finishes(colors):
         ('libraryTile', (0.56, 0.407, 0.361), 0.82, 0.02),
         ('libraryNorthGlazing', (0.235, 0.525, 0.545), 0.28, 0.15),
         ('libraryNorthPane', (0.198, 0.442, 0.458), 0.31, 0.18),
+        ('libraryCourtShutter', (0.22, 0.235, 0.158), 0.72, 0.18),
+        ('libraryCourtPaving', (0.43, 0.39, 0.33), 0.90, 0.0),
+        ('libraryCourtStone', (0.43, 0.33, 0.23), 0.91, 0.0),
         ('libraryRibbon', (0.105, 0.225, 0.236), 0.28, 0.30),
         ('libraryLobbyGlass', (0.019, 0.049, 0.051), 0.21, 0.25),
         ('libraryInlay', (0.40, 0.374, 0.418), 0.8, 0.04),
@@ -365,17 +369,24 @@ def wing_wall(a, b, length, angle, nx, ny, h, floors, z, C, detail, kind):
     # At the south porticoes two storeys share a shadowed glazed rear wall.
     base_h = (1 if north else 2) * pitch
     if flank:
+        court_gallery = north and ny < -0.99 and a[1] < 1
+        landing = 0.0
+        if court_gallery:
+            platform, landing = side_gallery(a, b, length, angle, nx, ny, z, C, detail)
+            mesh.extend(platform)
         if north or ny > 0:
             box(length / 2, 0.14, base_h / 2, length - 0.12, 0.20, base_h, stone)
             ribbon(0.06 * length, 0.94 * length, 0, base_h, glass, 0.31)
         for i in range(4):
             t = (i + 0.55) * length / 4.15
+            if court_gallery:
+                t = 0.9 + i * (length - 2.6) / 3
             mesh.cylinder(
                 a[0] + dx * t + nx * 1.35,
                 a[1] + dy * t + ny * 1.35,
-                z + base_h / 2,
+                z + (base_h + landing) / 2,
                 0.48,
-                base_h,
+                base_h - landing,
                 stone,
                 20 if detail else 10,
             )
@@ -486,8 +497,8 @@ def end_door(a, b, length, angle, nx, ny, z, C, detail):
 
 def west_roof_lanterns(z, C, detail):
     m = Mesh()
-    for y in (6.2, 14.6):
-        x = -54.7
+    # Two axes on the outer row and one inset toward the main roof.
+    for x, y in ((-54.7, 6.2), (-54.7, 14.6), (-47.1, 7.6)):
         m.cylinder(x, y, z + 27.57, 2.25, 0.72, C['libraryStone'], 20 if detail else 12)
         base = z + 27.93
         sectors = 20 if detail else 12

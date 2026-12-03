@@ -8,27 +8,10 @@ from mathutils import Vector
 from geometry import Mesh, tile_material
 from humanities_facades import finish
 from south_gate import inscription
+from teaching_footprints import SECOND, THIRD, THIRD_WEST_LEVELS, roof_layout
+from teaching_footprints import architectural_frame as architectural_frame
 
-SECOND = 'way/759129522'
-THIRD = 'way/759132933'
 IDS = {THIRD}  # Teaching 2 follows the landmark dispatcher.
-
-
-def architectural_frame(building):
-    ring = building['polygons'][0][0][:-1]
-    a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda e: math.dist(*e))
-    angle = math.atan2(b[1] - a[1], b[0] - a[0]) % math.pi
-    if angle > math.pi / 2:
-        angle -= math.pi
-    c, s = math.cos(angle), math.sin(angle)
-    cx, cy = building['center']
-    raw = [((x - cx) * c + (y - cy) * s, -(x - cx) * s + (y - cy) * c) for x, y in ring]
-
-    def aligned(value, axis):
-        cluster = [p[axis] for p in raw if abs(p[axis] - value) < 0.10]
-        return sum(cluster) / len(cluster)
-
-    return [(aligned(x, 0), aligned(y, 1)) for x, y in raw], angle
 
 
 def roof_surface(mesh, ring, height, split, datum, roof, tile):
@@ -89,14 +72,14 @@ def ramp(mesh, a, b, width, thick, mat):
         mesh.face([base[i], base[j], rim[j], rim[i]], mat)
 
 
-def staircase(mesh, a, b, width, tile, metal, detail, rail_side):
+def staircase(mesh, a, b, width, tile, metal, detail, rail_side, *, ground_entry=False):
     dx, dy, dz = (v - u for u, v in zip(a, b))
     span = math.hypot(dx, dy)
     nx, ny = -dy / span, dx / span
     ramp(mesh, a, b, width, 0.18, tile)
-    if detail:
+    if detail or ground_entry:
         steps = max(2, round(abs(dz) / 0.17))
-        for i in range(steps):
+        for i in range(steps if detail else 1):
             t = (i + 0.5) / steps
             mesh.box(
                 a[0] + dx * t,
@@ -197,10 +180,22 @@ def outside_stairs(mesh, ring, z, story, levels, tile, metal, detail):
     start = north_end - 0.48
     mid = (north_end + south_end) / 2 + 1
     half = z + story / 2
+    # Shipped terrain is 0.39 m below the foundation at the toe centre.
+    # The path crosses only the outer part of the tread. Keep the half landing level.
+    toe = z - 0.39
     staircase(
-        mesh, (x, start, z + 0.04), (x, mid + 0.7, half), 1.95, tile, metal, detail, -1
+        mesh,
+        (x, start, toe),
+        (x, mid + 0.7, half),
+        1.95,
+        tile,
+        metal,
+        detail,
+        -1,
+        ground_entry=True,
     )
-    mesh.box(x, mid, z + story / 4, 0.34, 0.42, story / 2, tile)
+    pier_base = z - 0.46
+    mesh.box(x, mid, (pier_base + half) / 2, 0.34, 0.42, half - pier_base, tile)
     mesh.box(x, mid, half - 0.1, 1.95, 1.4, 0.20, tile)
     mesh.box(west - 1.99, mid, half + 0.33, 0.13, 1.4, 0.66, tile)
     staircase(
@@ -213,7 +208,17 @@ def outside_stairs(mesh, ring, z, story, levels, tile, metal, detail):
         detail,
         -1,
     )
-    mesh.box(x, south_end, z + story - 0.10, 1.95, 1.50, 0.20, tile)
+    # The approach is set off the gable. Return the door landing to the wall.
+    outer_edge = x - 1.95 / 2
+    mesh.box(
+        (outer_edge + west) / 2,
+        south_end,
+        z + story - 0.10,
+        west - outer_edge,
+        1.50,
+        0.20,
+        tile,
+    )
     mesh.box(west - 1.99, south_end, z + story + 0.33, 0.13, 1.50, 0.66, tile)
 
 
@@ -222,11 +227,7 @@ def build(b, z, colors, detail):
     if second:
         # The existing landmark stores its sampled slab datum at Blender's vertex precision.
         z = Vector((0, 0, z)).z
-    if b['id'] not in (SECOND, THIRD):
-        raise ValueError(b['id'])
-    ring, angle = architectural_frame(b)
-    if len(ring) != (16 if second else 12):
-        raise ValueError('Surveyed footprint topology has changed')
+    ring, angle, split = roof_layout(b)
     tile = finish(colors, 'teaching23Ivory', (0.70, 0.63, 0.53), 0.84)
     rose = finish(colors, 'teaching2Rose', (0.58, 0.34, 0.33), 0.83)
     stone = finish(colors, 'teaching23GreyBase', (0.34, 0.36, 0.35), 0.92)
@@ -253,13 +254,9 @@ def build(b, z, colors, detail):
         tile, rose, stone = textured
     levels = int(b['levels'])
     story = b['height'] / levels
-    if not second:
-        for i in (4, 5):
-            ring[i] = (ring[i][0] - 8.15, ring[i][1])
-    split = min(p[0] for p in ring) if second else ring[8][0]
 
     def stories(x):
-        return levels if second or x >= split else 6
+        return levels if second or x >= split else THIRD_WEST_LEVELS
 
     roof_surface(roof, ring, lambda x: stories(x) * story, split, z, roofmat, tile)
     for edge, (a, b_end) in enumerate(zip(ring, ring[1:] + ring[:1])):

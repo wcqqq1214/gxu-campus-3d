@@ -263,6 +263,54 @@ def lobby(z, footprint, C, detail):
     return m
 
 
+def east_door_landing(mesh, z, C):
+    # East street view, 2019-03-05: the solid street-side cheek screens stairs
+    # approaching along the wall from the south. Keep the threshold under the door.
+    wall, cheek, street = 32.15, 33.78, 33.95
+    landing, north = 33.85, 36.85
+    sill = z + 0.20
+    # Base GLB terrain at the landing is 3.50–3.58 m, with patchy paving above.
+    bottom = z - 0.67
+    tread, rise = 0.32, 0.16
+    toe = landing - 4 * tread
+    previous = bottom
+    for step in range(5):
+        y = toe + step * tread
+        end = y + tread if step < 4 else north
+        top = sill - (4 - step) * rise
+        wall_face(mesh, (wall, y), (cheek, y), previous, top, C['slate'])
+        mesh.face(
+            [(wall, y, top), (cheek, y, top), (cheek, end, top), (wall, end, top)],
+            C['tenTrim'],
+        )
+        wall_face(mesh, (wall, end), (wall, y), bottom, top, C['slate'])
+        if step < 4:
+            wall_face(mesh, (cheek, end), (cheek, y), top, sill, C['slate'])
+        previous = top
+
+    mesh.face(
+        [
+            (cheek, toe, sill),
+            (street, toe, sill),
+            (street, north, sill),
+            (cheek, north, sill),
+        ],
+        C['tenTrim'],
+    )
+    wall_face(mesh, (cheek, toe), (street, toe), bottom, sill, C['slate'])
+    wall_face(mesh, (street, toe), (street, north), bottom, sill, C['slate'])
+    wall_face(mesh, (street, north), (wall, north), bottom, sill, C['slate'])
+    mesh.face(
+        [
+            (wall, north, bottom),
+            (street, north, bottom),
+            (street, toe, bottom),
+            (wall, toe, bottom),
+        ],
+        C['slate'],
+    )
+
+
 def teaching_ten(l, b, z, C, detail=True):
     m = Mesh()
     e = b['architecture']
@@ -367,7 +415,7 @@ def teaching_ten(l, b, z, C, detail=True):
     side = Mesh()
     side.box(32.35, 35.35, z + 1.36, 0.13, 2.1, 2.4, C['tenGlass'])
     side.box(33.04, 35.35, z + 2.94, 1.72, 2.9, 0.12, C['tenGlass'])
-    side.box(33.05, 35.35, z + 0.10, 1.8, 3.0, 0.2, C['tenTrim'])
+    east_door_landing(side, z, C)
     if detail:
         for yy in (34.1, 36.6):
             side.line(

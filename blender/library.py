@@ -278,7 +278,15 @@ def library(l, b, z, C, detail):
     entrance.box(1.8, front - 2.9, z + 10.7, 43, 6.6, 0.85, stone)
     entrance.box(1.8, front - 3.2, z + 11.22, 45, 7.4, 0.25, trim)
     entrance.box(1.8, front - 4.7, z + 12.5, 20, 1.25, 2.55, stone)
-    entrance.box(1.8, front - 4.85, z + 13.9, 22, 2.4, 0.25, trim)
+    # A recessed name field and a freestanding coping are visible from the south road.
+    # Keep the original lettering fixed on the recessed backing plane.
+    for side in (-1, 1):
+        entrance.box(1.8 + side * 8.25, front - 5.45, z + 12.50, 3.5, 0.25, 2.55, stone)
+    entrance.box(1.8, front - 5.45, z + 13.54, 13.0, 0.25, 0.47, stone)
+    for axis in (-8.8, -4.5, 4.5, 8.8):
+        entrance.box(1.8 + axis, front - 4.77, z + 14.05, 0.42, 0.72, 0.55, stone)
+    entrance.box(1.8, front - 4.77, z + 14.46, 21.5, 2.16, 0.27, stone)
+    entrance.box(1.8, front - 4.77, z + 14.67, 22.0, 2.53, 0.15, trim)
     for offset in (-19.0, -14.20, -9.39, -4.59, 4.59, 9.39, 14.20, 19.0):
         xx = 1.8 + offset
         entrance.cylinder(

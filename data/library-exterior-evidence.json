@@ -1,7 +1,7 @@
 {
   "featureId": "relation/11564702",
   "landmarkId": "library",
-  "reviewedAt": "2026-12-03",
+  "reviewedAt": "2026-12-04",
   "localCRS": "以 WGS84 108.2882,22.84715 为原点；东、北米。街景 EN 由元数据投影反算，非测量点。",
   "footprint": {
     "url": "https://www.openstreetmap.org/relation/11564702",
@@ -280,6 +280,132 @@
       "pitchDegrees": 20,
       "use": "东端五层窄窗与门檐",
       "sourceRef": "gxuLibStreetEroad"
+    },
+    {
+      "id": "west-end-door",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146350969B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146350969B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146350969B&heading=32&pitch=4&fovy=60&width=1000&height=660&quality=93",
+      "imageSha256": "e357cb4b3443a33015471ed6fb8b11d1531d9bbb38045060820f7e0c1bf328a0",
+      "cameraEN": [
+        137.45248417163666,
+        -491.37114725778383
+      ],
+      "headingDegrees": 32.0,
+      "pitchDegrees": 4.0,
+      "verticalFovDegrees": 60.0,
+      "use": "树冠遮挡端门，无法核实门后空间",
+      "sourceRef": "gxuLibWestEndDoor2019"
+    },
+    {
+      "id": "west-end-axis",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146384729B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146384729B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146384729B&heading=11&pitch=4&fovy=60&width=1000&height=660&quality=93",
+      "imageSha256": "75b12a8c6d4a1e10421ad0173e67735dd8892c4f4924d6e13fd860c40d1a3e1c",
+      "cameraEN": [
+        139.85803590079163,
+        -498.1520564906332
+      ],
+      "headingDegrees": 11.0,
+      "pitchDegrees": 4.0,
+      "verticalFovDegrees": 60.0,
+      "use": "西端走道的可见段和檐口，树木掩挡门洞",
+      "sourceRef": "gxuLibWestEndAxis2019"
+    },
+    {
+      "id": "west-deck-front",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146350969B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146350969B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146350969B&heading=82&pitch=0&fovy=72&width=1000&height=660&quality=93",
+      "imageSha256": "6362b5782573b6d24257bd7b8f3cc972fcc06fcfb727500e6874618a3296681c",
+      "cameraEN": [
+        137.45248417163666,
+        -491.37114725778383
+      ],
+      "headingDegrees": 82.0,
+      "pitchDegrees": 0.0,
+      "verticalFovDegrees": 72.0,
+      "use": "转角平台外挑与板下支座",
+      "sourceRef": "gxuLibWestDeckFront2019"
+    },
+    {
+      "id": "west-deck-return",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146384729B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146384729B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146384729B&heading=40&pitch=1&fovy=74&width=1000&height=660&quality=93",
+      "imageSha256": "9246556d5566645d32cb206f320304df2d769ce2412cf06cc73640e10c2e34a3",
+      "cameraEN": [
+        139.85803590079163,
+        -498.1520564906332
+      ],
+      "headingDegrees": 40.0,
+      "pitchDegrees": 1.0,
+      "verticalFovDegrees": 74.0,
+      "use": "半高承台、上跑短梯与沿端墙转向的抬高走道",
+      "sourceRef": "gxuLibWestDeckReturn2019"
+    },
+    {
+      "id": "west-stair-head",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146409539B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146409539B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146409539B&heading=27&pitch=-1&fovy=31&width=1000&height=660&quality=93",
+      "imageSha256": "1a6457efb87c55462a87b345d7dc63202af7e8d4f9b49f077f8e5b56ce79a19c",
+      "cameraEN": [
+        142.54821316512712,
+        -505.81199089935626
+      ],
+      "headingDegrees": 27.0,
+      "pitchDegrees": -1.0,
+      "verticalFovDegrees": 31.0,
+      "use": "院地、半高平台和上廊之间的两跑反向短梯，外端通口与斜扶手",
+      "sourceRef": "gxuLibWestStairHead2019"
+    },
+    {
+      "id": "west-wide-head",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146430439B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146430439B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146430439B&heading=35&pitch=-1&fovy=24&width=1000&height=660&quality=93",
+      "imageSha256": "b6f5338014fe28a1c0a0b9acf39b0d178ce4da88f3c8fcba248ef1a946bb4beb",
+      "cameraEN": [
+        144.51221401851694,
+        -513.5031640771407
+      ],
+      "headingDegrees": 35.0,
+      "pitchDegrees": -1.0,
+      "verticalFovDegrees": 24.0,
+      "use": "石基中央宽口的灰绿色横纹卷帘，前伸、弯开并降低的双侧矮墙",
+      "sourceRef": "gxuLibWestWideHead2019"
+    },
+    {
+      "id": "west-bridge",
+      "provider": "百度地图全景",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051146430439B",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051146430439B",
+      "imageUrl": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051146430439B&heading=2&pitch=-1&fovy=35&width=1000&height=660&quality=93",
+      "imageSha256": "35d2ef01f5a20be60ba488b8830739b5d8f9faa6db166ddff2283039c5ff8b06",
+      "cameraEN": [
+        144.51221401851694,
+        -513.5031640771407
+      ],
+      "headingDegrees": 2.0,
+      "pitchDegrees": -1.0,
+      "verticalFovDegrees": 35.0,
+      "use": "低翼端墙、廊柱与架空转角的同框位置",
+      "sourceRef": "gxuLibWestBridge2019"
     }
   ],
   "roofImagery": {
@@ -625,5 +751,40 @@
     "northColumns": 8,
     "northColumnRatio": 1.98,
     "scope": "二期总高由施工单位披露，起算点未载；屋面覆盖材质、各层分配与所有悬挑深度按照片估计。"
+  },
+  "southNamePanel": {
+    "sourceRefs": [
+      "gxuLibSouthPress2018",
+      "gxuLibStreetS",
+      "gxuLibCompletion"
+    ],
+    "pressImage": "https://image.gxnews.com.cn/uploadpic/2018/12/05/eff33e86758d069007b541a571a2b5f9.jpg",
+    "imageSHA256": "0fd0509343fd6f2cd5bab0a3f44a4db6638c3027018d44292294bb32afc1ad5b",
+    "fieldToWallWidthApprox": [
+      0.64,
+      0.66
+    ]
+  },
+  "northWingCourtGalleries": {
+    "sourceRefs": [
+      "gxuLibStreetEnorth",
+      "gxuLibCompletion",
+      "gxuLibWestStairHead2019",
+      "gxuLibWestWideHead2019",
+      "gxuLibWestDeckReturn2019",
+      "gxuLibWestDeckFront2019"
+    ],
+    "visible": "东廊石台、窗列与临院阶梯。西端是双跑接半高平台的通口；西廊下部四个小窗后可见宽口，2019-03-05 内院原站清楚显示灰绿色闭合卷帘及一对向院内弯开、压低的翼墙。",
+    "estimatedLandingHeightM": 1.8,
+    "limits": "卷帘后的建筑用途、室内连接、所有准确标高与踏数均未核定。"
+  },
+  "westRoofLanterns": {
+    "sourceRefs": [
+      "gxuLibFly2022",
+      "gxuLibRoof2025",
+      "gxuLibRoofVR"
+    ],
+    "count": 3,
+    "arrangement": "外排两顶与内侧一顶组成三角形。功能及设备型号未确认。"
   }
 }
