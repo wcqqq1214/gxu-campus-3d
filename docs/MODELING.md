@@ -6,7 +6,7 @@
 
 | 内容 | 位置与用途 |
 | --- | --- |
-| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门与西菜市场的独立可编辑网格随仓库保存在 `blender/assets/`。 |
+| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门、西菜市场与育才广场的独立可编辑 `.blend` 网格及六教《哺育》雕塑静态资源（`six-cow-mesh.json.gz` 与三张 `six-cow-*.jpg`）随仓库保存在 `blender/assets/`。 |
 | 建模规则与参数 | `blender/`、`scripts/`、`data/`，随代码库管理。 |
 | 网页发布资产 | `public/models/`、`public/data/`。模型与清单须成套更新；迭代候选留在 `work/`，验收确认后再一次性提交。 |
 | 本地工作产物 | `work/`（不纳入 Git）。参考资料、候选模型、基准数据、截图报告和归档统一放在此处，不另建 `output/`、`outputs/` 等顶层目录。 |
@@ -34,7 +34,7 @@ npm run build:pages
 - `hooks/`：维护游览计时器与视口尺寸测量。
 - `lib/campus/navigation.ts`、`college-venues.ts`：管理精选地标、学院合用楼、食堂与分栋宿舍的中英文检索、别名映射和排序。
 - `lib/campus/scene.ts`（`createScene`）按职责拆分子模块：
-  - 交互与标注：`scene-pointer.ts`（拾取）、`scene-labels.ts`（地点标注）
+  - 交互、导航与标注：`scene-pointer.ts`（拾取）、`building-footprints.ts` / `map-roofs.json` / `teaching-three-outline.ts`（分层实模屋面轮廓、小地图与挑檐/庭院拾取）、`scene-labels.ts`（地点标注）、`scene-navigation.ts`、`map-navigation.ts`、`navigation-ground.ts`（基于 `three-mesh-bvh` 对解码地形与隐藏的 `navigation` 辅助层求交，控制贴地平移与防穿地）、`orbit-surface.ts`
   - 模型与资源：`scene-details.ts`（近景流式加载）、`scene-trees.ts`（树木）、`scene-base.ts`（解码与基础地形细化）、`scene-models.ts`（下载、样式与光照同步）
   - 画面与性能：`scene-effects.ts`（按需后处理）、`quality.ts`（画质与自动降档）、`camera.ts`（相机构图）、`frame-pacing.ts`（帧率统计）
 
@@ -96,23 +96,28 @@ npm run test:data
 
 全量构建会生成源文件及两档 GLB，但**尚未验证能否逐字节复现全部历史增量精修成果**，且工具版本变化也会影响导出；请妥善保留现有源文件与资产，不要无条件覆写。
 
-- **准备顺序**：依次准备建筑、农院路与桥梁、雕塑与周边背景、篮球场、荟萃楼、校园道路、入口场地、铺地、岸段、植被、学生宿舍名录（`student_residence_data.py`）、北校园补充体块及局部基础指纹（`foundation_data.py`）；待地形和场地成型后再补采树根高程并检查树冠与三维楼体净空。入口标高从本次地形采样（旧场地含 `buildingElevation` 时须重跑准备）；道路接台阶采本次建筑标高，锚点指纹须匹配。
+- **准备顺序**：依次准备建筑（含 `scripts/architecture_data.py`、`library_courtyard_data.py` 处理图书馆实景扫描内院与分区，以及校医院 `hospital_fields.py` 与育才广场凉亭 `yucai_pavilion_fields.py`）、农院路与桥梁、雕塑与周边背景、篮球场、西田径场主席台（`west_grandstand_data.py`）、荟萃楼、校园道路、入口场地、铺地、岸段、植被、学生宿舍名录（`student_residence_data.py`）、东校园住宅与退役建筑（`east_campus_housing.py`）、北校园补充体块、东校园北门（`east_campus_north_gate_data.py`）及局部基础指纹（`foundation_data.py`）；待地形和场地成型后再补采树根高程并检查树冠与三维楼体净空。入口标高从本次地形采样（旧场地含 `buildingElevation` 时须重跑准备）；道路接台阶采本次建筑标高，锚点指纹须匹配。修改图书馆、专家楼二期或校办草坪旁两栋楼的屋面轮廓后，须运行 `python3 scripts/export_map_footprints.py` 刷新 `lib/campus/map-roofs.json`（由 `scripts/test-surveyed-map.mjs` 校验）。
 - **离线公开导出**：`npm run data:export`（完整准备链也会自动调用）仅删除前端不用的说明字段并迁移依赖指纹，不抓取数据或导出几何（完整说明保留在 `data/`，需要完整字段的增量脚本仍从完整准备链运行）。轮廓、道路、朝向、标高或台阶变更后须重建下游依赖，不能靠改指纹掩盖过期几何；契约由 `test_public_data_export.py`、`test_recessed_entry_site_data.py` 与 `test_road_landing_contract.py` 保护。
 
 ## 几何与参数入口
 
 | 对象 | 数据与生成入口 | 主要校验入口（`blender/` 下） |
 | --- | --- | --- |
-| 普通建筑与学院专修 | [building-overrides.json](../data/building-overrides.json) → `scripts/building_overrides.py` / `building_forms.py` / `building_chunks.py` → `blender/building_models.py`、`building_finishes.py`、`generic_buildings.py`、`college_facades.py`、`college_refinements.py`、`humanities_facades.py`、`teaching_classrooms.py`、`east_north_buildings.py`、`east_north_fields.py` 及各学院模块 | `validate_generic.py` |
-| 学生宿舍、住宅与办公楼 | [student-residences.json](../data/student-residences.json)、[east-campus-housing.json](../data/east-campus-housing.json)、[east-old-high-housing.json](../data/east-old-high-housing.json)、[east-graduate-residence.json](../data/east-graduate-residence.json)、[retired-campus-buildings.json](../data/retired-campus-buildings.json) → `scripts/student_residence_data.py`、`east_campus_housing.py` → `blender/student_residences/`、`west_dorms.py`、`west_dorm_garden.py`、`faculty_residences.py`、`old_high_housing.py`、`east_graduate_residence.py`；办公楼群见 `blender/campus_offices/`、`office_north.py` | `validate_generic.py`、`test_west_dorm_garden.py` |
+| 普通建筑与学院专修 | [building-overrides.json](../data/building-overrides.json) → `scripts/building_overrides.py` / `building_forms.py` / `building_chunks.py` → `blender/building_models.py`、`building_finishes.py`、`generic_buildings.py`、`college_facades.py`、`college_refinements.py`、`humanities_facades.py`、`teaching_classrooms.py`、`teaching_two_three.py`、`teaching_footprints.py`、`library_east_pair.py`、`expert_house.py`、`west_lawn_neighbours.py`、`east_north_buildings.py`、`east_north_fields.py`、`stand_neighbour_detail.py`、`stand_neighbour_footing.py` 及各学院模块 | `validate_generic.py`、`circled_building_checks.py`、`test_teaching_entries.py` |
+| 校医院与广场亭柱 | [campus-hospital.json](../data/campus-hospital.json)、[yucai-pavilions.json](../data/yucai-pavilions.json) → `scripts/hospital_fields.py`、`yucai_pavilion_fields.py` → `blender/campus_hospital.py`、`hospital_ground.py`、`blender/yucai_plaza/`、`inner_gate_columns.py` | `validate_generic.py` |
+| 学生宿舍、住宅与办公楼 | [student-residences.json](../data/student-residences.json)、[east-campus-housing.json](../data/east-campus-housing.json)、[east-old-high-housing.json](../data/east-old-high-housing.json)、[east-graduate-residence.json](../data/east-graduate-residence.json)、[retired-campus-buildings.json](../data/retired-campus-buildings.json) → `scripts/student_residence_data.py`、`east_campus_housing.py` → `blender/student_residences/`、`west_dorms.py`、`west_dorm_garden.py`、`east27_residence.py`、`faculty_residences.py`、`old_high_housing.py`、`east_graduate_residence.py`；办公楼群见 `blender/campus_offices/`、`office_north.py` | `validate_generic.py`、`test_west_dorm_garden.py` |
 | 食堂与西菜市场 | `blender/dining_halls.py`、`dining_interiors.py`、各餐厅模块及读取 [west-market.blend](../blender/assets/west-market.blend) 的 `west_market.py` | `validate_generic.py` |
-| 独立地标与体育场馆 | [landmarks.json](../data/landmarks.json) 及 `blender/` 专用模块（如 `library.py`、`teaching_six.py`、`south_gate.py`、`quanxue_island.py`、`veterinary_hospital.py`、`west_gym_shell.py`、`west_gym_entrances.py`） | `validate_landmarks.py`、`validate_landmark_refinements.py` |
-| 道路与桥梁 | `scripts/infrastructure_data.py`、`campus_roads_data.py` → `blender/infrastructure.py`、`road_export.py`、`bocui_junction.py` 及分区道路模块 | `validate_bridge_joins.py`、`validate_civil_edges.py`、`validate_civil_grade.py` |
+| 独立地标与体育场馆 | [landmarks.json](../data/landmarks.json)、[sports.json](../data/sports.json)、[library-courtyard-profile.json](../data/library-courtyard-profile.json)、[library-exterior-evidence.json](../data/library-exterior-evidence.json)、[library-site-paving.json](../data/library-site-paving.json) 及 `blender/` 专用模块（如 `library.py`、`library_courtyard.py`、`library_elevations.py`、`library_facades.py`、`library_side_gallery.py`、`library_west_entry.py`、`library_site_paving.py`、`teaching_six.py`、`sixth_frontage.py`、`sixth_bull.py`、`south_gate.py`、`quanxue_island.py`、`veterinary_hospital.py`、`west_grandstand.py`、`west_sport_courts.py`、`west_gym_shell.py`、`west_gym_entrances.py`、`west_gym_apron.py`、`west_gym_sides.py`、`basketball_edge_grade.py`） | `validate_landmarks.py`、`validate_landmark_refinements.py` |
+| 道路与桥梁 | `scripts/infrastructure_data.py`、`campus_roads_data.py`、`east_road_survey.py`、[library-south-road-profile.json](../data/library-south-road-profile.json) → `blender/infrastructure.py`、`road_export.py`、`bocui_junction.py`、`east_lake_bridges.py`、`east_lake_junctions.py`、`liangfeng_lake_bridge.py`、`liangfeng_channel.py`、`liangfeng_bed.py`、`liangfeng_water_export.py`、`library_south_road.py`、`mainwalk.py`、`yucai_sidewalks.py`、`west_market_sidewalk.py`、`smooth_roads_north.py` 及分区道路模块 | `validate_bridge_joins.py`、`validate_civil_edges.py`、`validate_civil_grade.py`、`test_east_lake_bridges.py`、`test_smooth_roads_north.py` |
 | 入口与铺地 | [site-overrides.json](../data/site-overrides.json)、[paving-overrides.json](../data/paving-overrides.json) → `scripts/site_data.py`、`paving_data.py` | `validate_materials_entry.py` |
-| 岸段与局部基础 | [shore-overrides.json](../data/shore-overrides.json)、[foundation-overrides.json](../data/foundation-overrides.json) 及 `blender/lakes_*.py` | `inspect_foundation_clearance.py`、`inspect_wall_ground_gaps.py` |
-| 植被与绿篱 | `data/vegetation-zones.json`、`vegetation-avenues.json`、`west-dorm-canopy.json`、`east-north-field-vegetation.json`、`low-planting.json` → 植被准备、`scripts/field_tree_review.py` 及 `blender/tree_layout.py`、`tree_terrain_changes.py` | `validate_tree_clearance.py`（支持 `--scope=buildings\|site\|all`）、`validate_vegetation.py` |
+| 岸段与局部基础 | [shore-overrides.json](../data/shore-overrides.json)、[foundation-overrides.json](../data/foundation-overrides.json) 及 `blender/lakes_*.py`、`forecourt_road_bed.py`、`forecourt_terrain_export.py` | `inspect_foundation_clearance.py`、`inspect_wall_ground_gaps.py` |
+| 植被与绿篱 | `data/vegetation-zones.json`、`vegetation-avenues.json`、`west-dorm-canopy.json`、`east-north-field-vegetation.json`、`office-garden.json`、`low-planting.json` → 植被准备、`scripts/field_tree_review.py` 及 `blender/tree_layout.py`、`tree_terrain_changes.py`、`office_garden.py` | `validate_tree_clearance.py`（支持 `--scope=buildings\|site\|all`）、`validate_vegetation.py` |
 | 南门字形与场地 | `blender/fonts/gxu-wordmark.json`、`data/south-gate-site.json`；`scripts/prepare_gate_wordmark.py`、`prepare_south_gate_site.py` | 南门专项及入口场地检查 |
-| 其余独立校门 | `blender/campus_gates.py`、`east_gate.py`（秀灵路东门）、`new_east_gate.py`、`west_gate.py`（读取 [west-gate.blend](../blender/assets/west-gate.blend)）、`south_side_gate.py`、`donggao_gate.py`、`north_public_gate.py`、`north_campus_north_gate.py` | `validate_new_east_gate.py`、`validate_west_gate.py`、`validate_south_side_gate.py` |
+| 其余独立校门 | `blender/campus_gates.py`、`east_gate.py`（秀灵路东门）、`new_east_gate.py`、`west_gate.py`（读取 [west-gate.blend](../blender/assets/west-gate.blend)）、`south_side_gate.py`、`donggao_gate.py`、`north_public_gate.py`、`north_campus_north_gate.py`、`east_campus_north_gate.py` | `validate_new_east_gate.py`、`validate_west_gate.py`、`validate_south_side_gate.py`、`test_east_campus_north_gate.py` |
+
+### 育才广场可编辑资产
+
+育才广场的测绘依据与误差范围见 [DATA.md](DATA.md#育才广场与综合实验大楼南台阶)。正式构建以 [yucai-plaza.blend](../blender/assets/yucai-plaza.blend) 为可编辑输入，内含按校园米制世界坐标定位的网格与打包贴图。修改时保留对象名的 `yucai-plaza-` 前缀、`siteId=yucai-plaza` 和各对象的 `layer`。运行 `npm run models:build` 时，[build_campus.py](../blender/build_campus.py) 调用 [广场导出模块](../blender/yucai_plaza/build.py)，将对象加入道路、植被集合，再以 18 位位置量化写入首屏 `base.glb`；基于该入口的 `--base-only` 也复用同一资产。
 
 ### 宿舍、办公楼与楼边地形
 
@@ -174,7 +179,7 @@ blender --background --python-exit-code 1 --python blender/validate_materials_en
 
 - **双档与量化**：普通建筑两档共用主体、屋顶、入口和主要立面（近景加细部）；墙脚改动可能改变区块量化包围盒，须核对所在区块两档的实际解码几何。地形与普通道路共用位置量化范围（见 `blender/terrain_precision.py`、`road_export.py`、`terrain_export.py`、`build_campus.py`）；单改地形可用 `terrain_export.py --source=候选.blend --target=候选/base.glb`。
 - **高精度地形分区**：[terrain-export-regions.json](../data/terrain-export-regions.json) 可指定局部高精度范围；分区直接用完整源面，接缝吸附外围解码坐标且误差须小于 `0.1` 毫米（不重叠图元仍属同一地形节点；配置为空时退回单图元）。新增分区须回归旧区域、外围与预算。
-- **去重、共面与边界**：顶点去重仅合并全部属性逐字节相同的载荷，保留 UV 接缝与硬边，仅移除严格零面积面；地形与道路近共面重三角化保留外边界、材质边界与空隙，最大平面误差 `0.2` 毫米（由 `test_vertex_dedup.py`、`test_road_planar.py` 保护）。`gltf_bounds.compact_glb_float_bounds` 仅缩短可无损还原 Float32 位模式的边界 JSON（见 `test_gltf_bounds.py`）。
+- **去重、共面与边界**：顶点去重仅合并全部属性逐字节相同的载荷，保留 UV 接缝与硬边，仅移除严格零面积面；地形与道路近共面重三角化保留外边界、材质边界与空隙，最大平面误差 `0.2` 毫米（由 `test_vertex_dedup.py`、`test_road_planar.py` 保护）。`college_chunk_budget.py` 在压缩重构中保留合法重合面（由 `test_college_chunk_budget.py` 保护）；`preserve_glb_geometry.py` 支持可选的无损渐进式 JPEG 体积优化（`progressive_jpegs`）；地形导出支持无损编码路径（`terrain_budget.py`、`terrain_connectivity.cpp`）。`gltf_bounds.compact_glb_float_bounds` 仅缩短可无损还原 Float32 位模式的边界 JSON（见 `test_gltf_bounds.py`）。
 - **专项资源**：新东园门完整与增量构建共用 `blender/detail_export.py` 以保留薄面板纹理坐标精度，`test_new_east_export.py` 检验基础、近景与增量产物中其余节点保留；英文字形由 `scripts/build_gate_latin_font.py` 生成（OFL 随字体保存，不依赖系统字体）。篮球基础档简化篮圈、省去镂空篮网并与近景保持相同精度，`models.json` 的 `sports` 在加载失败或流畅档时回退基础球场。西门校名使用 [西门可编辑资源](../blender/assets/west-gate.blend) 中的成形字网格。
 
 ### 增量入口
@@ -195,7 +200,7 @@ blender --background --python-exit-code 1 --python blender/validate_materials_en
 
 ### 发布与恢复
 
-道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码、哈希或预算检查失败则只保留候选和日志）。
+道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码、哈希或预算检查失败则只保留候选和日志；道路与球场等增量入口另通过 `check_blend_growth` 限制 `gxu-campus.blend` 相对基线增长不超过 8 MiB）。
 
 - **发布锁**：复制与发布期间通过 `work/.incremental-publish.lock`（macOS/Linux `flock`）加锁，构建与校验时释放，**不要手动删除该锁文件**。等待者取得锁后以及备份、逐文件替换与整批完成时均复核哈希；仍须避免无锁工具并行写资产。
 - **回滚与恢复**：替换前逐项记录状态，收到 `SIGINT` 时按实际哈希逐文件回滚；若替换后已被外部改动则保留并报冲突。确认原文件恢复、新增文件清除后才删备份；否则原始备份与 `recovery.json` 留在报错指定的 `work/gxu-publish-*` 目录并阻拦后续复制和发布。遇到异常遗留记录时，须先停掉其他写入者，按恢复目录中的哈希与备份手动还原一致资产集，再将该目录移出工作区归档，不可直接删除记录绕过检查。

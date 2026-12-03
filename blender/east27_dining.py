@@ -3,6 +3,7 @@
 import math
 
 from dining_interiors import interior_finish
+from east27_residence import court_ground, residential_walls, roof_returns
 from geometry import MATERIALS, Mesh, tile_material
 
 EAST27_ID = 'relation/12774256'
@@ -61,7 +62,15 @@ def east27(b, z, colors, detail):
     height = b['height']
     # Preserve the OSM courtyard in the floor, upper shell and roof.
     body.extrude(polygons, b['roofTriangles'], -0.5, 0.57, shell, floor)
-    body.extrude(polygons, b['roofTriangles'], 3.64, height - 3.64, shell)
+    upper = Mesh()
+    upper.extrude(polygons, b['roofTriangles'], 3.64, height - 3.64, shell)
+    # Keep the roof and the three exterior elevations handled by east_high.
+    # East end and all four courtyard walls get continuous cut openings below.
+    retained_edges = [polygons[0][0][i : i + 2] for i in (1, 2, 3)]
+    for face, material in zip(upper.f, upper.m):
+        points = [upper.v[k] for k in face]
+        if len(face) == 3 or [list(p[:2]) for p in points[:2]] in retained_edges:
+            body.face(points, material)
     roof.extrude(polygons, b['roofTriangles'], height, 0.12, shell, colors['paleRoof'])
     east_end = polygons[0][0][1][0]
     parapet = paint('Parapet', (0.70, 0.68, 0.62))
@@ -81,11 +90,10 @@ def east27(b, z, colors, detail):
                 parapet,
                 math.atan2(dy, dx),
             )
-    # Paved cross-path between the two planted beds at the bottom of the court.
-    entry.box(-34, 16.55, 0.045, 121.1, 20.1, 0.09, floor)
-    grass = paint('CourtLawn', (0.12, 0.24, 0.11), 0.96)
-    for x in (-64.2, -3.55):
-        entry.box(x, 16.55, 0.10, 55.4, 15.2, 0.04, grass)
+    roof_returns(roof, height, deck, parapet)
+    court = Mesh()
+    residential_walls(court, polygons[0], height, shell, white, glass, trim, detail)
+    court_ground(court, polygons[0][1], paint, colors, detail)
     # Underside of the floor above the canteen, with openings to the outside at grade.
     body.box(-7.5, -6.35, 3.635, 51, 18.5, 0.07, white)
     ring = polygons[0][0]
@@ -94,6 +102,10 @@ def east27(b, z, colors, detail):
     # hall occupies part of the residential wing, opening between square columns.
     for contour in polygons[0]:
         for a, end in zip(contour, contour[1:]):
+            # Ground-floor court walls are retained; the new east elevation
+            # includes its own ground storey aligned with the upper window stacks.
+            if contour is ring and a == ring[0]:
+                continue
             length = math.dist(a, end)
             theta = math.atan2(end[1] - a[1], end[0] - a[0])
             ux, uy = (end[0] - a[0]) / length, (end[1] - a[1]) / length
@@ -115,41 +127,6 @@ def east27(b, z, colors, detail):
                     white,
                     theta,
                 )
-            # Bands of dormitory windows above the open service floor.
-            if contour is ring and a == ring[0] and end == ring[1]:
-                # East gable has two small vertical window stacks flanking a wider one.
-                for level in range(6):
-                    h = 1.88 + level * (height - 0.72) / 6
-                    for mid, width in ((-4.5, 3.1), (16.4, 16.7), (36.4, 3.1)):
-                        entry.box(east_end + 0.045, mid, h, 0.10, width, 1.65, glass)
-                        entry.box(
-                            east_end + 0.12,
-                            mid,
-                            h - 0.85,
-                            0.32,
-                            width + 0.34,
-                            0.15,
-                            parapet,
-                        )
-                        if detail and width > 4:
-                            finish.box(east_end + 0.13, mid, h, 0.14, 0.30, 1.63, white)
-                continue
-            count = max(1, round(length / 3.55))
-            for level in range(1, round(b['levels'])):
-                h = 3.64 + (level - 1) * (height - 3.64) / (b['levels'] - 1)
-                if detail:
-                    for i in range(count):
-                        t = length * (i + 0.5) / count
-                        finish.box(
-                            a[0] + ux * t,
-                            a[1] + uy * t,
-                            h + 1.57,
-                            length / count * 0.58,
-                            0.24,
-                            1.48,
-                            glass,
-                            theta,
-                        )
     for x in range(-32, 18, 8):
         body.box(x, -15.3, 1.86, 0.48, 0.50, 3.58, white)
     # One low continuous apron. The precise outside threshold is undocumented.
@@ -275,12 +252,6 @@ def east27(b, z, colors, detail):
                 table(x, y, True, i % 5 == 0 and j < 2)
         table(1.33, -8.54, True, False, featured=True)
         table(8.55, -10.42, True, False)
-        # The aerial and overhead image show paired equipment fields at both ends.
-        for bed in (-63.8, -3.55):
-            for station in range(-2, 3):
-                x = bed + station * 7.10
-                finish.cylinder(x, 16.8, 0.14, 0.11, 1.45, colors['wood'], 7)
-                finish.ellipsoid(x, 16.8, 2.10, 1.85, 1.78, 1.32, grass, 9, 5)
         for mid in (-4.55, 38.0):
             finish.box(-31.0, mid, height + 0.137, 126.9, 20.2, 0.025, deck)
             finish.box(-47.4, mid, height + 0.285, 93.7, 0.18, 0.27, parapet)
@@ -300,6 +271,7 @@ def east27(b, z, colors, detail):
         ('02_屋顶轮廓', roof),
         ('03_入口与平台', entry),
         ('04_供餐窗与桌椅', finish),
+        ('05_住宿翼院面与东山墙', court),
     ]:
         if part.v:
             m.add_part(name, part)

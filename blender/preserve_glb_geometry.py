@@ -149,7 +149,7 @@ def replace_compressed_node_parts(path, name, parts):
     path.write_bytes(pack_glb(doc, binary))
 
 
-def compact_buffer_views(path, *, optimize_jpegs=False):
+def compact_buffer_views(path, *, optimize_jpegs=False, progressive_jpegs=False):
     """Pack live views, sharing exact duplicates without decoding geometry.
 
     Optional jpegtran Huffman optimization preserves DCT coefficients and all
@@ -213,15 +213,18 @@ def compact_buffer_views(path, *, optimize_jpegs=False):
             raise ValueError('Buffer view exceeds binary payload')
         payload = binary[start:end]
         if index in jpeg_views:
-            candidate = subprocess.run(
-                [encoder, '-copy', 'all', '-optimize', '-strict'],
-                input=payload,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=True,
-            ).stdout
-            if len(candidate) < len(payload):
-                payload = candidate
+            best = payload
+            modes = ((), ('-progressive',)) if progressive_jpegs else ((),)
+            for flags in modes:
+                candidate = subprocess.run(
+                    [encoder, '-copy', 'all', '-optimize', *flags, '-strict'],
+                    input=payload,
+                    capture_output=True,
+                    check=True,
+                ).stdout
+                if len(candidate) < len(best):
+                    best = candidate
+            payload = best
         view['byteLength'] = len(payload)
         metadata = {key: value for key, value in view.items() if key != 'byteOffset'}
         signature = (

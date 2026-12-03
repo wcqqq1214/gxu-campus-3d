@@ -13,6 +13,15 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+def check_blend_growth(before, after):
+    """Road and court updates bound growth on top of the editable baseline."""
+    limit = before + 8 * 1024 * 1024
+    if after > limit:
+        raise ValueError(
+            f'Editable scene grew from {before} to {after} bytes (limit {limit})'
+        )
+
+
 def snapshot(root):
     paths = [root / 'blender/gxu-campus.blend']
     paths += sorted((root / 'public').rglob('*'))

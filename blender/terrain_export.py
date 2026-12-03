@@ -45,7 +45,13 @@ def replace_precise_terrain(
             raise ValueError(
                 'Diagnostic dumps require an isolated terrain candidate export'
             )
-    terrain = [o for o in objects if o.get('layer') == 'terrain']
+    # Small local bed meshes already have their own high-resolution position
+    # domain. Only the campus-wide ground uses the global precision pass.
+    terrain = [
+        o
+        for o in objects
+        if re.sub(r'\.\d{3,}$', '', o.name) == 'terrain' and o.get('layer') == 'terrain'
+    ]
     if not terrain:
         return
     if len(terrain) != 1:
@@ -57,9 +63,10 @@ def replace_precise_terrain(
         raise ValueError('Expected one aggregated ordinary road object')
     # Ordinary materials share a position domain so common vertices decode
     # identically. Keep the textured service-road material's previous UV budget.
-    exports = [(terrain[0], TERRAIN_BITS, 18, 'terrain', None)]
+    exports = []
     if not terrain_only:
         exports.append((roads[0], ROAD_BITS, ROAD_UV_BITS, 'roads', None))
+    exports.append((terrain[0], TERRAIN_BITS, 18, 'terrain', None))
     # The joined civil service roads use a small position domain. Match the
     # granular-texture UV precision without lowering position precision.
     if not terrain_only:
@@ -80,7 +87,11 @@ def replace_precise_terrain(
             from terrain_precision import replace_with_local_precision
 
             replace_with_local_precision(
-                path, obj, precision_regions, report_directory=planar_report_directory
+                path,
+                obj,
+                precision_regions,
+                report_directory=planar_report_directory,
+                fit_forecourt=not terrain_only,
             )
             continue
         bpy.ops.object.select_all(action='DESELECT')

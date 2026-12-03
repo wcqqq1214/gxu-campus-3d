@@ -34,9 +34,9 @@
     "osmId": "relation/11564702",
     "name": "图书馆",
     "category": "academic",
-    "height": 36,
-    "description": "阶梯式楼体围合出阅读内院，立面采用蓝绿色玻璃与米色墙面，屋顶环绕白色镂空檐架。",
-    "detail": "保留 OSM 内院与约 11.6° 建筑轴线；南侧为十一层高体量，北侧为较低的中央幕墙与两翼，北向双回形框架、六柱门廊和台阶参考时光之门同框照片。北门按 2026 校方公告采用 6.60×2.55 米门洞及六片玻璃门；36/27/23.5 米体量高度、连廊分区、南侧入口及未见细部仍为参考估算。",
+    "height": 52.1,
+    "description": "南北两楼在两翼相连，中央围合露天内院，立面采用蓝绿色玻璃与米色墙面，屋顶环绕白色镂空檐架。",
+    "detail": "南楼二期地上十一层、地下一层，承建方披露总高52.1米。校方全幅可辨北门八柱，柱后为玻璃采光廊；南门两侧为收坡石墩，东西端上部双挑窗、下部窄窗。南北两片屋面分格、北楼西端三座圆顶和各翼窗墙据多面实景复原；各分区高度、材质与遮挡细部按照片估算。院内南侧首层为玻璃门，上部开放外廊设玻璃栏板，内侧玻璃墙后退。井底与两侧台阶据馆方实景扫描复原。",
     "reference": "campus2026",
     "distance": 180,
     "additionalReferences": [
@@ -46,7 +46,48 @@
       "libraryNorthPlaza2026",
       "libraryConstruction2014",
       "librarySeats2024",
-      "libraryOpening"
+      "libraryOpening",
+      "gxuLibStreetS",
+      "gxuLibStreetSe",
+      "gxuLibStreetW",
+      "gxuLibStreetWreturn",
+      "gxuLibStreetWoverbridge",
+      "gxuLibStreetE",
+      "gxuLibStreetEfront",
+      "gxuLibStreetEhigh",
+      "gxuLibStreetEnorth",
+      "gxuLibStreetSebays",
+      "gxuLibStreetSwest",
+      "gxuLibStreetNwing",
+      "gxuLibStreetEroad",
+      "gxuLibDesign",
+      "gxuLibPorch2022",
+      "gxuLibNorthFull",
+      "gxuLibCompletion",
+      "gxuLibRoofVR",
+      "gxuLibRoof2025",
+      "gxuLibNorthGallery2024",
+      "gxuLibFly2022",
+      "gxuLibFly2025",
+      "gxuLibSouthPress2018",
+      "gxuLibWestEndDoor2019",
+      "gxuLibWestEndAxis2019",
+      "gxuLibWestDeckFront2019",
+      "gxuLibWestDeckReturn2019",
+      "gxuLibWestStairHead2019",
+      "gxuLibWestWideHead2019",
+      "gxuLibWestBridge2019",
+      "gxuLibPavingEastCourt2019",
+      "gxuLibPavingEastDrive2019",
+      "gxuLibPavingEastSouth2019",
+      "gxuLibPavingWestDrive2019",
+      "gxuLibPavingWestCourt2019",
+      "gxuLibPavingWestLawn2019",
+      "gxuLibPavingSouthWest2019",
+      "gxuLibPavingNorthWalk2019",
+      "gxuLibPavingSouthEast2019",
+      "gxuLibTraining2025",
+      "gxuLibraryCourtScan2026"
     ],
     "cameraOffset": [
       0.2,
@@ -123,25 +164,40 @@
     "name": "第六教学楼",
     "category": "academic",
     "description": "东校园的大型教学楼，各翼围合出三座内院并以连廊相通，四向均设出入口。",
-    "detail": "真实轮廓与三个内院；按校方 2025 年入口示意图补建南北大门、东西侧门及中央底层贯通空间，完善门厅、台阶、挑檐和窗框。入口位置关系有资料依据，宽度、净高、台阶尺寸及未见立面仍为估算；外观照片日期未知。",
+    "detail": "据校方实景、设计方照片及 2025 年影像细化南门廊、四层内凹阳台、四角挑檐和南广场近门曲线铺装。保留三个内院和四向出入口。高度、门廊进深和种植池边缘据图估算，坡道及侧门细部待测。楼前哺育园的母子牛见 2024 年动科院教师论文第 67 页和校友复访照片。侧面实拍可辨红褐色刻名石台与深色题字基座。",
+    "positionBasis": "六教楼体依 OSM 轮廓定位。雕塑仅能确认在楼前；设计方正面照片约束横向位置，单幅照片难以确定进深。模型将照片投影与铺面的交点沿视线移约 8.3 米，取蓝带南侧浅砖上的楼体局部坐标（+4.30，−55.50）米。8.3 米指两种选点之间的距离。绝对位置、朝向、尺寸和背面形体均据图估算，缺少现场测量。",
     "reference": "campusGallery",
     "distance": 235,
     "additionalReferences": [
       "teachingSixEntrances2025",
-      "teachingSixDesign"
+      "teachingSixDesign",
+      "sixCampusWorks2014",
+      "sixGround2024",
+      "sixImagery2025",
+      "sixGuide",
+      "sixBuyuPaper2024",
+      "sixBuyuAlumni2024",
+      "sixBuyuBroadside2020"
     ],
-    "modelingBasis": "photo"
+    "modelingBasis": "photo",
+    "height": 28.15
   },
   {
     "id": "teaching-two",
     "osmId": "way/759129522",
     "name": "第二教学楼",
     "category": "academic",
-    "description": "又称南宁楼，位于西校园教学区，呈东西长条形布局，外墙排列着整齐的窗格。",
-    "detail": "长向教学体量、规则窗列、中央入口和屋面细节；局部立面按类型推定。",
-    "reference": "campus2024",
+    "description": "又称南宁楼，位于西校园。南侧粉色外廊连接教室窗列，西端浅色山墙上竖排楼名。",
+    "detail": "东西向七层，平面凸部依照 OSM；南侧分段外廊、北侧窗列与西端楼铭依据 2019 年街景，屋面参照 2025 年影像。层高、廊深及遮挡段为估算。",
+    "reference": "twoSouthGallery",
     "distance": 180,
-    "modelingBasis": "type"
+    "modelingBasis": "photo",
+    "additionalReferences": [
+      "twoWestSign",
+      "twoEastWing",
+      "twoNorthReturn",
+      "twoThreeRoof2025"
+    ]
   },
   {
     "id": "laboratory",
@@ -354,14 +410,19 @@
     "category": "academic",
     "navigationOrder": 19,
     "description": "简称十教，位于东校园时光广场以北，由弧形低层教学区与北侧高层教学翼连接而成，设有智慧教室和报告厅。",
-    "detail": "按 OSM 实际轮廓分区重建弧形低层体量、北侧八层教学翼、圆弧楼梯间、凹进窗列、竖向框架、连廊、入口和屋面女儿墙。外观依据校方图库，拍摄日期未知；2024—2026 年记录核对智慧教室及使用情况。层高、低层分区与入口细节为参考估算，未获得完整近期外立面实测资料。",
+    "detail": "校方项目册记载十教于 2000 年建成，A 座三层、B 座六层。南入口的通高玻璃、弧形挑檐和侧颊参考校方具名照片与 2020 年视频，圆形高屋面和扇翼按 2025 年影像定位。北翼高度取六层乘 3.3 米估算，侧门、窗格与檐口尺寸按照片估算。",
     "reference": "teachingTenGallery",
     "additionalReferences": [
       "teachingTen2024",
       "teachingTen2026",
-      "teachingTenClassrooms2022"
+      "teachingTenClassrooms2022",
+      "teachingTenBook",
+      "teachingTenEntry2020",
+      "teachingTenRoof2025",
+      "teachingTenNorth2016",
+      "teachingTenEast2019"
     ],
-    "positionBasis": "OSM way/759170254 的真实曲线轮廓及 8 层标签；校方多媒体教学楼照片与南低北高、径向侧翼的地图形态交叉核对。",
+    "positionBasis": "沿用 OSM way/759170254 的具名足迹。A/B 座层数据校方《思源》印刷第 30 页及街景判读；原始 OSM 标签 building:levels=8 存有分歧。",
     "distance": 150,
     "frontBearing": 164.4347,
     "cameraOffset": [
@@ -369,7 +430,9 @@
       0.5,
       1
     ],
-    "modelingBasis": "photo"
+    "modelingBasis": "photo",
+    "height": 19.8,
+    "levels": 6
   },
   {
     "id": "huicui",
@@ -753,5 +816,45 @@
         1150.251
       ]
     ]
+  },
+  {
+    "id": "east-campus-north-gate",
+    "name": "北门（东校园）",
+    "placeKind": "gate",
+    "category": "landmark",
+    "lonLat": [
+      108.2898591,
+      22.8566392
+    ],
+    "height": 3.18,
+    "gateWidth": 7.0,
+    "gateDepth": 2.5,
+    "frontBearing": 14,
+    "siteBoundsOffset": [
+      -3.3,
+      -1.3,
+      6.5,
+      11.5
+    ],
+    "distance": 24,
+    "cameraOffset": [
+      0.15,
+      0.35,
+      1
+    ],
+    "reference": "eastCampusNorthGate2023",
+    "additionalReferences": [
+      "eastCampusNorthGate2021",
+      "eastCampusNorthGate2020",
+      "eastCampusNorthGatePoi"
+    ],
+    "sourceUrl": "https://map.baidu.com/?qt=s&wd=%E5%B9%BF%E8%A5%BF%E5%A4%A7%E5%AD%A6-%E5%8C%97%E9%97%A8&c=261",
+    "description": "秀厢大道南侧、东29栋东侧的校园入口，两座米黄色方柱之间设双扇金属门。",
+    "detail": "门柱中心距约5.4米、柱顶高约3.2米，依据2021年与2023年街景交会及比例估算。门扇采用2023年闭合状态，2020年街景辅助核对门框。门前仅补街景可见的接路混凝土铺装，模型内约10.8米接至现有路缘并向路口略展宽，门线至路端升高约0.44米为建模参数，不接建蓝色施工围挡或两侧墙体。背面和精确尺寸仍为估算。",
+    "positionBasis": "百度地图广西大学北门POI位于秀厢大道南侧。以2021年正面与2023年斜向街景的门柱中心交会，门线中点距POI约1.1米；OSM秀厢大道辅路way/388983230核对道路侧别。与大道北侧原行健东门为不同入口。",
+    "modelingBasis": "photo",
+    "positionRoad": "way/388983230",
+    "navigationOrder": 26,
+    "treeClearance": "model"
   }
 ]

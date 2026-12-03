@@ -214,7 +214,6 @@ class FinalVegetationTests(unittest.TestCase):
             )
             report = read('vegetation-zones')['finalGroundExclusion']
             self.assertEqual(report['inputTrees'], len(original) + 4)
-            self.assertEqual(len(report['removed']), 4)
             self.assertEqual(read('overview')['trees'], len(original))
             self.assertEqual([r['tree'] for r in report['removed']], injected)
 

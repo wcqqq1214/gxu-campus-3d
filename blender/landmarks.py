@@ -3,6 +3,7 @@
 from campus_gates import campus_gate
 from computer_college import computer_college
 from donggao_gate import build as donggao_gate
+from east_campus_north_gate import build as east_campus_north_gate
 from geometry import Mesh
 from huicui import huicui
 from huixue import huixue
@@ -17,10 +18,12 @@ from south_gate import south_gate
 from student_center import student_center
 from teaching_six import teaching_six
 from teaching_ten import teaching_ten
+from teaching_two_three import teaching_two
 from time_gate import time_gate
 from veterinary_hospital import build as veterinary_hospital
 
 DEDICATED_LANDMARKS = {
+    'east-campus-north-gate': east_campus_north_gate,
     'north-campus-north-gate': north_campus_north_gate,
     'north-public-gate': north_public_gate,
     'donggao-gate': donggao_gate,
@@ -34,6 +37,7 @@ DEDICATED_LANDMARKS = {
     'international-residence': international_residence,
     'teaching-six': teaching_six,
     'teaching-ten': teaching_ten,
+    'teaching-two': teaching_two,
 }
 
 
@@ -114,13 +118,11 @@ def landmark(l, b, z, C, detail=True):
     if l.get('placeKind') == 'gate':
         return campus_gate(l, z, C, detail)
     m = Mesh()
-    x, y = l['center']
     xmin, ymin, xmax, ymax = l['bounds']
     w = xmax - xmin
     d = ymax - ymin
     x = (xmin + xmax) / 2
     y = (ymin + ymax) / 2
-    h = l['height']
     stone, white, glass, wood = C['stone'], C['white'], C['glass'], C['wood']
     if k == 'south-gate':
         return south_gate(x, y, z, C, detail, footprint_width=w, footprint_depth=d)
@@ -179,11 +181,4 @@ def landmark(l, b, z, C, detail=True):
 
         m = stadium_shell(l, b, z, C, detail)
         add_entrances(m, l, b, z, C, detail)
-    elif k == 'teaching-two':
-        facade(m, x, y, z, w, d, h, C['pink'], glass, white, 7, 3.8)
-        m.box(x, ymin - 1.6, z + h * 0.50, 9, 3, h, stone)
-        m.box(x, ymin - 3, z + 4.5, 15, 7, 0.5, white)
-        for sx in [-1, 1]:
-            m.box(x + sx * (w * 0.4), y, z + h + 1, 6, d * 0.8, 2.2, stone)
-        steps(m, x, ymin - 4, z, 14, 6, 0.8, stone)
     return m

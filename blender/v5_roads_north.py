@@ -152,6 +152,9 @@ def apply(base, colors):
     if 'roads' in replacements:
         replacements['roads'] = _junction(replacements['roads'], colors)
     base.update(replacements)
+    from smooth_roads_north import apply as smooth_perimeter_bend
+
+    smooth_perimeter_bend(base, colors)
 
 
 def _junction(mesh, colors):

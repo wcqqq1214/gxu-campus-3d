@@ -138,10 +138,11 @@ test('桥上沥青覆盖完整桥段并在两端等高接回道路', () => {
   }
 });
 
+const cross = (a, b, p) =>
+  (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+
 function inTriangle(p, a, b, c) {
-  const sign = (a, b, p) =>
-    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-  const signs = [sign(a, b, p), sign(b, c, p), sign(c, a, p)];
+  const signs = [cross(a, b, p), cross(b, c, p), cross(c, a, p)];
   return signs.every((n) => n >= -1e-7) || signs.every((n) => n <= 1e-7);
 }
 test('西五南侧支路连续接入下穿车道，步道绕过两个转角', () => {
@@ -263,8 +264,6 @@ const edgeDistance = (p, a, b) => {
   );
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 };
-const cross = (a, b, p) =>
-  (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 const inRing = (p, ring) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

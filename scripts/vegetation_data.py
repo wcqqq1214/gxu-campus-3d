@@ -247,6 +247,15 @@ def prepare_vegetation(root=ROOT):
     candidates, avenue_records = apply_avenues(background_rows, derive_avenues(root))
     candidates, courtyard_records = apply_courtyards(candidates, sites)
     candidates, canopy = apply_west_dorm_canopy(root, candidates, trees)
+    # Place the surveyed lawn after regular avenue/courtyard layouts. All
+    # rows then pass through the same ground, crown and no-tree constraints.
+    garden = read_json(root / 'data/office-garden.json')
+    lawn = Polygon(garden['mask'])
+    grounded = {tuple(row[:4]): row for row in trees}
+    candidates = [row for row in candidates if not lawn.contains(Point(row[:2]))]
+    for crown in garden['crowns']:
+        row = [*crown['center'], round(crown['diameter'] * 9 / 7, 1), 0]
+        candidates.append(grounded.get(tuple(row), row))
     context = {
         name: read(name + '.json')
         for name in dict.fromkeys(INPUT_NAMES + RESERVATION_INPUTS)

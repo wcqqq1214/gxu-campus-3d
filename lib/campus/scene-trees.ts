@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { asset, type ModelManifest } from './boot';
+import { asset, type ModelManifest } from './boot.ts';
 import type { createNightStyle } from './night';
-import { disposeObject } from './resources';
+import { disposeObject } from './resources.ts';
 import type { StreamAsset } from './streaming';
 import {
   orderTreeGroup,
@@ -12,11 +12,11 @@ import {
   treeElevation,
   treeRotation,
   type TreeTerrain,
-} from './vegetation';
+} from './vegetation.ts';
 
 /**
  * Instanced campus trees. The far set loads after the base model; the near
- * set replaces it within 500 m when quality allows. Templates are merged per
+ * set replaces nearby sectors when quality allows. Templates are merged per
  * type and instanced per 450 m sector so each sector can be culled.
  */
 export function createSceneTrees({
@@ -243,11 +243,12 @@ export function createSceneTrees({
       }
     },
     /** Swaps sectors between near and far sets; returns whether any visibility changed. */
-    updateLOD(camera: THREE.Vector3, near: boolean) {
+    updateLOD(camera: THREE.Vector3, sectorDistance: number) {
       let changed = false;
       for (const o of root?.children ?? []) {
         const close =
-          nearReady && near && camera.distanceTo(o.userData.center) < 500;
+          nearReady &&
+          camera.distanceToSquared(o.userData.center) < sectorDistance ** 2;
         const visible = o.userData.lod === 1 ? close : !close;
         if (o.visible !== visible) changed = true;
         o.visible = visible;

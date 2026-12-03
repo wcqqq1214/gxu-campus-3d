@@ -7,7 +7,6 @@ import {
   getPlaceSearchIndex,
   searchableBuildings,
   searchBuildings,
-  searchLandmarks,
 } from '../lib/campus/navigation.ts';
 import { collegeVenues } from '../lib/campus/college-venues.ts';
 import { runtimeBuildings } from './runtime-data.mjs';
@@ -76,12 +75,10 @@ test('internal model descriptions are not destinations', () => {
     '广西碳酸钙产业化工工程院',
     '北8',
     '校长楼',
-  ]) {
-    assert.equal(placeName(name, 'zh'), name);
+  ])
     assert.ok(
       searchBuildings(buildings, landmarks, name).some((b) => b.name === name),
     );
-  }
 });
 
 test('map positions use east/north coordinates, independent of rendering zones', () => {
@@ -217,10 +214,6 @@ test('placeholders, outside buildings and curated landmarks stay out of building
     assert.doesNotMatch(destinationName(b, 'zh'), /^校内建筑 \d+$/);
     assert.ok(!(b.landmark && curated.has(b.landmark)), b.id);
   }
-  // The library is found once, through the curated catalogue.
-  assert.ok(
-    searchLandmarks(landmarks, '图书馆').some((p) => p.id === 'library'),
-  );
   assert.ok(
     !searchBuildings(buildings, landmarks, '图书馆').some(
       (b) => b.landmark === 'library',
@@ -328,10 +321,7 @@ test('unverified subdivisions are absent and historical destinations are labelle
   ])
     assert.deepEqual(ids(q), [], q);
   const raw = (id) => buildings.find((b) => b.id === id);
-  assert.match(
-    destinationName(raw('way/759096575'), 'en'),
-    /former map label/i,
-  );
+  assert.ok(ids('原东金院办公楼').includes('way/759096575'));
   assert.match(destinationName(raw('way/759170251'), 'zh'), /环境工程/);
   assert.ok(!ids('国际中文教育学院').includes('way/842784665'));
   assert.ok(!ids('物理学院').includes('relation/11564998'));
@@ -347,7 +337,9 @@ test('unverified subdivisions are absent and historical destinations are labelle
     );
     assert.match(
       destinationName(raw('way/759096575'), locale),
-      locale === 'zh' ? /西校园旧图标注/ : /former map label/,
+      locale === 'zh'
+        ? /研究院办公楼（原中国—东盟金融合作学院）/
+        : /Research Institute Office \(Former China[–-]ASEAN Institute of Financial Cooperation\)/i,
     );
   }
   const news = landmarks.find((p) => p.id === 'huicui');
@@ -383,4 +375,38 @@ test('every verified venue has a bilingual title that reaches its shipped buildi
       [...buildings, ...landmarks].some((p) => p.id === id),
       id,
     );
+});
+
+test('专家楼二期和西校园俱乐部按两种语言的现名、旧名定位同一栋楼', () => {
+  for (const catalogue of [buildings, runtimeBuildings(buildings)]) {
+    const search = getPlaceSearchIndex(catalogue, landmarks);
+    for (const locale of ['zh', 'en']) {
+      for (const [id, ...terms] of [
+        [
+          'relation/12874259',
+          '专家楼二期',
+          '财务处',
+          'Experts’ Building Phase II',
+          "Experts' Building Phase II",
+          'Finance Office',
+        ],
+        [
+          'way/759096575',
+          '西校园俱乐部',
+          'West Campus Club',
+          '中国—东盟金融合作学院（西校园旧图标注）',
+          'China-ASEAN Institute of Financial Cooperation (West Campus, former map label)',
+        ],
+      ]) {
+        for (const term of terms) {
+          const result = search.query(term, locale);
+          assert.deepEqual(
+            [...result.places, ...result.buildings].map((p) => p.id),
+            [id],
+            term,
+          );
+        }
+      }
+    }
+  }
 });

@@ -1,4 +1,4 @@
-"""Clear local grass intrusions beneath four photographed paved approaches."""
+"""Clear local grass intrusions beneath reviewed west-campus paved reaches."""
 
 from copy import copy
 from functools import lru_cache
@@ -20,6 +20,11 @@ PATCHES = {
     'way/699156923': (-411.3, -606.1, -401.4, -596.0),
     'way/759096587': (-655.8, -556.4, -642.5, -545.8),
     'way/759345905': (-595.6, -8.4, -587.1, 5.5),
+    # OSM way/1502721913 remains straight and at its incoming elevation.
+    # These two disjoint reaches cover the measured grass poke-throughs,
+    # including a full shoulder feather beyond the carriageway on both sides.
+    'way/1502721913-south': (-617.4, -1048.0, -607.2, -1031.0),
+    'way/1502721913-north': (-617.4, -947.0, -607.2, -938.0),
 }
 BED = 0.055
 SHOULDER = 1.3

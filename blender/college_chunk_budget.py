@@ -137,7 +137,9 @@ def certify(before, old_faces, after, new_faces, *, exact=False):
     return error, angle
 
 
-def encode_faces(attrs, faces, flat, far, *, keep_corners=False):
+def encode_faces(
+    attrs, faces, flat, far, *, keep_corners=False, preserve_collapsed=False
+):
     keys = (
         list(attrs)
         if keep_corners
@@ -154,7 +156,7 @@ def encode_faces(attrs, faces, flat, far, *, keep_corners=False):
     )
     indices = used[first]
     ix = inverse[local].reshape(-1, 3)
-    if keep_corners:
+    if keep_corners or preserve_collapsed:
         # Draco drops repeated-index triangles. Give each corner of such a
         # source triangle its own index, retaining identical attribute values.
         collapsed = np.any(ix == np.roll(ix, 1, axis=1), axis=1)
@@ -172,7 +174,16 @@ def encode_faces(attrs, faces, flat, far, *, keep_corners=False):
     return (blob, ids, after, triangles.size, verified) if verified else None
 
 
-def optimize_node(doc, binary, node, far, *, retry_before_view=None, textured=False):
+def optimize_node(
+    doc,
+    binary,
+    node,
+    far,
+    *,
+    retry_before_view=None,
+    textured=False,
+    preserve_collapsed=False,
+):
     mesh = doc['meshes'][node['mesh']]
     output = []
     changes = []
@@ -230,7 +241,14 @@ def optimize_node(doc, binary, node, far, *, retry_before_view=None, textured=Fa
         else:
             groups = [(faces, False)]
         parts = [
-            encode_faces(attrs, subset, flat, far, keep_corners=retry)
+            encode_faces(
+                attrs,
+                subset,
+                flat,
+                far,
+                keep_corners=retry,
+                preserve_collapsed=preserve_collapsed,
+            )
             for subset, flat in groups
             if len(subset)
         ]
@@ -279,6 +297,13 @@ def optimize_node(doc, binary, node, far, *, retry_before_view=None, textured=Fa
     return changes
 
 
+def _write_compact(path, doc, binary):
+    path.write_bytes(pack_glb(doc, binary))
+    compact_static_accessors(path)
+    compact_buffer_views(path)
+    compact_glb_float_bounds(path)
+
+
 def optimize_export(path):
     path = Path(path)
     far = path.name == 'base.glb'
@@ -300,6 +325,8 @@ def optimize_export(path):
         size = node_size(doc, node)
         if far and size <= FAR_LIMITS[name]:
             continue
+        mesh = doc['meshes'][node['mesh']]
+        original_primitives = mesh['primitives']
         original_view_count = len(doc['bufferViews'])
         changes = optimize_node(doc, binary, node, far)
         if far and node_size(doc, node) > FAR_LIMITS[name]:
@@ -323,6 +350,11 @@ def optimize_export(path):
                     textured=True,
                 )
             )
+        if far and node_size(doc, node) > FAR_LIMITS[name]:
+            # Retry the original corners so certification measures a single encoding.
+            # Welded zero-area faces still need three distinct Draco indices.
+            mesh['primitives'] = original_primitives
+            changes = optimize_node(doc, binary, node, far, preserve_collapsed=True)
         result = node_size(doc, node)
         out[name] = dict(before=size, after=result, changes=changes)
         if far and result > FAR_LIMITS[name]:
@@ -333,12 +365,18 @@ def optimize_export(path):
 
     with TemporaryDirectory(prefix='.college-chunks-', dir=path.parent) as temp:
         target = Path(temp) / path.name
-        target.write_bytes(pack_glb(doc, binary))
-        compact_static_accessors(target)
-        compact_buffer_views(target)
-        compact_glb_float_bounds(target)
+        _write_compact(target, doc, binary)
         if not far and target.stat().st_size >= 2_000_000:
-            raise ValueError(f'{path.name}: {target.stat().st_size} >= 2000000')
+            # File size includes images and JSON. Only retry once the packed
+            # near file itself exceeds its limit, always from the source GLB.
+            doc, source_buffer = unpack(raw)
+            binary = bytearray(source_buffer)
+            node = mesh_nodes_by_name(doc)[path.stem]
+            changes = optimize_node(doc, binary, node, False, preserve_collapsed=True)
+            out[path.stem].update(after=node_size(doc, node), changes=changes)
+            _write_compact(target, doc, binary)
+            if target.stat().st_size >= 2_000_000:
+                raise ValueError(f'{path.name}: {target.stat().st_size} >= 2000000')
         if far:
             from incremental_glb import splice_nodes, validate_retained
 

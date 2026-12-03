@@ -140,10 +140,7 @@ class CrownReservationTests(unittest.TestCase):
             (out / 'vegetation.json').write_text(json.dumps(original + injected))
             prepare_vegetation(isolated)
             result = read('vegetation')
-            self.assertEqual(
-                len(result), len(original), 'Late crown reservations were bypassed'
-            )
-            self.assertEqual(result, original)
+            self.assertEqual(result, original, 'Late crown reservations were bypassed')
             report = read('vegetation-zones')['finalCrownReservations']
             self.assertEqual([r['tree'] for r in report['removed']], injected)
             self.assertEqual(report['inputTrees'], len(original) + len(injected))

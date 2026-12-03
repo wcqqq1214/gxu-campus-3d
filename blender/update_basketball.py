@@ -17,8 +17,11 @@ if not globals().get('_INCREMENTAL_CANDIDATE'):
 from basketball import bank_paving, court_model
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
+from incremental_update import check_blend_growth
 from initial_model_budget import check_initial_model_budget
+from liangfeng_bed import AUXILIARY_LAYERS
 
+previous_blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
 previous_base = (ROOT / 'public/models/base.glb').read_bytes()
 before = {
     p.name: hashlib.sha256(p.read_bytes()).hexdigest()
@@ -39,7 +42,7 @@ generated = path.read_bytes()
 names = set(mesh_nodes_by_name(unpack(previous_base)[0])) | set(
     mesh_nodes_by_name(unpack(generated)[0])
 )
-selected = {'terrain', 'roads', 'sports', 'green'} | {
+selected = {'terrain', 'roads', 'sports', 'green', *AUXILIARY_LAYERS} | {
     k
     for k in names
     if k.startswith(
@@ -153,7 +156,8 @@ bpy.ops.wm.save_as_mainfile(
 )
 print('Basketball updated in editable source and base GLB', flush=True)
 
-assert (ROOT / 'blender/gxu-campus.blend').stat().st_size < 100 * 1024 * 1024
+blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
+check_blend_growth(previous_blend_bytes, blend_bytes)
 check_initial_model_budget(manifest['base']['bytes'] + manifest['trees']['bytes'])
 a, ab = unpack(previous_base)
 c, cb = unpack((ROOT / 'public/models/base.glb').read_bytes())
@@ -204,7 +208,8 @@ report = {
     'newNodes': sorted(set(new_nodes) - set(old_nodes)),
     'method': 'Exact Draco primitive bytes; logical names ignore only Blender numeric suffixes, ambiguous names rejected; all unrelated GLBs retained',
     'initialBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
-    'blendBytes': (ROOT / 'blender/gxu-campus.blend').stat().st_size,
+    'blendBaselineBytes': previous_blend_bytes,
+    'blendBytes': blend_bytes,
 }
 report_path = ROOT / 'work/model-checks/basketball-retained-nodes.json'
 report_path.parent.mkdir(parents=True, exist_ok=True)

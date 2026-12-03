@@ -16,10 +16,13 @@ if not globals().get('_INCREMENTAL_CANDIDATE'):
     raise SystemExit(0)
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
+from incremental_update import check_blend_growth
 from initial_model_budget import check_initial_model_budget
+from liangfeng_bed import AUXILIARY_LAYERS
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
 previous = (ROOT / 'public/models/base.glb').read_bytes()
+previous_blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
 old_manifest = json.loads((ROOT / 'public/data/models.json').read_text())
 old_banks = {
     e['url']: (ROOT / 'public' / e['url']).read_bytes()
@@ -30,7 +33,13 @@ before = {
     for p in (ROOT / 'public/models').glob('*.glb')
 }
 script = ROOT / 'blender/build_campus.py'
-namespace = {'__file__': str(script), '__name__': '__main__'}
+namespace = {
+    '__file__': str(script),
+    '__name__': '__main__',
+    # Building chunks are retained byte-for-byte by splice_nodes below. Their
+    # temporary full-export representations need no independent optimization.
+    '_RETAIN_BASE_BUILDING_CHUNKS': True,
+}
 sys.argv.append('--base-only')
 try:
     exec(compile(script.read_text(), str(script), 'exec'), namespace)
@@ -42,7 +51,7 @@ generated = path.read_bytes()
 names = set(mesh_nodes_by_name(unpack(previous)[0])) | set(
     mesh_nodes_by_name(unpack(generated)[0])
 )
-selected = {'roads', 'terrain', 'green'} | {
+selected = {'roads', 'terrain', 'green', *AUXILIARY_LAYERS} | {
     k
     for k in names
     if k.startswith(
@@ -211,11 +220,12 @@ report = {
     'retainedNearAndTreeGlbs': len(before) - 1 - len(high),
     'trees': len(trees),
     'initialBytes': len(blob) + manifest['trees']['bytes'],
+    'blendBaselineBytes': previous_blend_bytes,
     'blendBytes': (ROOT / 'blender/gxu-campus.blend').stat().st_size,
 }
 report_path = ROOT / 'work/model-checks/bridge-joins-models.json'
 report_path.parent.mkdir(parents=True, exist_ok=True)
 report_path.write_text(json.dumps(report, indent=2) + '\n')
 check_initial_model_budget(report['initialBytes'])
-assert report['blendBytes'] < 100 * 1024 * 1024, report
+check_blend_growth(previous_blend_bytes, report['blendBytes'])
 print(report, flush=True)

@@ -68,6 +68,38 @@ def fallback_entrances(polygons):
     return entrances
 
 
+def building_entrances(b):
+    if b['id'] not in ('way/948683814', 'way/957503104'):
+        return fallback_entrances(b['polygons'])
+    ring = b['polygons'][0][0]
+    if b['id'] == 'way/948683814':
+        # Four views of the lowered shutter on the south street, 2019-03-05.
+        # Its relationship to the neighbouring building and its use are uncertain.
+        a, end = ring[3], ring[0]
+        t = 2.55 / math.dist(a, end)
+        name, width = 'southeast-recess', 2.60
+        basis = '2019 年南街连续街景可见东端卷帘。中心、净宽及开帘状态按街景估算。'
+    else:
+        a, end = ring[3], ring[4]
+        t = 0.5
+        name, width = 'west-landing', 2.20
+        basis = '西侧原平台接棚下球场，按平台估算通行中心与宽度。'
+    # Both exterior rings are clockwise: the left normal points outside.
+    dx, dy = end[0] - a[0], end[1] - a[1]
+    return [
+        {
+            'id': name,
+            'polygon': 0,
+            'center': [a[i] + t * (end[i] - a[i]) for i in (0, 1)],
+            'bearing': math.degrees(math.atan2(-dy, dx)) % 360,
+            'width': width,
+            'primary': False,
+            'status': 'estimated',
+            'basis': basis,
+        }
+    ]
+
+
 def roof_geometry(polygons, kind, rise):
     """Rotation-independent, footprint-clipped hip/gable roof surfaces.
 
@@ -200,5 +232,5 @@ def resolve_form(b):
         'height': height,
         'parts': [],
         'roof': roof,
-        'entrances': fallback_entrances(b['polygons']),
+        'entrances': building_entrances(b),
     }

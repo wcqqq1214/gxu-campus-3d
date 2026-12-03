@@ -111,7 +111,7 @@ def _draco_prefix():
     )
 
 
-def _compact_connectivity(payload, ids):
+def compact_connectivity(payload, ids, *, lossless_positions=False):
     """Share independent vertex attributes, protecting collapsed triangles."""
     with tempfile.TemporaryDirectory(prefix='gxu-terrain-codec-') as tmp:
         folder = Path(tmp)
@@ -132,7 +132,10 @@ def _compact_connectivity(payload, ids):
         )
         src, dst = folder / 'input.drc', folder / 'output.drc'
         src.write_bytes(payload)
-        subprocess.run([str(exe), str(src), str(dst)], check=True)
+        command = [str(exe), str(src), str(dst)]
+        if lossless_positions:
+            command.append('--lossless-position')
+        subprocess.run(command, check=True)
         encoded = dst.read_bytes()
     before, faces = decode(payload, ids)
     after, new_faces = decode(encoded, ids)
@@ -149,7 +152,8 @@ def _compact_connectivity(payload, ids):
             'triangles': len(faces),
             'beforeTriangleSha256': old_hash,
             'afterTriangleSha256': new_hash,
-            'method': 'Draco independent attribute maps on original quantization grids',
+            'method': 'Draco independent attribute maps',
+            'losslessPositions': lossless_positions,
         },
     )
 
@@ -205,7 +209,7 @@ def fit_terrain_budget(raw):
     end = start + sizes[0]
     payload, ids, checks = compact_global(binary[start:end], ext['attributes'])
     if len(payload) + sum(sizes[1:]) > BUDGET:
-        payload, ids, checks = _compact_connectivity(
+        payload, ids, checks = compact_connectivity(
             binary[start:end], ext['attributes']
         )
     index = doc['accessors'][p['indices']]

@@ -16,6 +16,8 @@ from campus_gates import campus_gate
 from detail_export import export_detail
 from geometry import MATERIALS, Mesh, material
 from incremental_glb import validate_retained
+from liangfeng_bed import AUXILIARY_LAYERS
+from liangfeng_channel import WATER as LIANGFENG_WATER
 
 
 def full_build_export(directory):
@@ -27,6 +29,8 @@ def full_build_export(directory):
         n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'export'
     ]
     namespace = dict(
+        AUXILIARY_LAYERS=AUXILIARY_LAYERS,
+        LIANGFENG_WATER=LIANGFENG_WATER,
         bpy=bpy,
         Path=Path,
         nullcontext=nullcontext,
@@ -75,10 +79,17 @@ class NewEastExportTests(unittest.TestCase):
             if obj.type != 'MESH' or obj.get('landmark') != 'new-east-gate':
                 continue
             mesh = obj.data
-            for face in mesh.polygons:
-                mat = mesh.materials[face.material_index]
-                if re.sub(r'\.\d+$', '', mat.name) != 'newEastStone':
-                    continue
+            stone_faces = [
+                face
+                for face in mesh.polygons
+                if re.sub(r'\.\d+$', '', mesh.materials[face.material_index].name)
+                == 'newEastStone'
+            ]
+            if not stone_faces:
+                continue
+            uv = mesh.uv_layers.active
+            self.assertIsNotNone(uv)
+            for mat in {mesh.materials[face.material_index] for face in stone_faces}:
                 self.assertTrue(
                     any(
                         n.type == 'TEX_IMAGE'
@@ -87,14 +98,13 @@ class NewEastExportTests(unittest.TestCase):
                         for n in mat.node_tree.nodes
                     )
                 )
-                uv = mesh.uv_layers.active
-                self.assertIsNotNone(uv)
+            faces += len(stone_faces)
+            for face in stone_faces:
                 a, b = list(face.loop_indices)[:2]
                 va = obj.matrix_world @ mesh.vertices[mesh.loops[a].vertex_index].co
                 vb = obj.matrix_world @ mesh.vertices[mesh.loops[b].vertex_index].co
                 scale = (uv.data[a].uv - uv.data[b].uv).length / (va - vb).length
                 self.assertLess(abs(scale - 2), 0.03, (path.name, face.index, scale))
-                faces += 1
         self.assertGreaterEqual(faces, 36)
 
     def test_full_base_preserves_grain_and_other_node_payloads(self):

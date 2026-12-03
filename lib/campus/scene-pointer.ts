@@ -1,32 +1,45 @@
 import * as THREE from 'three';
-import { isTap } from './math';
-import { navigationFootprints } from './navigation';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildingFootprints, type MapBuilding } from './building-footprints.ts';
+import { isTap } from './math.ts';
+import { navigationFootprints } from './navigation.ts';
 import type { Building, Landmark, LayerKey } from './types';
 
-/** Extruded footprint, used both as an invisible pick target and as a highlight outline. */
-export function footprintMesh(b: {
-  polygons: number[][][][];
-  height: number;
-  elevation: number;
-}) {
-  const groupShapes = b.polygons.map((poly) => {
-    const s = new THREE.Shape(
-      poly[0].map((v) => new THREE.Vector2(v[0], v[1])),
-    );
-    for (const ring of poly.slice(1))
-      s.holes.push(
-        new THREE.Path(ring.map((v) => new THREE.Vector2(v[0], v[1]))),
+/** Building geometry shared by pick targets and selection outlines. */
+export function footprintGeometry(b: MapBuilding) {
+  const parts = buildingFootprints(b).map(({ polygons, height, roofOnly }) => {
+    const groupShapes = polygons.map((poly) => {
+      const s = new THREE.Shape(
+        poly[0].map((v) => new THREE.Vector2(v[0], v[1])),
       );
-    return s;
+      for (const ring of poly.slice(1))
+        s.holes.push(
+          new THREE.Path(ring.map((v) => new THREE.Vector2(v[0], v[1]))),
+        );
+      return s;
+    });
+    if (roofOnly) {
+      // The projection gives us a roof surface. Only the architectural shell supplies walls.
+      const roof = new THREE.ShapeGeometry(groupShapes);
+      const surface = roof.toNonIndexed().translate(0, 0, height);
+      roof.dispose();
+      return surface;
+    }
+    return new THREE.ExtrudeGeometry(groupShapes, {
+      depth: height,
+      bevelEnabled: false,
+      steps: 1,
+    });
   });
-  const geo = new THREE.ExtrudeGeometry(groupShapes, {
-    depth: b.height,
-    bevelEnabled: false,
-    steps: 1,
-  });
-  geo.rotateX(-Math.PI / 2);
+  if (parts.length === 1) return parts[0].rotateX(-Math.PI / 2);
+  const geometry = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  return geometry.rotateX(-Math.PI / 2);
+}
+
+export function footprintMesh(b: MapBuilding & Pick<Building, 'elevation'>) {
   const mesh = new THREE.Mesh(
-    geo,
+    footprintGeometry(b),
     new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
   );
   mesh.position.y = b.elevation;

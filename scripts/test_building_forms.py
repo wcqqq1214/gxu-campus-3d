@@ -16,6 +16,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BuildingFormTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.buildings = json.loads((ROOT / 'public/data/buildings.json').read_text())
+
+    def test_west_track_halls_publish_the_surveyed_approaches(self):
+        buildings = {b['id']: b for b in self.buildings}
+        for feature, center, width, bearing in (
+            ('way/948683814', (-188.54915, -440.72916), 2.60, 180.202),
+            ('way/957503104', (-241.83688, -363.99414), 2.20, 270.196),
+        ):
+            with self.subTest(feature=feature):
+                b = buildings[feature]
+                (entry,) = resolve_form(b)['entrances']
+                (public,) = b['form']['entrances']
+                self.assertEqual(
+                    {k: v for k, v in entry.items() if k != 'basis'}, public
+                )
+                self.assertLess(math.dist(public['center'], center), 0.005)
+                self.assertAlmostEqual(public['bearing'], bearing, places=2)
+                self.assertEqual(public['width'], width)
+                self.assertEqual(public['status'], 'estimated')
+
     def test_refinement_preserves_every_existing_footprint(self):
         baseline = json.loads(
             (ROOT / 'scripts/fixtures/building-footprint-baseline.json').read_text()
@@ -31,7 +53,7 @@ class BuildingFormTests(unittest.TestCase):
             if 'footprintPlacement' in r
         }
         self.assertEqual(set(poses), set(originals))
-        buildings = json.loads((ROOT / 'public/data/buildings.json').read_text())
+        buildings = self.buildings
         north = json.loads((ROOT / 'data/north-campus-layout.json').read_text())
         dorms = json.loads((ROOT / 'data/student-residences.json').read_text())
         traced_ids = {
@@ -74,7 +96,6 @@ class BuildingFormTests(unittest.TestCase):
                 origin = Polygon(rings[0][0], rings[0][1:]).centroid
                 angle = math.radians(pose['angleDegrees'])
                 cos, sin = math.cos(angle), math.sin(angle)
-                self.assertEqual(len(rings), len(b['polygons']))
                 for src_poly, dst_poly in zip(rings, b['polygons'], strict=True):
                     for src, dst in zip(src_poly, dst_poly, strict=True):
                         for (x, y), (px, py) in zip(src, dst, strict=True):
@@ -145,11 +166,7 @@ class BuildingFormTests(unittest.TestCase):
         for polys in examples:
             with self.subTest(polygons=polys):
                 self.check_coverage(polys, roof_geometry(polys, 'hipped', 2.3))
-        fifth = next(
-            b
-            for b in json.loads((ROOT / 'public/data/buildings.json').read_text())
-            if b['id'] == 'way/759129515'
-        )
+        fifth = next(b for b in self.buildings if b['id'] == 'way/759129515')
         self.check_coverage(
             fifth['polygons'], roof_geometry(fifth['polygons'], 'hipped', 2.3)
         )

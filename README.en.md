@@ -10,7 +10,7 @@ An interactive 3D map of Guangxi University's main campus on Daxue East Road. Ge
 
 ## Features
 
-- Search curated landmarks, college buildings, dining halls, and dormitories by Chinese or English name, abbreviation, or school; switch viewpoints or take a guided tour.
+- Search curated landmarks, college and office buildings, dining halls, and dormitories by Chinese or English name, abbreviation, or school; switch viewpoints or take a guided tour.
 - Switch between Morning, Day, Evening, and Night lighting, Chinese and English UI, map layers, and graphics quality.
 - Share a link to your current view or export a PNG screenshot with OpenStreetMap attribution.
 - Works with mouse, touch, and keyboard navigation, and respects system reduced-motion settings.
@@ -65,7 +65,7 @@ Pushes to `dev` trigger CI jobs in parallel by changed paths across frontend, Py
 The model covers the east, west, and north campus areas. It is not based on an on-site survey; some heights, facades, and layouts are estimated from public sources. Documentation is in Chinese:
 
 - [Data sources and accuracy](docs/DATA.md)
-- [Model structure, tests, and rebuilding](docs/MODELING.md) (Blender source files are not distributed; the website runs without them)
+- [Model structure, tests, and rebuilding](docs/MODELING.md) (the full campus Blender source file is not distributed; the website runs without it)
 - [Interface and interactions](docs/DESIGN.md)
 
 Original code, documentation, models, materials, and renders are [MIT-licensed](LICENSE). OpenStreetMap geographic databases and derived databases are licensed under ODbL with attribution to **© OpenStreetMap contributors**. See [third-party notices](licenses/THIRD_PARTY.md) for other assets. Reference photos and videos are not distributed.

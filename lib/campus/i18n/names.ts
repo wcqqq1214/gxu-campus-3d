@@ -102,6 +102,7 @@ export const campusNames: Record<string, readonly [string, string]> = {
   东高门: ['东高门', 'Donggao Gate'],
   劝学岛: ['劝学岛', 'Quanxue Island'],
   秀厢北门: ['秀厢北门', 'Xiuxiang North Gate'],
+  '北门（东校园）': ['北门（东校园）', 'East Campus North Gate'],
   '北门（西校园）': ['北门（西校园）', 'West Campus North Gate'],
   东校园教师集资房1号楼: [
     '东校园教师集资房1号楼',
@@ -343,6 +344,8 @@ export const campusNames: Record<string, readonly [string, string]> = {
   明月湖: ['明月湖', 'Mingyue Lake'],
   友谊园: ['友谊园', 'Youyi Garden'],
   小树林: ['小树林', 'Grove'],
+  育才广场西亭: ['育才广场西亭', 'Yucai Square West Pavilion'],
+  育才广场东亭: ['育才广场东亭', 'Yucai Square East Pavilion'],
   育才广场: ['育才广场', 'Yucai Square'],
   花卉公园: ['花卉公园', 'Huahui Park'],
   '广西大学 · 大学东路主校区': [
@@ -415,9 +418,9 @@ export const campusNames: Record<string, readonly [string, string]> = {
     'Campus Display Area (Excluding Estimated Nongyuan Road Width)',
   ],
   南侧弧形教学区: ['南侧弧形教学区', 'Southern Curved Teaching Section'],
-  中央高起采光体量: ['中央高起采光体量', 'Raised Central Daylighting Volume'],
+  中央圆形高屋面: ['中央圆形高屋面', 'Raised Circular Roof'],
   南北连接空间: ['南北连接空间', 'North–South Connecting Space'],
-  北侧八层教学翼: ['北侧八层教学翼', 'Northern Eight-Storey Teaching Wing'],
+  北侧六层教学翼: ['北侧六层教学翼', 'Northern Six-Storey Teaching Wing'],
   国际学院裙楼: ['国际学院裙楼', 'International College Podium'],
   公寓西翼: ['公寓西翼', 'Residence West Wing'],
   公寓北翼: ['公寓北翼', 'Residence North Wing'],
@@ -429,6 +432,11 @@ export const campusNames: Record<string, readonly [string, string]> = {
     '南楼十一层主体',
     'South Building Eleven-Storey Main Volume',
   ],
+  南楼庭院退台1: ['南楼庭院退台1', 'South Building Courtyard Terrace 1'],
+  南楼庭院退台2: ['南楼庭院退台2', 'South Building Courtyard Terrace 2'],
+  南楼庭院退台3: ['南楼庭院退台3', 'South Building Courtyard Terrace 3'],
+  南楼庭院退台4: ['南楼庭院退台4', 'South Building Courtyard Terrace 4'],
+  南楼庭院退台5: ['南楼庭院退台5', 'South Building Courtyard Terrace 5'],
   '首层及夹层 · 北侧退进门厅': [
     '首层及夹层 北侧退进门厅',
     'Ground Floor and Mezzanine, Recessed North Lobby',
@@ -972,4 +980,6 @@ export const campusNames: Record<string, readonly [string, string]> = {
     '鸪江路（OSM 845251806）',
     'Gujiang Road (OSM 845251806)',
   ],
+  "西校园离退休教职工活动中心": ["西校园离退休教职工活动中心", "West Campus Retired Faculty and Staff Activity Center"],
+  "中国—东盟研究院办公楼（原中国—东盟金融合作学院）": ["中国—东盟研究院办公楼（原中国—东盟金融合作学院）", "China–ASEAN Research Institute Office (Former China–ASEAN Institute of Financial Cooperation)"],
 };

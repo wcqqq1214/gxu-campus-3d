@@ -48,11 +48,11 @@ import { createModelPipeline } from './scene-models';
 import { createSceneTrees } from './scene-trees';
 import { downloadCanvas } from './scene-export';
 import { createSceneLabels } from './scene-labels';
+import { createScenePicking, forwardOverlayWheel } from './scene-pointer';
 import {
-  createScenePicking,
-  footprintMesh,
-  forwardOverlayWheel,
-} from './scene-pointer';
+  buildingSelectionEdges,
+  THIRD_TEACHING,
+} from './teaching-three-outline';
 import type {
   Building,
   Landmark,
@@ -274,22 +274,22 @@ export function createScene(
     scene,
     root: dynamic,
     layers,
+    landmarks,
+    buildings,
     detailLayer,
     view: () => ({
       manifest,
       ready: initialReady,
       selected,
-      smooth: modeSmooth,
-      budgetMiB: profile.detailBudgetMiB,
+      selectedBuilding: selected ? namedBuildings.get(selected) : undefined,
+      subjectPivot: navigation.subjectPivot,
+      profile,
       // A flight selects details around its destination, not the passing campus area.
       target: tween?.toTarget ?? controls.target,
       camera: tween?.to ?? camera.position,
     }),
     load: (a, key, signal) => models.load(a, key, signal),
-    nearTrees: (distance) =>
-      profile.nearTrees && distance < 1000
-        ? trees.nearLoader(manifest)
-        : undefined,
+    nearTrees: () => trees.nearLoader(manifest),
     onAttached: (key) => {
       if (key.startsWith('landmark-'))
         updateLabelAnchors(key.slice('landmark-'.length));
@@ -333,10 +333,10 @@ export function createScene(
     labels.setLocale(value);
   }
   function updateLabelAnchors(id?: string) {
-    labels.updateAnchors(
-      (key) => details.loaded.get(key) ?? baseRoot?.getObjectByName(key),
-      id,
-    );
+    labels.updateAnchors((key) => {
+      const detail = details.loaded.get(key);
+      return detail?.visible ? detail : baseRoot?.getObjectByName(key);
+    }, id);
   }
   function setHovered(id: string | null) {
     if (hovered === id) return;
@@ -475,29 +475,30 @@ export function createScene(
     setOrbit(false);
     composeViewport();
     frameLandmark();
+    drawBuildingHighlight(b);
+    callbacks.onSelect(id, origin);
+    details.reconcile(true);
+  }
+  function drawBuildingHighlight(b: Building) {
     clearGroup(highlight);
-    // A thin outline traces the footprint and roof so the building reads among its neighbours.
-    const proxy = footprintMesh(b);
-    const outline = new THREE.LineSegments(
-      new THREE.EdgesGeometry(proxy.geometry, 30),
-      new THREE.LineBasicMaterial({
-        color: '#e0b552',
-        transparent: true,
-        opacity: 0.95,
-        depthTest: false,
-      }),
-    );
-    outline.position.copy(proxy.position);
-    outline.renderOrder = 10;
-    proxy.geometry.dispose();
-    (proxy.material as THREE.Material).dispose();
-    highlight.add(outline);
+    const edges = buildingSelectionEdges(b, baseRoot, manifest?.zones ?? []);
+    if (edges) {
+      const outline = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({
+          color: '#e0b552',
+          transparent: true,
+          opacity: 0.95,
+          depthTest: false,
+        }),
+      );
+      outline.renderOrder = 10;
+      highlight.add(outline);
+    }
     const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
     const center = b.modelBounds ? [(x0 + x1) / 2, (y0 + y1) / 2] : b.center;
     const radius = Math.max(10, Math.hypot(x1 - x0, y1 - y0) * 0.54);
     highlight.add(selectionRing(radius, center, b.elevation));
-    callbacks.onSelect(id, origin);
-    details.reconcile(true);
   }
   function frameLandmark(animate = true) {
     const place = landmarks.find((p) => p.id === selected);
@@ -688,13 +689,24 @@ export function createScene(
         key.startsWith('chunk-') ||
         key.startsWith('infra-') ||
         key.startsWith('basketball-bank-');
-      root.visible = layers[detailLayer(key)] && (!isZone || !modeSmooth);
+      const visible =
+        details.isWanted(key) &&
+        layers[detailLayer(key)] &&
+        (!isZone || !modeSmooth);
+      if (root.visible !== visible) {
+        root.visible = visible;
+        if (layers[detailLayer(key)] && key.startsWith('landmark-'))
+          updateLabelAnchors(key.slice('landmark-'.length));
+      }
     }
     if (baseRoot)
-      for (const child of baseRoot.children)
+      for (const child of baseRoot.children) {
+        const layer = classify(child);
         child.visible =
-          (layers[classify(child) as LayerKey] ?? true) &&
+          layer !== 'navigation' &&
+          (layers[layer as LayerKey] ?? true) &&
           !details.loaded.get(child.name)?.visible;
+      }
     syncRoadLights();
     boundaryRoot.visible = layers.boundary;
     trees.setVisible(layers.vegetation);
@@ -733,7 +745,7 @@ export function createScene(
       );
     } else if (boundaryFailed && layers.boundary)
       callbacks.onStatus('校园边界加载失败，可重试', true);
-    else if (trees.failed(!modeSmooth))
+    else if (trees.failed(details.isWanted('trees-near')))
       callbacks.onStatus('部分树木加载失败，可重试', true);
     else if (details.hasFailures())
       callbacks.onStatus('部分细节加载失败，可重试', true);
@@ -781,6 +793,9 @@ export function createScene(
     if (disposed) return;
     baseRoot = gltf.scene;
     scene.add(baseRoot);
+    // A search or restored selection can precede the first model.
+    if (selected === THIRD_TEACHING)
+      drawBuildingHighlight(namedBuildings.get(selected)!);
     terrain.attach(baseRoot);
     liftAboveGround(camera.position, terrain, controls.target);
     updateLabelAnchors();
@@ -834,9 +849,6 @@ export function createScene(
       sun.shadow.map = null;
       sun.shadow.mapPass = null;
     }
-    if (!profile.nearTrees) {
-      details.cancel('trees-near');
-    }
     trees.configure(profile.treeDensity, profile.nearTrees);
     dirty = true;
     applyLayers();
@@ -879,6 +891,7 @@ export function createScene(
       callbacks.onSelect(null);
       clearGroup(highlight);
       overview();
+      details.reconcile();
       return;
     }
     if (v === 'zoomIn' || v === 'zoomOut') {
@@ -1004,7 +1017,9 @@ export function createScene(
         camera.updateProjectionMatrix();
       }
       shadowFrustum();
-      if (trees.updateLOD(camera.position, profile.nearTrees))
+      if (
+        trees.updateLOD(camera.position, profile.detailRanges?.treeSector ?? 0)
+      )
         renderer.shadowMap.needsUpdate = true;
       convexCulling?.update(camera, modeSmooth);
       renderScene();
@@ -1080,7 +1095,12 @@ export function createScene(
       if (!on) setHovered(null);
       layers[key] = on;
       applyLayers();
-      if (key === 'buildings' || key === 'roads' || key === 'sports')
+      if (
+        key === 'buildings' ||
+        key === 'roads' ||
+        key === 'sports' ||
+        key === 'vegetation'
+      )
         details.reconcile();
       if (key === 'boundary' && on) void loadBoundary();
       updateLoadStatus();

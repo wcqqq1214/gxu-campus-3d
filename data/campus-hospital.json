@@ -1,0 +1,60 @@
+{
+  "id": "way/759170267",
+  "fields": {
+    "height": 12.45,
+    "elevation": 4.578,
+    "modelBounds": [
+      367.3445099820324,
+      -280.27830527713616,
+      436.60650368457,
+      -237.293526747887
+    ],
+    "form": {
+      "height": 12.45,
+      "entrances": [
+        {
+          "id": "hospital-west",
+          "polygon": 0,
+          "center": [
+            383.2577,
+            -264.4929
+          ],
+          "bearing": 256.385,
+          "width": 7.6,
+          "primary": true,
+          "status": "estimated"
+        },
+        {
+          "id": "hospital-north",
+          "polygon": 0,
+          "center": [
+            405.9312,
+            -242.4718
+          ],
+          "bearing": 346.385,
+          "width": 4.6,
+          "primary": false,
+          "status": "estimated"
+        }
+      ]
+    }
+  },
+  "footprintRevision": "79a70e94c0fc57db0422010e68d41aeed4f57afe1a42e8bc858c918318fb0cd0",
+  "metadata": {
+    "customModel": "gxu-campus-hospital",
+    "officialName": "广西大学医院",
+    "address": "广西南宁市大学东路100号，广西大学东校园东苑路",
+    "sourceRefs": [
+      "osm",
+      "campusHospitalOffice",
+      "campusHospitalAddress",
+      "campusHospitalMap",
+      "campusHospitalWest",
+      "campusHospitalNorth",
+      "campusHospitalGuide",
+      "campusHospitalRoof"
+    ],
+    "heightBasis": "三层西翼的模型高度按历史图像比例估算。",
+    "facadeBasis": "据西、北侧实景及屋面影像建模；南、东侧细部待核。"
+  }
+}

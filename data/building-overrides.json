@@ -3109,6 +3109,17 @@
             "gxuDonationProjects"
           ],
           "note": "项目册PDF第34页（印刷第30页）西校园第三教学楼具名条目记载8层、1985年建成、面积4696平方米。采用历史楼栋层数，非2026年测绘；配图上缘裁切，不能逐层独立数全。"
+        },
+        "facade": {
+          "status": "estimated",
+          "sourceRefs": [
+            "threeEastStair",
+            "threeSouthGallery",
+            "threeWestStair",
+            "threeWestWing",
+            "twoThreeRoof2025"
+          ],
+          "note": "2019 年东、南、西、北街景与校方具名历史照片交叉核对。东端多层折梯、西端低位外阶、南廊北窗和分段屋面可辨；尺寸、遮挡与屋面细部为估算。"
         }
       },
       "review": {
@@ -3122,19 +3133,19 @@
         },
         "roof": {
           "status": "partial",
-          "note": "具名配图可见水平楼板与外廊，但上部裁切，完整屋顶不可确认；保留示意平顶。"
+          "note": "2025-03-25 正射可辨长向屋面与凸部；精确坡度、设备和排水无法判读。"
         },
         "entrances": {
-          "status": "pending",
-          "note": "照片门口与地图具体立面尚未充分对应；保留明确标为示意的原自动入口。"
+          "status": "partial",
+          "note": "西山墙通往上层的贴墙外阶可见；具体门位和全楼门数仍属估计。"
         },
         "facadeRules": {
           "status": "partial",
-          "note": "历史照片可见开放外廊，尚未确定全部方位和范围；本批未将所有立面改为外廊。"
+          "note": "南侧东段外廊、北侧教室窗列与东端多层折返外梯由 2019-03-05 多站实拍核对。"
         },
         "parts": {
-          "status": "pending",
-          "note": "轮廓沿用OSM；分段和附楼高度尚无充分资料确认，整栋统一高度为当前简化表达。"
+          "status": "partial",
+          "note": "根据西北、西南站可见窗列区分较低西翼。主段沿用项目册八层；高差与分段端点为建模估值。"
         }
       }
     },
@@ -14852,17 +14863,49 @@
           "t": 0.5,
           "width": 2.2,
           "primary": true
+        },
+        {
+          "id": "north-wing-door",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 1,
+          "t": 0.125,
+          "width": 1.92,
+          "primary": false
         }
       ],
       "evidence": {
         "entrances": {
           "status": "estimated",
           "sourceRefs": [
-            "animalResearchStreet"
+            "animalResearchStreet",
+            "libEastStepNorthDoor"
           ],
-          "note": "西侧雨棚下可见门洞。门轴、门宽与主次仍待挂牌照核对。"
+          "note": "2019 西侧雨篷下可见门洞，2016 北站见东北翼北面西端一组双扇门。门轴、宽度估计，沿用西端为主入口。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastStepFront",
+            "libEastStepEnd",
+            "libEastStepBack",
+            "libEastStepNorthDoor"
+          ],
+          "note": "依据层数、可见门高及墙身比例估计最高女儿墙，自模型楼基计。"
+        },
+        "facade": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastStepFront",
+            "libEastStepEnd",
+            "libEastStepBack",
+            "libEastStepNorthDoor",
+            "libraryEastPairRoof2025"
+          ],
+          "note": "临路翼两层粉砖上覆浅色金属层，四扇上悬窗，台阶式后退接三层粉砖翼。照片树遮部位仅沿用可见构造，未实测各层。"
         }
-      }
+      },
+      "height": 10.24
     },
     "relation/11970573": {
       "name": "育林楼",
@@ -18182,6 +18225,163 @@
           "note": "2026年采购表第14项将财务处列于专家楼二期。规划图的二期在君武路西、萃苑餐厅东，三条横翼由东侧连接；迎新图同一街块标财务处。关联到办公所在楼的外轮廓，具体翼段及占用面积边界待核。"
         }
       }
+    },
+    "way/880089955": {
+      "name": "校内建筑 880089955",
+      "footprintRevision": "849436de6e907d6abf2d56cabb869ddf4b5bb29c2a6851e978f4993b74eaa9f9",
+      "levels": 1,
+      "height": 5.3,
+      "entrances": [],
+      "parts": [
+        {
+          "id": "plaza-canopy",
+          "levels": 1,
+          "height": 5.3,
+          "polygons": [
+            [
+              [
+                [
+                  797.998091515389,
+                  47.65609200006651
+                ],
+                [
+                  798.8598161988472,
+                  36.59088400008201
+                ],
+                [
+                  794.8999861055703,
+                  36.279187999998896
+                ],
+                [
+                  786.6110153389338,
+                  43.44819599993315
+                ],
+                [
+                  786.3545496599406,
+                  46.743268000077336
+                ],
+                [
+                  797.998091515389,
+                  47.65609200006651
+                ]
+              ]
+            ]
+          ],
+          "openBelow": {
+            "clearHeight": 4.45,
+            "floorHeight": 0.9,
+            "columns": [
+              {
+                "center": [
+                  787.56,
+                  43.71
+                ],
+                "width": 0.52,
+                "depth": 0.52,
+                "angle": 0,
+                "shape": "cylinder"
+              },
+              {
+                "center": [
+                  794.96,
+                  37.36
+                ],
+                "width": 0.52,
+                "depth": 0.52,
+                "angle": 0,
+                "shape": "cylinder"
+              }
+            ]
+          }
+        }
+      ],
+      "evidence": {
+        "levels": {
+          "status": "estimated",
+          "sourceRefs": [
+            "osm",
+            "east16PlazaCanopy"
+          ],
+          "note": "单跨开放雨棚，层数1表示覆盖层。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "osm",
+            "east16PlazaCanopy"
+          ],
+          "note": "约5.3米屋面及估算板底4.45米，冻结地坪基准。"
+        },
+        "parts": {
+          "status": "estimated",
+          "sourceRefs": [
+            "osm",
+            "east16PlazaCanopy"
+          ],
+          "note": "沿原roof轮廓，两处靠广场的圆柱支承；柱径、退距、台面和板厚估算。 2014年5月359°广场照片可见宽踏步升向双柱平台；平台高0.90米及六级踢面为沿原轮廓、邻地坪与照片约束的估算。"
+        },
+        "entrances": {
+          "status": "estimated",
+          "sourceRefs": [
+            "osm",
+            "east16PlazaCanopy"
+          ],
+          "note": "开放雨棚自身无门。"
+        }
+      }
+    },
+    "way/759140885": {
+      "footprintRevision": "3ac11bc82c0d0112d7cc551f23c2a8f2340d30c44bf55e95421b6a075f2ae837",
+      "entrances": [
+        {
+          "id": "west-stair",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 3,
+          "t": 0.6,
+          "width": 2.4,
+          "primary": true
+        },
+        {
+          "id": "east-terrace",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 1,
+          "t": 0.35,
+          "width": 1.95,
+          "primary": false
+        }
+      ],
+      "evidence": {
+        "entrances": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite"
+          ],
+          "note": "西端弧形梯间可见门扇和短坡，东端低弧平台下可见玻璃门。门心映射至相邻主墙；宽度与主次估计。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite",
+            "libEastRectNorth"
+          ],
+          "note": "依据层数、可见门高及墙身比例估计最高女儿墙，自模型楼基计。"
+        },
+        "facade": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite",
+            "libEastRectNorth",
+            "libraryEastPairRoof2025"
+          ],
+          "note": "两层水平分段，西端白色弧梯、东端低平台。照片树遮部位仅沿用可见构造，未实测各层。"
+        }
+      },
+      "height": 7.52
     }
   }
 }

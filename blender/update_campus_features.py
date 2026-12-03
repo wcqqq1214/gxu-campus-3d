@@ -21,15 +21,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
-from college_chunk_budget import optimize_export
+from college_chunk_budget import optimize_export, optimize_node
 from detail_export import export_detail, geometry_bytes
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
 from incremental_building_chunks import inside_hull, replace_in_chunk
-from incremental_glb import splice_nodes, validate_retained
+from incremental_glb import pack, splice_nodes, validate_retained
 from incremental_update import copy_inputs, publish, run_checked, snapshot
 from initial_model_budget import check_initial_model_budget
 from landmarks import landmark
+from preserve_glb_geometry import unpack
+from stand_neighbour_detail import IDS as HALL_IDS
 from terrain_elevation import make_elevation
 
 
@@ -68,6 +70,32 @@ def attributes(raw):
 def outline(obj):
     points = [(obj.matrix_world @ v.co).to_2d() for v in obj.data.vertices]
     return np.array([points[i] for i in convex_hull_2d(points)])
+
+
+def replacement_boxes(objects, old_ids, selected):
+    if not selected:
+        return {}
+    hulls = {fid: outline(objects[fid]) for fid in old_ids}
+    boxes = {}
+    for fid in selected:
+        hull = hulls[fid]
+        overlapping = [
+            other
+            for other in old_ids - {fid}
+            if inside_hull(hulls[other], hull).any()
+            or inside_hull(hull, hulls[other]).any()
+        ]
+        tree = None
+        if overlapping:
+            neighbours = [fid, *overlapping]
+            tree = KDTree(sum(len(objects[i].data.vertices) for i in neighbours))
+            for i in neighbours:
+                obj = objects[i]
+                for v in obj.data.vertices:
+                    tree.insert(obj.matrix_world @ v.co, int(i == fid))
+            tree.balance()
+        boxes[fid] = (hull, tree)
+    return boxes
 
 
 def selected_tree_grounds(buildings, ordinary, target):
@@ -177,6 +205,7 @@ def main():
         'library',
         'east-gate',
         'donggao-gate',
+        'east-campus-north-gate',
         'north-public-gate',
         'north-campus-north-gate',
         'quanxue-island',
@@ -283,32 +312,12 @@ def main():
             raise ValueError(f'Unexpected zone membership change: {zone}')
         dedicated = zone.startswith('chunk-dorm-')
         shared = old_ids and not dedicated
-        boxes = (
-            {fid: outline(objects[fid]) for fid in updates & old_ids} if shared else {}
-        )
-        for fid, hull in list(boxes.items()):
-            overlapping = [
-                other
-                for other in old_ids - {fid}
-                if inside_hull(outline(objects[other]), hull).any()
-                or inside_hull(hull, outline(objects[other])).any()
-            ]
-            tree = None
-            if overlapping:
-                tree = KDTree(
-                    sum(len(objects[i].data.vertices) for i in [fid, *overlapping])
-                )
-                for i in [fid, *overlapping]:
-                    obj = objects[i]
-                    for v in obj.data.vertices:
-                        tree.insert(obj.matrix_world @ v.co, int(i == fid))
-                tree.balance()
-            boxes[fid] = (hull, tree)
+        boxes = replacement_boxes(objects, old_ids, updates & old_ids) if shared else {}
+        changed_members = [b for b in members if b['id'] in ordinary]
+        hall_patch = all(b['id'] in HALL_IDS for b in changed_members)
         for far in [True, False]:
             addition = Mesh()
-            for b in members:
-                if b['id'] not in ordinary:
-                    continue
+            for b in changed_members:
                 mesh = building_mesh(b, terrain(*b['center']), colors, not far)
                 if not mesh.f:
                     raise ValueError(f'Empty building mesh: {b["id"]}')
@@ -357,6 +366,17 @@ def main():
                 else None
             )
             if shared:
+                # Compact only the freshly exported hall faces. The membrane's
+                # flat normals dominate this far patch; preserve the neighbours'
+                # compressed primitives when it is spliced into the shared chunk.
+                hall_compression = []
+                if patch and far and hall_patch:
+                    doc, payload = unpack(patch)
+                    binary = bytearray(payload)
+                    (node,) = doc['nodes']
+                    hall_compression = optimize_node(doc, binary, node, far=True)
+                    if hall_compression:
+                        patch = pack(doc, binary)
                 patch, stats = replace_in_chunk(
                     original if far else near_path.read_bytes(),
                     zone,
@@ -364,6 +384,8 @@ def main():
                     patch,
                     far=far,
                 )
+                if hall_compression:
+                    stats['hallCompression'] = hall_compression
                 diagnostics[f'{zone}-{"far" if far else "near"}'] = stats
             if far:
                 current = splice_nodes(current, patch, {zone})

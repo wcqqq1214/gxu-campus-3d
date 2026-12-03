@@ -163,20 +163,38 @@ def _elevation(
                 paintmat,
             )
             surface.rect(patch, bay_left, bay_right, hi, floor + step, 0, paintmat)
-            pocket(
-                surface,
-                patch,
-                bay_left,
-                bay_right,
-                lo,
-                hi,
-                0.96 if kind == 'loggia' else 0.22,
-                ivory if surface.kind == 'red_bays' and kind == 'loggia' else paintmat,
-                glass,
-                frame,
-                kind,
-                detail,
-            )
+            if surface.kind == 'east27':
+                from east27_residence import dorm_window
+
+                dorm_window(
+                    surface,
+                    patch,
+                    bay_left,
+                    bay_right,
+                    lo,
+                    hi,
+                    glass,
+                    frame,
+                    paintmat,
+                    detail,
+                )
+            else:
+                pocket(
+                    surface,
+                    patch,
+                    bay_left,
+                    bay_right,
+                    lo,
+                    hi,
+                    0.96 if kind == 'loggia' else 0.22,
+                    ivory
+                    if surface.kind == 'red_bays' and kind == 'loggia'
+                    else paintmat,
+                    glass,
+                    frame,
+                    kind,
+                    detail,
+                )
             cursor = bay_right
         surface.rect(patch, cursor, right, panel_bottom, floor + step, 0, paintmat)
 

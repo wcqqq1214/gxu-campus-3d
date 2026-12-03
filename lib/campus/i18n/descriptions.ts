@@ -4,6 +4,8 @@ export const englishDescriptions: Record<string, string> = {
     'Yueya Lake wraps around three sides of this east campus peninsula. The wings of Zhixing Academy enclose a courtyard.',
   'north-campus-north-gate':
     'On the north side of Xiuxiang Avenue, the former Xingjian East Gate leads into the North Campus teaching area. Globe lamps top the gateposts, with a single-storey guardhouse on the east side.',
+  'east-campus-north-gate':
+    'On the south side of Xiuxiang Avenue, just east of Student Residence Hall East 29, a pair of beige capped piers frames two metal gate leaves.',
   'north-public-gate':
     'Two stone pillars mark the Nongyuan Road entrance north of the West Campus tennis centre. Just inside, vehicles pass on either side of a guard booth on the central island.',
   'donggao-gate':
@@ -15,7 +17,7 @@ export const englishDescriptions: Record<string, string> = {
   'south-side-gate':
     'A functional entrance beside the Xueyuan Building on Daxue East Road, with divided vehicle lanes, a central checkpoint and pedestrian passages toward the light industry precinct.',
   library:
-    'Stepped wings frame quiet reading courtyards, clad in blue-green glass and pale walls with open white roof frames.',
+    'Side wings link the north and south buildings around an open-air courtyard. Blue-green glazing and pale walls sit beneath open white roof frames.',
   huixue:
     'A campus hall for performances and cultural events, with dark pitched roofs and colonnades in the university’s traditional style.',
   auditorium:
@@ -27,7 +29,7 @@ export const englishDescriptions: Record<string, string> = {
   'teaching-six':
     'A large teaching complex on the east campus, built around three enclosed courtyards linked by corridors with entrances on all four sides.',
   'teaching-two':
-    'Also known as Nanning Building, this long teaching block on the west campus features regular rows of windows.',
+    'Nanning Building stands on the west campus. Pink galleries meet the classroom windows on its south face. Its name runs vertically down the pale west end wall.',
   laboratory:
     'A large laboratory building along the southern campus axis behind the South Gate, with a stepped front facade.',
   computer:
