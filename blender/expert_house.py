@@ -275,17 +275,59 @@ def hall_wall(length, p, near, *, entry=False):
     if entry:
         x = length / 2
         m.box(x, -1.50, 4.53, 9.15, 3.05, 0.62, p['Metal'])
-        for dx in (-3.88, 3.88):
-            m.box(x + dx, -2.72, 2.36, 0.46, 0.46, 3.74, p['Edge'])
-        for i in range(3):
-            m.box(
-                x,
-                -0.80 - i * 0.34,
-                0.5 - i * 0.15 - 0.075,
-                8.35,
-                1.60 + i * 0.68,
-                0.15,
+        # The parking forecourt at the outer tread is 0.248 m below the
+        # building datum. Keep the photographed stair run and the door sill.
+        grade, threshold = -0.248, 0.60
+        rise = (threshold - grade) / 5
+        left, right = x - 4.175, x + 4.175
+        bottom = grade - 0.04
+        front = -2.96
+        m.face(
+            [
+                (left, 0, bottom),
+                (right, 0, bottom),
+                (right, front, bottom),
+                (left, front, bottom),
+            ],
+            p['Base'],
+        )
+        previous = bottom
+        for i in range(5):
+            back = front + 0.34 if i < 4 else 0.0
+            top = grade + (i + 1) * rise
+            panel(m, left, right, previous, top, front, p['Base'])
+            m.face(
+                [
+                    (left, front, top),
+                    (right, front, top),
+                    (right, back, top),
+                    (left, back, top),
+                ],
                 p['Base'],
+            )
+            for side, direction in ((left, -1), (right, 1)):
+                cheek = [
+                    (side, front, bottom),
+                    (side, back, bottom),
+                    (side, back, top),
+                    (side, front, top),
+                ]
+                m.face(cheek[::direction], p['Base'])
+            previous, front = top, back
+        # Each canopy post straddles the first two treads. Seat the whole
+        # footprint down to the lower tread while preserving its roof joint.
+        foot = grade + rise
+        head = 4.23
+        for dx in (-3.88, 3.88):
+            m.box(
+                x + dx,
+                -2.72,
+                (head + foot) / 2,
+                0.46,
+                0.46,
+                head - foot,
+                p['Edge'],
+                bottom=False,
             )
     return m
 

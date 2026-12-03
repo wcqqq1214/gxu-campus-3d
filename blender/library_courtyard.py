@@ -359,6 +359,9 @@ def library_court(court, z, colors, detail, cap, north_roof):
             0.11,
             'libraryTrim',
         )
+    stair_turn_y = floors[0]['edgeY'] + 3.7
+    landing_y = stair_turn_y - 0.70
+    landing_depth = 1.42
     for i, row in enumerate(floors):
         level, edge, rear = row['floor'], row['edgeY'], row['glassY']
         top = floors[i + 1]['soffit'] if i + 1 < len(floors) else court['topSoffit']
@@ -392,7 +395,9 @@ def library_court(court, z, colors, detail, cap, north_roof):
                 x = wall + side * 0.91
                 intervals = [(edge, y_end)]
                 if i == 0:
-                    intervals = [(edge, edge + 3.4), (edge + 9.0, y_end)]
+                    # Clear the whole half-landing, including the end rail post.
+                    deck_end = landing_y - landing_depth / 2 - 0.10
+                    intervals = [(edge, deck_end), (edge + 9.0, y_end)]
                 for a, b in intervals:
                     if b - a < 0.2:
                         continue
@@ -430,7 +435,7 @@ def library_court(court, z, colors, detail, cap, north_roof):
         high = floors[0]['floor']
         half = (high - low) / 2
         run, width_stair, steps = 4.36, 1.50, 15
-        turn, start = edge + 3.7, edge + 3.7 + run
+        turn, start = stair_turn_y, stair_turn_y + run
         for lane in range(2):
             cx = x + sign * (0.5 - lane) * 1.63
             for j in range(steps):
@@ -461,7 +466,9 @@ def library_court(court, z, colors, detail, cap, north_roof):
                 for t in (0, 0.5, 1):
                     px, py, pz = (a[k] + (b[k] - a[k]) * t for k in range(3))
                     block(px, py, pz - z - 0.5, 0.05, 0.05, 1.0, 'metal')
-        block(x, turn - 0.70, low + half - 0.16, 3.15, 1.42, 0.32, 'libraryStone')
+        block(
+            x, landing_y, low + half - 0.16, 3.15, landing_depth, 0.32, 'libraryStone'
+        )
         upper_end = edge + 9.0
         block(
             x - sign * 0.815,
