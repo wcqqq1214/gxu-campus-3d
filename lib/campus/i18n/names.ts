@@ -432,6 +432,11 @@ export const campusNames: Record<string, readonly [string, string]> = {
     '南楼十一层主体',
     'South Building Eleven-Storey Main Volume',
   ],
+  南楼庭院退台1: ['南楼庭院退台1', 'South Building Courtyard Terrace 1'],
+  南楼庭院退台2: ['南楼庭院退台2', 'South Building Courtyard Terrace 2'],
+  南楼庭院退台3: ['南楼庭院退台3', 'South Building Courtyard Terrace 3'],
+  南楼庭院退台4: ['南楼庭院退台4', 'South Building Courtyard Terrace 4'],
+  南楼庭院退台5: ['南楼庭院退台5', 'South Building Courtyard Terrace 5'],
   '首层及夹层 · 北侧退进门厅': [
     '首层及夹层 北侧退进门厅',
     'Ground Floor and Mezzanine, Recessed North Lobby',

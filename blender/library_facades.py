@@ -13,92 +13,48 @@ def exterior_evidence():
     return json.loads(file.read_text(encoding='utf-8'))
 
 
-def entrance_towers(cx, face, outward, z, C, north, detail):
-    """The solid stair-like masses end in a short window band and a flared cap."""
-    mesh = Mesh()
-    stone, trim, glass = (C[k] for k in ('libraryStone', 'libraryTrim', 'libraryGlass'))
-    # Widths relative to the entrance bays in the 2019 panoramas / 2020 photo.
-    offset, width, top = (16.8, 7.7, 22.8) if north else (14.0, 8.2, 23.0)
-    depth = 4.0 if north else 4.7
-    for sign in (-1, 1):
-        x = cx + sign * offset
-        y = face + outward * (depth / 2 - 0.55)
-        skin = y + outward * depth / 2
-        mesh.box(x, y, z + (top - 2.1) / 2, width, depth, top - 2.1, stone)
-        for j in (-1, 1):
-            mesh.box(
-                x + j * width * 0.30,
-                skin + outward * 0.06,
-                z + 3.45,
-                0.68,
-                0.10,
-                2.0,
-                glass,
-            )
-        mesh.box(x, y, z + top - 1.05, width - 0.28, depth - 0.25, 2.1, stone)
-        for j in range(3):
-            wx = x + (j - 1) * width * 0.27
-            mesh.box(
-                wx,
-                skin - outward * 0.08,
-                z + top - 1.1,
-                width * 0.21,
-                0.12,
-                1.42,
-                glass,
-            )
-            if detail:
-                mesh.box(wx, skin, z + top - 1.05, width * 0.21, 0.10, 0.14, trim)
-                mesh.box(wx, skin, z + top - 1.1, 0.11, 0.10, 1.42, trim)
-
-        # Tapered soffit visible from below, with a thin flat fascia on top.
-        def corners(w, dep, h):
-            return [
-                (x + sx * w / 2, y + sy * dep / 2, z + h)
-                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
-            ]
-
-        low = corners(width + 0.4, depth + 0.5, top)
-        high = corners(width + 2.9, depth + 2.8, top + 0.62)
-        mesh.face(low[::-1], trim)
-        for k in range(4):
-            j = (k + 1) % 4
-            mesh.face([low[k], low[j], high[j], high[k]], trim)
-        mesh.box(x, y, z + top + 0.71, width + 2.9, depth + 2.8, 0.18, trim)
-    return mesh
-
-
 def south_screen(cx, face, z, C, detail):
     """Tall glazed center, single pale frame and pierced transverse fascia."""
     mesh = Mesh()
     glass, trim, metal = (C[k] for k in ('glass', 'libraryTrim', 'libraryMullion'))
-    width = 22.4
-    mesh.box(cx, face - 0.18, z + 18.4, width, 0.23, 34.6, glass)
+    width = 27.4
+    screen_bottom, screen_top = 10.4, 46.95
+    screen_mid = (screen_bottom + screen_top) / 2
+    screen_h = screen_top - screen_bottom
+    mesh.box(cx, face - 0.18, z + screen_mid, width, 0.23, screen_h, glass)
     for j in range(1, 18 if detail else 9):
         count = 18 if detail else 9
         mesh.box(
             cx - width / 2 + j * width / count,
             face - 0.35,
-            z + 18.4,
+            z + screen_mid,
             0.065,
             0.11,
-            34.6,
+            screen_h,
             metal,
         )
     for j in range(1, 23 if detail else 12):
         count = 23 if detail else 12
-        mesh.box(cx, face - 0.35, z + 1.1 + j * 34.6 / count, width, 0.11, 0.075, metal)
+        mesh.box(
+            cx,
+            face - 0.35,
+            z + screen_bottom + j * screen_h / count,
+            width,
+            0.11,
+            0.075,
+            metal,
+        )
     for sx in (-1, 1):
-        mesh.box(cx + sx * 6.0, face - 0.5, z + 22.6, 0.58, 0.19, 25.5, trim)
-    mesh.box(cx, face - 0.5, z + 35.2, 12.55, 0.19, 0.55, trim)
-    for level in (19.0, 19.85, 20.7):
+        mesh.box(cx + sx * 7.64, face - 0.5, z + 28.4, 0.58, 0.19, 36.5, trim)
+    mesh.box(cx, face - 0.5, z + 46.4, 15.85, 0.19, 0.55, trim)
+    for level in (23.2, 24.2, 25.2):
         mesh.box(cx, face - 1.25, z + level, 21, 0.42, 0.23, trim)
     for j in range(24 if detail else 14):
         count = 24 if detail else 14
         mesh.box(
             cx - 10.35 + j * 20.7 / (count - 1),
             face - 1.25,
-            z + 19.85,
+            z + 24.2,
             0.23,
             0.42,
             1.9,
@@ -107,82 +63,12 @@ def south_screen(cx, face, z, C, detail):
     return mesh
 
 
-def end_wall(a, b, length, angle, nx, ny, height, floors, z, C, detail):
-    """The lower end walls have punched lights. Upper corner windows wrap the ends."""
-    mesh = Mesh()
-    dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-
-    def pane(t, out, level, width, depth, h, mat):
-        mesh.box(
-            a[0] + dx * t + nx * out,
-            a[1] + dy * t + ny * out,
-            z + level,
-            width,
-            depth,
-            h,
-            C[mat],
-            angle,
-        )
-
-    floor = height / floors
-    for f in range(floors):
-        zz = (f + 0.53) * floor
-        for i in range(7):
-            t = (i + 0.5) * length / 7
-            # The center spine and lower half are predominantly solid stone.
-            if f < floors // 2 or i in (2, 3, 4):
-                pane(t, 0.08, zz, length / 7 * 0.46, 0.13, floor * 0.55, 'libraryGlass')
-            elif i in (0, 5):
-                t += length / 14
-                pane(
-                    t,
-                    0.10,
-                    zz,
-                    2 * length / 7 - 0.32,
-                    0.16,
-                    floor * 0.69,
-                    'libraryGlass',
-                )
-                pane(
-                    t,
-                    0.20,
-                    zz - floor * 0.40,
-                    2 * length / 7,
-                    0.46,
-                    0.22,
-                    'libraryStone',
-                )
-                if detail:
-                    for j in (-1, 0, 1):
-                        pane(
-                            t + j * length / 14,
-                            0.23,
-                            zz,
-                            0.08,
-                            0.10,
-                            floor * 0.69,
-                            'libraryMullion',
-                        )
-        if detail:
-            for i in (2, 4):
-                pane(
-                    (i + 0.5) * length / 7,
-                    0.16,
-                    zz + 0.12,
-                    length / 7 * 0.46,
-                    0.12,
-                    0.07,
-                    'libraryMullion',
-                )
-    return mesh
-
-
 def roof_grid(cx, cy, width, depth, base, z, C, detail, notch=False):
     """Open two-way grid. The south court cuts a shallow notch in its north edge."""
     m = Mesh()
     mat = C['libraryTrim']
     height = 3.5
-    cols, rows = 12, 4
+    cols, rows = (10, 4) if notch else (12, 4)
     vx = width / cols
     vy = depth / rows
     bottom = z + base
@@ -229,89 +115,16 @@ def roof_grid(cx, cy, width, depth, base, z, C, detail, notch=False):
             m.box(
                 cx - width / 2 + i * vx, y, bottom + height / 2, 0.58, 0.65, height, mat
             )
-    if detail:
-        m.box(cx, cy - depth / 2, beam + 0.30, width + 1.0, 0.89, 0.13, mat)
-    return m
-
-
-def upper_wing_caps(cx, z, C, detail):
-    """North gallery panorama: projecting eaves join a short band of strip lights."""
-    m = Mesh()
-    trim = C['libraryTrim']
-    glass = C['libraryGlass']
-    for sign in (-1, 1):
-        x = cx + sign * 25.4
-        for edge in (26.4, 36.5):
-            m.box(x, edge, z + 25.15, 26.5, 1.25, 0.55, trim)
-            m.box(x, edge, z + 25.50, 27.6, 1.63, 0.16, trim)
-            for offset in (-11.6, -5.8, 0, 5.8, 11.6):
-                m.box(x + offset, edge, z + 24.28, 0.46, 0.56, 1.56, trim)
-        for dx in (-12.8, 12.8):
-            m.box(x + dx, 31.45, z + 25.15, 1.12, 10.1, 0.55, trim)
-        outer = x + sign * 4.2
-        y = 36.1 if sign < 0 else 36.99
-        # Thin horizontal stone courses visible at the top of either forward wing.
-        for h in (20.90, 21.66, 22.42):
-            m.box(outer, y + 0.12, z + h, 15.75, 0.22, 0.42, glass)
-            m.box(outer, y + 0.20, z + h - 0.29, 15.85, 0.35, 0.19, trim)
-    return m
-
-
-def masonry_windows(a, b, length, angle, nx, ny, h, floors, z, C, detail):
-    """Bands of punched lights between glazed bays on the outer frontal wings."""
-    m = Mesh()
-    dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-
-    def box(t, out, zz, width, depth, height, mat):
-        m.box(
-            a[0] + t * dx + nx * out,
-            a[1] + t * dy + ny * out,
-            z + zz,
-            width,
-            depth,
-            height,
-            mat,
-            angle,
-        )
-
-    face = C['libraryStone']
-    glass = C['glass'] if ny < 0 else C['libraryGlass']
-    bay = length / 4
-    fh = h / floors
-    for f in range(floors):
-        zz = (f + 0.55) * fh
-        for j in range(4):
-            t = (j + 0.5) * bay
-            width = bay * 0.93
-            box(t, 0.10, zz, width, 0.14, fh * 0.61, glass)
-            if j in (1, 2):
-                for frac in (-0.36, 0.36):
-                    box(t + frac * width, 0.215, zz, 0.20, 0.14, fh * 0.63, face)
-                box(t, 0.215, zz + 0.18 * fh, width, 0.14, 0.17, face)
-                if detail:
-                    box(t, 0.215, zz - 0.17 * fh, width, 0.14, 0.15, face)
-                    for frac in (-0.17, 0.17):
-                        box(
-                            t + frac * width,
-                            0.215,
-                            zz + 0.23 * fh,
-                            0.14,
-                            0.14,
-                            0.14 * fh,
-                            face,
-                        )
-            elif detail:
-                for off in (-0.23, 0, 0.23):
-                    box(
-                        t + off * width,
-                        0.20,
-                        zz,
-                        0.055,
-                        0.11,
-                        fh * 0.61,
-                        C['libraryMullion'],
-                    )
-        box(length / 2, 0.16, zz - 0.36 * fh, length, 0.32, 0.18, C['libraryTrim'])
+    # The western aerial clearly shows a light panel field inset from the outer beams.
+    # Individual roof material and transparency remain estimates.
+    for j in range(rows):
+        for i in range(cols):
+            if notch and j == rows - 1 and 2 <= i < cols - 2:
+                continue
+            x = cx - width / 2 + (i + 0.5) * vx
+            y = cy - depth / 2 + (j + 0.5) * vy
+            m.box(x, y, beam - 0.055, vx - 0.29, vy - 0.29, 0.095, C['librarySkylight'])
+    m.box(cx, cy - depth / 2, beam + 0.30, width + 1.0, 0.89, 0.13, mat)
     return m
 
 
@@ -332,8 +145,8 @@ def canopy_ends(cx, face, outward, z, C, north):
     return mesh
 
 
-def west_window_bays(a, b, length, angle, nx, ny, height, floors, z, C, detail):
-    """Two upper oriels flank a recessed spine. +out points west from the OSM wall."""
+def end_window_bays(a, b, length, angle, nx, ny, height, floors, z, C, detail):
+    """Two upper oriels flank a recessed spine. +out follows each end-wall normal."""
     mesh = Mesh()
     dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
     floor_height = height / floors
@@ -529,75 +342,6 @@ def west_window_bays(a, b, length, angle, nx, ny, height, floors, z, C, detail):
             0.13,
             C['libraryTrim'],
         )
-    return mesh
-
-
-def west_side_wall(a, b, length, angle, nx, ny, height, floors, z, C, detail):
-    """Long return seen from the southwest; two pierced stone bays between dark windows."""
-    mesh = Mesh()
-    start, end = sorted((a, b), key=lambda v: v[0])
-    dx, dy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
-
-    def face(t, out, level, width, depth, h, mat):
-        mesh.box(
-            start[0] + dx * t + nx * out,
-            start[1] + dy * t + ny * out,
-            z + level,
-            width,
-            depth,
-            h,
-            mat,
-            angle,
-        )
-
-    glass = C['glass']
-    frame = C['libraryMullion']
-    profile = exterior_evidence()['westEnds']
-    upper_courses = profile['northUpperCourses' if floors == 6 else 'southUpperCourses']
-    fh = height / floors
-    for f in range(floors):
-        sill = f * fh
-        zwin = sill + fh * 0.70
-        # At upper levels the first four metres are supplied by the west oriel.
-        first = 4 if f >= floors - upper_courses else 0
-        for left, right in ((first, length * 0.40), (length * 0.80, length)):
-            if right <= left:
-                continue
-            width = right - left
-            face((left + right) / 2, 0.105, zwin, width, 0.14, fh * 0.59, glass)
-            if detail:
-                for j in range(1, max(2, round(width / 1.4))):
-                    t = left + j * width / max(2, round(width / 1.4))
-                    face(t, 0.205, zwin, 0.065, 0.10, fh * 0.59, frame)
-        # The photograph shows pale masonry between these punched panes. Build
-        # separate glazing islands; omitting thin dividers in the far LOD keeps
-        # the same negative space between islands.
-        for j in range(3):
-            center = length * (0.40 + (j + 0.5) * 0.40 / 3)
-            unit = length * 0.40 / 3
-            face(center, 0.10, zwin, unit * 0.45, 0.13, fh * 0.39, glass)
-            for side in (-1, 1):
-                face(
-                    center + side * unit * 0.355,
-                    0.10,
-                    zwin,
-                    unit * 0.13,
-                    0.13,
-                    fh * 0.46,
-                    glass,
-                )
-            if detail:
-                for k in (-1, 1):
-                    face(
-                        center,
-                        0.10,
-                        zwin + k * fh * 0.245,
-                        unit * 0.45,
-                        0.13,
-                        fh * 0.06,
-                        glass,
-                    )
-        face(length / 2, 0.12, sill + 0.21 * fh, length, 0.28, 0.11, C['libraryTrim'])
     return mesh
 
 

@@ -8,7 +8,7 @@ import {
   landmarkBox,
   entranceBox,
 } from '../lib/campus/camera.ts';
-import { Vector3 } from 'three';
+import { ShapeUtils, Vector2, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -333,7 +333,48 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
     Math.abs((library.architecture.angle * 180) / Math.PI - 11.615) < 0.01,
   );
   const parts = library.architecture.parts;
-  assert.equal(parts.length, 5);
+  assert.equal(parts.length, 10);
+  const terraces = [46, 42, 38, 34, 30].map((height, i) => {
+    const part = parts.find((p) => p.name === `南楼庭院退台${i + 1}`);
+    assert.ok(part);
+    assert.equal(part.height, height);
+    const ys = part.polygons[0][0].map((point) => point[1]);
+    return [Math.min(...ys), Math.max(...ys)];
+  });
+  for (let i = 0; i < terraces.length; i++) {
+    const [south, north] = terraces[i];
+    assert.ok(north > south + 1);
+    if (i > 0) assert.ok(Math.abs(south - terraces[i - 1][1]) < 1e-6);
+  }
+  // Test positive-area triangle overlap in the same local metre frame.
+  // Shared edges between the court and roof sections are expected.
+  const { origin, angle } = library.architecture;
+  assert.equal(library.polygons[0].length, 2);
+  const court = library.polygons[0][1].slice(0, -1).map(([x, y]) =>
+    new Vector2(x - origin[0], y - origin[1]).rotateAround(new Vector2(), -angle),
+  );
+  const courtTriangles = ShapeUtils.triangulateShape(court, []).map((ids) => ids.map((i) => court[i]));
+  assert.ok(courtTriangles.length > 0);
+  function disjoint(a, b) {
+    return [a, b].some((triangle) => triangle.some((p, i) => {
+      const q = triangle[(i + 1) % 3];
+      const axis = new Vector2(q.y - p.y, p.x - q.x).normalize();
+      const u = a.map((v) => v.dot(axis)), v = b.map((v) => v.dot(axis));
+      return Math.min(Math.max(...u), Math.max(...v)) -
+        Math.max(Math.min(...u), Math.min(...v)) <= 1e-5;
+    }));
+  }
+  for (const part of parts) {
+    part.polygons.forEach((rings, i) => {
+      const points = rings.flatMap((r) => r.slice(0, -1).map(([x, y]) => new Vector2(x, y)));
+      const indices = part.triangles[i];
+      assert.ok(indices.length >= 3);
+      for (let j = 0; j < indices.length; j += 3) {
+        const triangle = indices.slice(j, j + 3).map((k) => points[k]);
+        assert.ok(courtTriangles.every((ct) => disjoint(ct, triangle)), part.name);
+      }
+    });
+  }
   const ringArea = (ring) =>
     ring
       .slice(1)

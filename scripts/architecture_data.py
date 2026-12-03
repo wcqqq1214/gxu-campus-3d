@@ -50,13 +50,34 @@ def architectural_envelope(b):
         # two strips less than 6 cm thick at the height of the south tower.
         cut = -0.1
         link = box(-100, -6.85, 100, cut).union(box(-32, -12.1, 35.5, cut))
+        court_recess = box(-11.7, -20.7, 15.3, -12.1)
         regions = [
-            ('北楼中央阅览区', box(-13.38, cut, 12.30, 100), 27, 6),
-            ('北楼西翼', box(-100, cut, -13.38, 100), 23.5, 6),
-            ('北楼东翼', box(12.30, cut, 100, 100), 23.5, 6),
-            ('内院两侧连廊', link, 23.5, 6),
-            ('南楼十一层主体', box(-100, -100, 100, cut).difference(link), 36, 11),
+            ('北楼中央阅览区', box(-13.38, cut, 12.30, 100), 27.4, 6),
+            ('北楼西翼', box(-100, cut, -13.38, 100), 27.2, 6),
+            ('北楼东翼', box(12.30, cut, 100, 100), 27.2, 6),
+            ('内院两侧连廊', link, 26.0, 6),
+            (
+                '南楼十一层主体',
+                box(-100, -100, 100, cut).difference(link).difference(court_recess),
+                48.23,
+                11,
+            ),
         ]
+        # The central north-facing bays of the extension step down into the
+        # court. The footprints are disjoint vertical strips, preserving both
+        # the measured plan union and the real open court through the LODs.
+        for i, (south, north, top, levels) in enumerate(
+            (
+                (-20.7, -19.5, 46.0, 10),
+                (-19.5, -17.6, 42.0, 10),
+                (-17.6, -15.7, 38.0, 9),
+                (-15.7, -13.9, 34.0, 8),
+                (-13.9, -12.1, 30.0, 7),
+            )
+        ):
+            regions.append(
+                (f'南楼庭院退台{i + 1}', box(-11.7, south, 15.3, north), top, levels)
+            )
         parts = []
         for name, region, height, levels in regions:
             part = pack(local.intersection(region), name, height)
@@ -84,7 +105,7 @@ def architectural_envelope(b):
                 'librarySeats2024',
                 'libraryOpening',
             ],
-            'heightBasis': '南楼十一层据 2014 建设资料，2024 在用九、十层交叉核对；北楼六层据校方开放区域。36/27/23.5 米高度及连廊分区按照片估算，非实测。',
+            'heightBasis': '南楼十一层据 2014 建设资料，2024 在用九、十层交叉核对；北楼六层据校方开放区域。二期建筑总高52.1米据承建方竣工报道；南楼主体檐下、北楼翼部与连廊各段高度依实拍比例估算。',
             'orientationBasis': '北侧时光之门同框照片约束北立面，南楼位于原馆以南；保留 OSM 外环与内院。',
         }
     else:

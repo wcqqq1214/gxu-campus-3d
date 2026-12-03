@@ -4,6 +4,7 @@ import campus_offices
 import east_graduate_residence
 import east_north_buildings
 import faculty_residences
+import library_east_pair
 import old_high_housing
 import stand_neighbour_detail
 import student_residences
@@ -16,6 +17,7 @@ from yucai_plaza import pavilions
 SURVEYED = {
     fid: module.build
     for module in (
+        library_east_pair,
         stand_neighbour_detail,
         teaching_classrooms,
         teaching_two_three,

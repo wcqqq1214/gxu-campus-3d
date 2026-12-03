@@ -14863,17 +14863,49 @@
           "t": 0.5,
           "width": 2.2,
           "primary": true
+        },
+        {
+          "id": "north-wing-door",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 1,
+          "t": 0.125,
+          "width": 1.92,
+          "primary": false
         }
       ],
       "evidence": {
         "entrances": {
           "status": "estimated",
           "sourceRefs": [
-            "animalResearchStreet"
+            "animalResearchStreet",
+            "libEastStepNorthDoor"
           ],
-          "note": "西侧雨棚下可见门洞。门轴、门宽与主次仍待挂牌照核对。"
+          "note": "2019 西侧雨篷下可见门洞，2016 北站见东北翼北面西端一组双扇门。门轴、宽度估计，沿用西端为主入口。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastStepFront",
+            "libEastStepEnd",
+            "libEastStepBack",
+            "libEastStepNorthDoor"
+          ],
+          "note": "依据层数、可见门高及墙身比例估计最高女儿墙，自模型楼基计。"
+        },
+        "facade": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastStepFront",
+            "libEastStepEnd",
+            "libEastStepBack",
+            "libEastStepNorthDoor",
+            "libraryEastPairRoof2025"
+          ],
+          "note": "临路翼两层粉砖上覆浅色金属层，四扇上悬窗，台阶式后退接三层粉砖翼。照片树遮部位仅沿用可见构造，未实测各层。"
         }
-      }
+      },
+      "height": 10.24
     },
     "relation/11970573": {
       "name": "育林楼",
@@ -18297,6 +18329,59 @@
           "note": "开放雨棚自身无门。"
         }
       }
+    },
+    "way/759140885": {
+      "footprintRevision": "3ac11bc82c0d0112d7cc551f23c2a8f2340d30c44bf55e95421b6a075f2ae837",
+      "entrances": [
+        {
+          "id": "west-stair",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 3,
+          "t": 0.6,
+          "width": 2.4,
+          "primary": true
+        },
+        {
+          "id": "east-terrace",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 1,
+          "t": 0.35,
+          "width": 1.95,
+          "primary": false
+        }
+      ],
+      "evidence": {
+        "entrances": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite"
+          ],
+          "note": "西端弧形梯间可见门扇和短坡，东端低弧平台下可见玻璃门。门心映射至相邻主墙；宽度与主次估计。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite",
+            "libEastRectNorth"
+          ],
+          "note": "依据层数、可见门高及墙身比例估计最高女儿墙，自模型楼基计。"
+        },
+        "facade": {
+          "status": "estimated",
+          "sourceRefs": [
+            "libEastRectStair",
+            "libEastRectOpposite",
+            "libEastRectNorth",
+            "libraryEastPairRoof2025"
+          ],
+          "note": "两层水平分段，西端白色弧梯、东端低平台。照片树遮部位仅沿用可见构造，未实测各层。"
+        }
+      },
+      "height": 7.52
     }
   }
 }
