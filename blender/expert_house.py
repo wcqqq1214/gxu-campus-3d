@@ -45,6 +45,7 @@ def finishes(colors, near):
         for k, c in rgb.items()
     }
     if near:
+        out['PostFoot'] = finish(colors, 'ExpertCanopyPost', rgb['Edge'], 0.82)
         for key in ('Wall', 'Stone', 'Base'):
             name = 'Expert' + key + 'Tile'
             tile_material(
@@ -319,13 +320,31 @@ def hall_wall(length, p, near, *, entry=False):
         foot = grade + rise
         head = 4.23
         for dx in (-3.88, 3.88):
+            # Keep the near facade trim on its building-datum Draco grid.
+            # The matching finish below datum has open ends at the joint and stair.
+            shaft_foot = 0.0 if near else foot
+            if near:
+                corners = [
+                    (x + dx + u, -2.72 + v)
+                    for u, v in (
+                        (-0.23, -0.23),
+                        (0.23, -0.23),
+                        (0.23, 0.23),
+                        (-0.23, 0.23),
+                    )
+                ]
+                for a, b in zip(corners, corners[1:] + corners[:1]):
+                    m.face(
+                        [(*a, foot), (*b, foot), (*b, shaft_foot), (*a, shaft_foot)],
+                        p['PostFoot'],
+                    )
             m.box(
                 x + dx,
                 -2.72,
-                (head + foot) / 2,
+                (head + shaft_foot) / 2,
                 0.46,
                 0.46,
-                head - foot,
+                head - shaft_foot,
                 p['Edge'],
                 bottom=False,
             )
