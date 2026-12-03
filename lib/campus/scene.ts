@@ -275,6 +275,7 @@ export function createScene(
     root: dynamic,
     layers,
     landmarks,
+    buildings,
     detailLayer,
     view: () => ({
       manifest,
@@ -332,10 +333,10 @@ export function createScene(
     labels.setLocale(value);
   }
   function updateLabelAnchors(id?: string) {
-    labels.updateAnchors(
-      (key) => details.loaded.get(key) ?? baseRoot?.getObjectByName(key),
-      id,
-    );
+    labels.updateAnchors((key) => {
+      const detail = details.loaded.get(key);
+      return detail?.visible ? detail : baseRoot?.getObjectByName(key);
+    }, id);
   }
   function setHovered(id: string | null) {
     if (hovered === id) return;
@@ -688,10 +689,15 @@ export function createScene(
         key.startsWith('chunk-') ||
         key.startsWith('infra-') ||
         key.startsWith('basketball-bank-');
-      root.visible =
+      const visible =
         details.isWanted(key) &&
         layers[detailLayer(key)] &&
         (!isZone || !modeSmooth);
+      if (root.visible !== visible) {
+        root.visible = visible;
+        if (layers[detailLayer(key)] && key.startsWith('landmark-'))
+          updateLabelAnchors(key.slice('landmark-'.length));
+      }
     }
     if (baseRoot)
       for (const child of baseRoot.children) {

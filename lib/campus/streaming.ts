@@ -38,12 +38,14 @@ export function nearbyChunks<T extends { bounds?: readonly number[] }>(
     );
 }
 
-/** All details share a decoded-byte budget; sports follow roads and buildings. */
+/** Reserve the subject before distributing the remaining decoded-byte budget. */
 export function planDetails(options: {
   foreground?: [string, StreamAsset];
   nearbyLandmark?: [string, StreamAsset];
   foregroundReady: boolean;
   selectedBuildingId?: string | null;
+  targetBlock?: StreamAsset;
+  targetSport?: StreamAsset;
   roads: StreamAsset[];
   buildings: StreamAsset[];
   sports?: StreamAsset[];
@@ -73,13 +75,15 @@ export function planDetails(options: {
     }
     return count;
   };
-  // Reserve space for the selected building before nearby roads and blocks.
+  // An explicitly selected building has priority over the local subject.
   const selectedId = options.selectedBuildingId;
-  const selectedBlock =
+  const block =
     selectedId && !foreground
       ? buildings.find((item) => item.featureIds?.includes(selectedId))
-      : undefined;
-  const reserved = selectedBlock ? append([selectedBlock], 1, 32) : 0;
+      : options.targetBlock;
+  const reserved = block ? append([block], 1, 32) : 0;
+  const court = options.targetSport;
+  const reservedSports = court ? append([court], 1, 32) : 0;
   // Explicit selections have first claim. An automatic landmark must fit.
   if (options.nearbyLandmark) {
     const [key, item] = options.nearbyLandmark;
@@ -92,11 +96,15 @@ export function planDetails(options: {
   const blockLimit = foreground && !foregroundReady ? 1 : 3;
   append(roads.slice(0, 3), 3, 28);
   append(
-    reserved ? buildings.filter((item) => item !== selectedBlock) : buildings,
+    reserved ? buildings.filter((item) => item !== block) : buildings,
     blockLimit - reserved,
     32,
   );
-  append(options.sports ?? [], 2, 32);
+  append(
+    (options.sports ?? []).filter((item) => item !== court),
+    2 - reservedSports,
+    32,
+  );
   return { assets, allocation };
 }
 

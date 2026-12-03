@@ -54,6 +54,7 @@ export function createDetailStreaming({
   root,
   layers,
   landmarks,
+  buildings,
   detailLayer,
   view,
   load,
@@ -69,6 +70,7 @@ export function createDetailStreaming({
   root: THREE.Group;
   layers: Record<LayerKey, boolean>;
   landmarks: Landmark[];
+  buildings: Building[];
   detailLayer: (key: string) => LayerKey;
   view: () => DetailView;
   load: (
@@ -86,6 +88,9 @@ export function createDetailStreaming({
   onReconciled: () => void;
 }) {
   const loaded = new Map<string, THREE.Group>();
+  const buildingBounds = new Map(
+    buildings.map((b) => [b.id, b.modelBounds ?? b.bounds]),
+  );
   const failed = new Map<string, StreamAsset>();
   const wanted = new Set<string>();
   const recentlySelected = new Set<string>();
@@ -144,9 +149,10 @@ export function createDetailStreaming({
     const distance = destinationCamera.distanceTo(destination);
     const near = ranges && (focusing || distance < ranges.regionView);
     let localModel: StreamAsset | undefined;
+    let onLandmark = false;
     const landmarkRange = state.profile.landmarkRange;
     if ((ranges || selected) && distance < landmarkRange.regionView) {
-      for (const { asset: place } of nearbyChunks(
+      for (const { asset: place, distance } of nearbyChunks(
         landmarks,
         x,
         y,
@@ -155,22 +161,18 @@ export function createDetailStreaming({
         if (!ranges && place.id !== selected) continue;
         if (!layers[detailLayer('landmark-' + place.id)]) continue;
         localModel = manifest.landmarks.find((a) => a.id === place.id);
-        if (localModel) break;
+        if (localModel) {
+          onLandmark = distance === 0;
+          break;
+        }
       }
     }
-    // A free pan leaves the sidebar selection intact but moves the subject.
-    // Only its active pivot, a focus flight, or the local subject gets priority.
-    const viewingSelection =
-      focusing || state.subjectPivot || selected === localModel?.id;
-    const buildingBounds =
+    const activePivot = focusing || state.subjectPivot;
+    const selectionBounds =
       state.selectedBuilding?.modelBounds ?? state.selectedBuilding?.bounds;
     // Allow the same four metres around a selected building as its camera framing.
     const viewingBuilding =
-      buildingBounds && distanceToBounds(buildingBounds, x, y) <= 4;
-    const foreground =
-      viewingSelection && layers[detailLayer(currentKey)]
-        ? manifest.landmarks.find((a) => a.id === selected)
-        : undefined;
+      selectionBounds && distanceToBounds(selectionBounds, x, y) <= 4;
     const candidates =
       near && layers.buildings
         ? nearbyChunks(manifest.zones, x, y, ranges.buildingRadius)
@@ -181,6 +183,32 @@ export function createDetailStreaming({
         Number(Boolean(queue.tasks.get(b.asset.id!)?.started)) -
         Number(Boolean(queue.tasks.get(a.asset.id!)?.started)),
     );
+    const sports =
+      ranges && layers.sports && distance < ranges.sportsView
+        ? nearbyChunks(manifest.sports ?? [], x, y, ranges.sportsRadius)
+        : [];
+    const targetSport = sports[0]?.distance === 0 ? sports[0].asset : undefined;
+    // Overlapping chunk envelopes can contain different buildings. Consult
+    // only the member bounds of chunks covering the target, before an off-site landmark.
+    const targetBlock =
+      localModel && !onLandmark && !activePivot && !targetSport
+        ? candidates.find(
+            ({ distance, asset }) =>
+              distance === 0 &&
+              asset.featureIds?.some((id) => {
+                const bounds = buildingBounds.get(id);
+                return bounds && distanceToBounds(bounds, x, y) === 0;
+              }),
+          )?.asset
+        : undefined;
+    // A sidebar selection left by a free pan yields to the subject under the target.
+    const viewingSelection =
+      activePivot ||
+      (selected === localModel?.id && !targetBlock && !targetSport);
+    const foreground =
+      viewingSelection && layers[detailLayer(currentKey)]
+        ? manifest.landmarks.find((a) => a.id === selected)
+        : undefined;
     const plan = planDetails({
       nearbyLandmark:
         localModel && localModel !== foreground
@@ -189,6 +217,8 @@ export function createDetailStreaming({
       foreground: foreground ? [currentKey, foreground] : undefined,
       foregroundReady: loaded.has(currentKey),
       selectedBuildingId: viewingSelection || viewingBuilding ? selected : null,
+      targetBlock,
+      targetSport,
       roads:
         near && layers.roads
           ? nearbyChunks(
@@ -199,12 +229,7 @@ export function createDetailStreaming({
             ).map(({ asset }) => asset)
           : [],
       buildings: candidates.map(({ asset }) => asset),
-      sports:
-        ranges && layers.sports && distance < ranges.sportsView
-          ? nearbyChunks(manifest.sports ?? [], x, y, ranges.sportsRadius).map(
-              ({ asset }) => asset,
-            )
-          : [],
+      sports: sports.map(({ asset }) => asset),
       costs: geometryCosts,
       cap,
     });

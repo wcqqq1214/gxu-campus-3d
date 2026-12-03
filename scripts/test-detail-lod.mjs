@@ -22,34 +22,21 @@ const data = async (name) =>
       new URL('../public/data/' + name + '.json', import.meta.url),
     ),
   );
-const [manifest, landmarks] = await Promise.all([
+const [manifest, landmarks, buildings] = await Promise.all([
   data('models'),
   data('landmarks'),
+  data('buildings'),
 ]);
 const fine = qualityProfile('fine', false, false, 0);
 
-test('全景不取近档，保留侧栏选中平移后按实际目标加载，再回全景不增加请求', async (t) => {
-  const viewport = { width: 1440, height: 900 };
-  const overview = overviewPose(
-    null,
-    { ...viewport, left: 0, top: 0 },
-    viewport,
-  );
-  const view = {
-    manifest,
-    ready: true,
-    selected: null,
-    subjectPivot: false,
-    profile: fine,
-    target: overview.target.clone(),
-    camera: overview.position.clone(),
-  };
+function streamView(t, view) {
   const requests = [];
   const details = createDetailStreaming({
     scene: new Scene(),
     root: new Group(),
     layers: DEFAULT_LAYERS,
     landmarks,
+    buildings,
     // All layers are enabled in this scenario.
     detailLayer: () => 'buildings',
     view: () => view,
@@ -70,6 +57,26 @@ test('全景不取近档，保留侧栏选中平移后按实际目标加载，�
     onFailed() {},
   });
   t.after(() => details.dispose());
+  return { details, requests };
+}
+
+test('全景不取近档，保留侧栏选中平移后按实际目标加载，再回全景不增加请求', async (t) => {
+  const viewport = { width: 1440, height: 900 };
+  const overview = overviewPose(
+    null,
+    { ...viewport, left: 0, top: 0 },
+    viewport,
+  );
+  const view = {
+    manifest,
+    ready: true,
+    selected: null,
+    subjectPivot: false,
+    profile: fine,
+    target: overview.target.clone(),
+    camera: overview.position.clone(),
+  };
+  const { details, requests } = streamView(t, view);
   async function settle() {
     details.reconcile();
     await setImmediate();
@@ -123,6 +130,43 @@ test('全景不取近档，保留侧栏选中平移后按实际目标加载，�
   await lookAt(center('library'), 500);
   assert.equal(requests.length, before);
   assert.equal(details.loaded.size, 0);
+});
+
+test('镜头对准的球场和楼块优先于侧方地标，手选支点或飞行仍优先', (t) => {
+  const court = {
+    x: -419.1,
+    north: -438.75,
+    first: 'basketball-bank-897194442',
+  };
+  const hall = { ...court, selected: 'huixue' };
+  const building = {
+    x: 350.77,
+    north: 208.7,
+    compact: true,
+    first: 'chunk-p0-p0',
+  };
+  for (const pose of [
+    { ...court, x: -449, north: -439 },
+    hall,
+    { ...hall, subjectPivot: true, first: 'landmark-huixue' },
+    { ...hall, focusing: true, first: 'landmark-huixue' },
+    building,
+    { ...building, selected: 'student-center' },
+  ]) {
+    const { details, requests } = streamView(t, {
+      ready: true,
+      manifest,
+      selected: pose.selected ?? null,
+      subjectPivot: Boolean(pose.subjectPivot),
+      profile: pose.compact
+        ? qualityProfile('fine', true, false, 1)
+        : qualityProfile('auto', false, false, 1),
+      target: new Vector3(pose.x, 4, -pose.north),
+      camera: new Vector3(pose.x, 224, -pose.north),
+    });
+    details.reconcile(pose.focusing);
+    assert.equal(requests[0], pose.first);
+  }
 });
 
 test('700 米处的树木分区显示近模板，远处分区使用远模板', async (t) => {
