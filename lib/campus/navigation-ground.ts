@@ -117,7 +117,7 @@ export function createNavigationGround(floorY: number) {
         if (!(mesh instanceof Mesh)) return;
         let owner: Object3D | null = mesh;
         while (owner && !owner.userData.layer) owner = owner.parent;
-        if (owner?.userData.layer !== 'terrain') return;
+        if (!['terrain', 'navigation'].includes(owner?.userData.layer)) return;
         const tree = new MeshBVH(mesh.geometry, { indirect: true });
         const world = mesh.matrixWorld.clone();
         const box = tree.getBoundingBox(new Box3()).applyMatrix4(world);

@@ -2,6 +2,11 @@
   "checkedAt": "2026-11-28",
   "basis": "User-approved bilingual naming table; display overrides do not change source geometry or assert current building occupancy.",
   "sources": {
+    "yucaiPavilionCleaning": [
+      "育才广场凉亭保洁",
+      "https://ghjjc.gxu.edu.cn/info/1046/3419.htm",
+      "校方图注使用育才广场凉亭，未分别命名。"
+    ],
     "facultyHousingPlan": [
       "广西大学教师集资房总平面图",
       "https://www.gxu.edu.cn/info/1364/30562.htm",
@@ -364,6 +369,16 @@
     ]
   },
   "entries": {
+    "育才广场西亭": {
+      "status": "项",
+      "sources": ["yucaiPavilionCleaning"],
+      "note": "项目方位描述名。时光轴以西，OSM way/1502374550；中英文均按位置区分。"
+    },
+    "育才广场东亭": {
+      "status": "项",
+      "sources": ["yucaiPavilionCleaning"],
+      "note": "项目方位描述名。时光轴以东，OSM way/1502374551；中英文均按位置区分。"
+    },
     "东校园教师集资房7号楼": {
       "status": "项",
       "sources": ["facultyHousingPlan"],

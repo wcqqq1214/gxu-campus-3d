@@ -344,6 +344,8 @@ export const campusNames: Record<string, readonly [string, string]> = {
   明月湖: ['明月湖', 'Mingyue Lake'],
   友谊园: ['友谊园', 'Youyi Garden'],
   小树林: ['小树林', 'Grove'],
+  育才广场西亭: ['育才广场西亭', 'Yucai Square West Pavilion'],
+  育才广场东亭: ['育才广场东亭', 'Yucai Square East Pavilion'],
   育才广场: ['育才广场', 'Yucai Square'],
   花卉公园: ['花卉公园', 'Huahui Park'],
   '广西大学 · 大学东路主校区': [

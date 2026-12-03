@@ -6,7 +6,7 @@
 
 | 内容 | 位置与用途 |
 | --- | --- |
-| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门与西菜市场的独立可编辑网格随仓库保存在 `blender/assets/`。 |
+| 可编辑源模型 | 本地 `blender/gxu-campus.blend`（不纳入 Git，未提供 Release 下载），仅增量建模或核验源模型时需要，网页开发与常规测试不依赖它；西门、西菜市场与育才广场的独立可编辑网格随仓库保存在 `blender/assets/`。 |
 | 建模规则与参数 | `blender/`、`scripts/`、`data/`，随代码库管理。 |
 | 网页发布资产 | `public/models/`、`public/data/`。模型与清单须成套更新；迭代候选留在 `work/`，验收确认后再一次性提交。 |
 | 本地工作产物 | `work/`（不纳入 Git）。参考资料、候选模型、基准数据、截图报告和归档统一放在此处，不另建 `output/`、`outputs/` 等顶层目录。 |
@@ -73,6 +73,19 @@ npm run data:restore
 work/venv/bin/python scripts/prepare_geodata.py
 npm run models:build
 ```
+
+### 育才广场与综合实验大楼南台阶
+
+广场从南门内的旧四柱、圆校徽向北，经四处书页地雕，到综合实验大楼南侧的前梯和中央门洞。楼心距现南门中心约 338 m。马君武雕像位于广场西北侧园内。校方路线把西体育馆列在穿过综合大楼后的另一段行程。[校方路线](https://fls.gxu.edu.cn/info/1205/4151.htm) · [西综合楼前合影](https://dqgc.gxu.edu.cn/info/1057/1501.htm) · [校方图库](https://www.gxu.edu.cn/info/1021/18800.htm) · [旧南门与综合实验楼同框](https://www.gxu.edu.cn/__local/3/D7/36/4B140A76DB284EEBF8B86CA937E_E5B0B4C9_8F461.jpg) · [铺地 way/685682491](https://www.openstreetmap.org/way/685682491) · [楼体 relation/11970474](https://www.openstreetmap.org/relation/11970474)
+
+正式构建以 [yucai-plaza.blend](../blender/assets/yucai-plaza.blend) 为可编辑输入，内含按校园米制世界坐标定位的网格与打包贴图。修改时保留对象名的 `yucai-plaza-` 前缀、`siteId=yucai-plaza` 和各对象的 `layer`。运行本页的 `npm run models:build` 时，[build_campus.py](../blender/build_campus.py) 调用 [广场导出模块](../blender/yucai_plaza/build.py)，将对象加入道路、植被集合，再以 18 位位置量化写入首屏 `base.glb`。基于该入口的 `--base-only` 也复用同一资产。正式输入随仓库提供。
+
+| 可见部件 | 来源、取值与误差范围 |
+| --- | --- |
+| 时光轴、书页、铭牌 | 基金会项目册给出的地雕整体设计规格为 220 × 6 m。照片与影像可辨的普通铺带约 4–5 m。模型南段取 4.50 m，第四处书页与前梯之间可量测的约 35 m 取 4.20 m，与两端平顺衔接。四处书页间隔约 40–41 m，书页底铺宽约 6.7 m。铭牌节奏为近似，浮雕仅取照片可辨轮廓。[基金会项目册第 7 页](https://jjh.gxu.edu.cn/__local/A/1C/2D/C94DA67648AB9698A6BE04E1718_D3801DBD_2512297.pdf#page=7) · [铭牌近照](https://cjxy.gxu.edu.cn/__local/6/50/43/C637AD7DF72EF03929048E63B53_4B6C73E5_EE82.jpeg) · [书页近照](https://cjxy.gxu.edu.cn/__local/D/AE/F5/C98B08E1ACC5EE003EBD469A59B_602930FF_86A9.jpeg) |
+| 北段带宽与中线 | 两期影像在 z19 的 116 道横截面上分别量得约 4.12 m（摄于 2024-11-30）和 4.22 m（2025-03-25）。验收组另取后一期的 129 道横截面，均宽 4.21 m。0.275 m/像素，原始分辨率均为 0.34 m。相对南端三根可见柱冠配准后，模型中线约偏西 0.54 m；柱冠高于地面，且距检验段较远，现有读数不足以定标这项偏移。保留四柱至楼梯的既有轴向。[2024 原瓦片](https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/13192/19/227965/419844) · [历史影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r12/MapServer/4/query?geometry=108.28454%2C22.83844&geometryType=esriGeometryPoint&inSR=4326&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=pjson) · [2025 原瓦片（存档）](https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/3692/19/227965/419844) · [2025 量测时的北端影像来源](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/9/query?geometry=108.28453%2C22.83851&geometryType=esriGeometryPoint&inSR=4326&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=pjson) |
+| 南口四柱与校徽 | 两处照片的内柱中心跨度占外柱跨度约 0.50–0.52，既有模型约 0.515。柱冠造型另行复核。校徽盘约 5–6 m，模型取 6 m，西缘折口的方向有照片佐证，深约 0.40 m 为估算。[校方研学近照](https://cjxy.gxu.edu.cn/__local/1/78/7E/8B7921A556236FC8C56120D84FB_1058CBBD_10CE6.jpeg) · [项目册第 22 页](https://jjh.gxu.edu.cn/__local/A/1C/2D/C94DA67648AB9698A6BE04E1718_D3801DBD_2512297.pdf#page=22) · [穿越机 00:26](https://www.bilibili.com/video/BV18T411X7PP/?t=26) |
+| 北端台阶、侧路与地形 | 穿越机可辨前凸下梯、侧回折及后方两组宽梯，中线红带跨越平台。模型下梯宽约 25.5 m、后梯约 41 m，模型中轴踏面为 6、4、8 级。实拍亮边更密，级数、高程、纵横坡均缺现场测量。园路入口位于两根多灯头杆之间，杆位来自 18 个 OSM 节点，杆高约 5 m、现有侧路开口宽度为估算。侧园树冠位置只采可辨部分。[台阶近景 00:08](https://www.bilibili.com/video/BV18T411X7PP/?t=8) · [园路俯斜 00:55](https://www.bilibili.com/video/BV18T411X7PP/?t=55) · [园路与灯杆 01:06](https://www.bilibili.com/video/BV18T411X7PP/?t=66) · [前梯回折 01:30](https://www.bilibili.com/video/BV18T411X7PP/?t=90) |
 
 ### Python 静态检查
 

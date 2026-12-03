@@ -171,7 +171,11 @@ def bed_forecourt(road, soil, colors, *, force=False):
     the three mapped step surfaces and every adjoining road contact. High ground
     is retained, so this pass cannot bury a lower neighbouring surface.
     """
-    if not force and getattr(soil, 'graduate_forecourt_bedded', False):
+    if force:
+        from forecourt_road_bed import finish_bed
+
+        return finish_bed(road, soil, colors)
+    if getattr(soil, 'graduate_forecourt_bedded', False):
         return soil
     x0, y0, x1, y1 = bounds(FORECOURT)
     extent = (
@@ -293,39 +297,7 @@ def bed_forecourt(road, soil, colors, *, force=False):
             1.0 if contained else smooth((FORECOURT_FADE - distance) / FORECOURT_FADE)
         )
         contact = top.z - FORECOURT_CLEARANCE
-        if force:
-            # Late terrain stages can also raise the early bed through the road.
-            # Restore full contact inside and ease the same correction to zero
-            # outside, using each corner's actual position rather than its face's.
-            return old + weight * (contact - old)
         return old + weight * max(0.0, contact - old)
-
-    if force:
-        # The early bed is already densely constrained. Re-running CDT on its
-        # overlapping contact triangles loses owner metadata; adjust the final
-        # faces in place instead, preserving topology, UVs and non-grass layers.
-        # Classify walkway ownership by whole face: opposite sides of an upper
-        # walkway need different soil heights at the same XY.
-        result = copy(soil)
-        result.v = list(soil.v)
-        result.f, result.m, result.face_uvs = [], [], {}
-        for i, (face, mat) in enumerate(zip(soil.f, soil.m)):
-            if i not in selected:
-                if i in soil.face_uvs:
-                    result.face_uvs[len(result.f)] = soil.face_uvs[i]
-                result.f.append(face)
-                result.m.append(mat)
-                continue
-            pts = [soil.v[j] for j in face]
-            cx = sum(p[0] for p in pts) / len(pts)
-            cy = sum(p[1] for p in pts) / len(pts)
-            face_walkway = any(inside((cx, cy), ring) for ring in FORECOURT_WALKS)
-            adjusted = [
-                (x, y, target(x, y, z, walkway=face_walkway)) for x, y, z in pts
-            ]
-            result.face(adjusted, mat, soil.face_uvs.get(i))
-        result.graduate_forecourt_bedded = True
-        return result
 
     # A regular grid can bridge a lower road triangle even when every grid knot
     # is safe. Constrain the new soil triangles to both source triangulations so

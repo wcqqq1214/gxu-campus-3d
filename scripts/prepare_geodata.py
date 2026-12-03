@@ -22,6 +22,7 @@ from shapely.geometry import (
 from shapely.ops import polygonize, transform, unary_union
 from shapely.prepared import prep
 
+import yucai_pavilion_fields
 from architecture_data import architectural_envelope, clear_entrance_trees
 from building_overrides import (
     calibration_stats,
@@ -32,6 +33,8 @@ from building_overrides import (
     validate_ids,
 )
 from fetch_geodata import CACHE, REGION, ROOT, tile
+from hospital_fields import FEATURE as HOSPITAL
+from hospital_fields import apply_hospital_fields
 from sports_data import prepare_sports
 from west_grandstand_data import FIXTURE_HEIGHT, FLIGHT_REFS, model_bounds
 
@@ -348,12 +351,19 @@ def prepare():
                     b['sourceRefs'] = ['osm', lm['reference']] + lm.get(
                         'additionalReferences', []
                     )
-            if (
+            if eid in yucai_pavilion_fields.SITE['buildings']:
+                yucai_pavilion_fields.apply_fields(b, props)
+            elif (
                 not b['landmark']
                 and eid != 'way/948683815'
                 and t.get('memorial') != 'column'
             ):
                 b = resolve_building(b, overrides.get(eid), source_ids)
+            if eid == HOSPITAL:
+                apply_hospital_fields(ROOT, b, source_ids)
+                props.update(
+                    {k: b[k] for k in ('officialName', 'address', 'customModel')}
+                )
             if lm and lm['id'] == 'veterinary-hospital':
                 refs = [lm['reference'], *lm.get('additionalReferences', [])]
                 b['sourceRefs'] = list(

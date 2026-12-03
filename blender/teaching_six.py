@@ -7,23 +7,34 @@ back/side facade details and thresholds are estimates, not a measured survey.
 import math
 
 from geometry import Mesh
+from sixth_bull import add_sixth_bull
+from sixth_frontage import (
+    corner_pavilions,
+    east_end,
+    finishes,
+    forecourt,
+    long_front,
+    portico,
+    southwest_stair,
+)
 
 
 def teaching_six(l, b, z, C, detail=True):
+    finishes(C)
     e = b['architecture']
     m = Mesh()
     wall = C['stone']
     trim = C['white']
     glass = C['glass']
     dark = C['dark']
-    h = b['height']
+    h = b['height'] - 3.0
     for i, p in enumerate(e['parts']):
         part = Mesh()
         part.extrude(
             p['polygons'],
             p['triangles'],
             z + (5.2 if i else -0.3),
-            p['height'] + (0.3 if not i else 0),
+            (h - 5.2) if i else p['height'] + 0.3,
             wall,
             trim,
         )
@@ -52,6 +63,8 @@ def teaching_six(l, b, z, C, detail=True):
         for a, c in zip(ring, ring[1:]):
             dx, dy = c[0] - a[0], c[1] - a[1]
             length = math.hypot(dx, dy)
+            if ri == 0 and (length > 100 or min(a[0], c[0]) > 55):
+                continue
             if length < 1:
                 continue
             ux, uy = dx / length, dy / length
@@ -135,10 +148,25 @@ def teaching_six(l, b, z, C, detail=True):
     roof = Mesh()
     # Thin canopy along the perimeter, lifted on posts like the official photograph.
     for y in [-29.966, 29.966]:
-        roof.box(0, y, z + h + 1.9, 115, 2.4, 0.28, C['wood'])
-        for x in range(-54, 55, 9):
-            roof.box(x, y, z + h + 1, 0.28, 0.3, 1.8, trim)
+        roof.box(0, y, z + 25.85, 100, 2.4, 0.28, C['wood'])
+        for x in range(-48, 49, 9):
+            roof.box(x, y, z + (25.85 + h) / 2, 0.28, 0.3, 25.85 - h, trim)
     m.add_part('平屋顶挑檐与架空顶层框架', roof)
+    raised = Mesh()
+    # Four short roofs on the strips between courts in the 2025 orthophoto.
+    for x in [-20.5, 20.5]:
+        for y in [-14.3, 14.3]:
+            raised.box(x, y, z + h + 0.82, 13.8, 4.1, 1.66, C['sixthLimestone'])
+            raised.box(x, y, z + h + 1.75, 14.4, 4.5, 0.20, C['libraryStone'])
+    m.add_part('中庭两旁 · 两组南北成对凸起屋面', raised)
+    for side in [-1, 1]:
+        long_front(m, side, z, C, detail)
+        portico(m, side, z, C, detail)
+    corner_pavilions(m, z, C, detail)
+    east_end(m, z, C, detail)
+    forecourt(m, C, detail)
+    add_sixth_bull(m, C, detail)
+    southwest_stair(m, z, C)
     floor = Mesh()
     floor.box(0, 0, z + 0.68, 8, 60, 0.16, C['path'])
     for sy in [-1, 1]:
@@ -148,16 +176,17 @@ def teaching_six(l, b, z, C, detail=True):
     m.add_part('南北贯通地面与两侧入院铺装', floor)
     for ent in e['entrances']:
         part = Mesh()
-        w = ent['width']
+        w = 26.9 if ent['id'] == 'south' else ent['width']
         major = ent['id'] in ('south', 'north')
         cw = 30 if major else 10
         # Open portals: do not insert a cosmetic door slab across the through passage.
-        part.box(0, -1.5, z + 4.85, cw, 4, 0.35, trim)
-        part.box(0, -1.52, z + 5.08, cw + 0.6, 4.5, 0.18, C['wood'])
-        for x in [-14, -8, 8, 14] if major else [-4.1, 4.1]:
-            part.box(x, -1, z + 2.64, 0.85, 0.85, 4.0, dark)
-            if detail:
-                part.box(x, -1, z + 4.62, 1.08, 1.08, 0.22, trim)
+        if not major:
+            part.box(0, -1.5, z + 4.85, cw, 4, 0.35, trim)
+            part.box(0, -1.52, z + 5.08, cw + 0.6, 4.5, 0.18, C['wood'])
+            for x in [-14, -8, 8, 14] if major else [-4.1, 4.1]:
+                part.box(x, -1, z + 2.64, 0.85, 0.85, 4.0, dark)
+                if detail:
+                    part.box(x, -1, z + 4.62, 1.08, 1.08, 0.22, trim)
         # Northern/western DEM rises up to 0.33 m above the building anchor.
         stair_base = 0.34 if ent['id'] in ('north', 'west') else 0
         for i in range(5):
@@ -166,7 +195,7 @@ def teaching_six(l, b, z, C, detail=True):
             part.box(
                 0, -depth / 2, z + (top - 0.3) / 2, w + 0.4, depth, top + 0.3, trim
             )
-        if detail:
+        if detail and ent['id'] != 'south':
             for sx in [-1, 1]:
                 for i in range(5):
                     yy = -3.8 + i * 0.7

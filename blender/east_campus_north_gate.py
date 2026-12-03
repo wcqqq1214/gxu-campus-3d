@@ -19,6 +19,9 @@ HEIGHT = 3.18
 LEAF_WIDTH = 2.32
 LEAF_HEIGHT = 2.35
 APRON_DEPTH = 10.8
+# Relative to the DEM at the gate centre. The decoded grass reaches 4.9 cm
+# above the old 2.5 cm finish at the rear edge. Keep the road end fixed.
+APRON_GATE_RISE = 0.085
 APRON_FAR_RISE = 0.52
 APRON_NEAR_WIDTH = 6.30
 APRON_FAR_WIDTH = 8.00
@@ -80,8 +83,8 @@ def apron(x, y, z, C):
     """Grounded ramp for the photographed curb cut; its far edge meets the road."""
     mesh = Mesh()
     rows = (
-        (-0.55, APRON_NEAR_WIDTH, 0.025),
-        (0, APRON_NEAR_WIDTH, 0.025),
+        (-0.55, APRON_NEAR_WIDTH, APRON_GATE_RISE),
+        (0, APRON_NEAR_WIDTH, APRON_GATE_RISE),
         (APRON_DEPTH, APRON_FAR_WIDTH, APRON_FAR_RISE),
     )
     top = []
@@ -106,15 +109,17 @@ def build(l, b, z, C, detail):
     ensure_materials(C)
     x, y = l['center']
     mesh = Mesh()
+    gate_surface = z + APRON_GATE_RISE
     for side, label in ((1, '东'), (-1, '西')):
         u = side * PIER_SPACING / 2
-        part = pier(x + u, y, z + u * PIER_GRADE, C)
+        part = pier(x + u, y, gate_surface + u * PIER_GRADE, C)
         mesh.add_part(label + '侧门柱', part)
     for side, label in ((1, '东'), (-1, '西')):
         # A 4 cm centre gap and 1.6 cm jamb clearance keep the closed leaves
         # distinct without inventing a centre post or a raised threshold.
         cx = x + side * (LEAF_WIDTH / 2 + 0.02)
-        mesh.add_part(label + '侧门扇', leaf(cx, y, z, C, detail))
+        # Level leaves clear the crossfall by about 2 cm at the uphill jamb.
+        mesh.add_part(label + '侧门扇', leaf(cx, y, gate_surface + 0.04, C, detail))
     mesh.add_part('门前接路铺装', apron(x, y, z, C))
     # Local +Y faces the street. Rotation makes its compass bearing frontBearing.
     mesh.rotate_z(x, y, math.radians(-l['frontBearing']))

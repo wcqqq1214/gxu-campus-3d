@@ -691,10 +691,13 @@ export function createScene(
       root.visible = layers[detailLayer(key)] && (!isZone || !modeSmooth);
     }
     if (baseRoot)
-      for (const child of baseRoot.children)
+      for (const child of baseRoot.children) {
+        const layer = classify(child);
         child.visible =
-          (layers[classify(child) as LayerKey] ?? true) &&
+          layer !== 'navigation' &&
+          (layers[layer as LayerKey] ?? true) &&
           !details.loaded.get(child.name)?.visible;
+      }
     syncRoadLights();
     boundaryRoot.visible = layers.boundary;
     trees.setVisible(layers.vegetation);

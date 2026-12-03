@@ -81,7 +81,9 @@ def smooth_axis(config):
     result = []
     for i, (a, b) in enumerate(zip(points, points[1:])):
         chord = math.dist(a, b)
-        scale = chord * config['tangentScale']
+        # Short chords need a long enough tangent for the inner offset to
+        # advance. Bound the long approach chord's departure from the OSM line.
+        scale = min(chord * config['tangentScale'], config['maximumTangentLength'])
         ma = tuple(v * scale for v in tangents[i])
         mb = tuple(v * scale for v in tangents[i + 1])
 
@@ -238,7 +240,11 @@ def _cap_profile(mesh, material, left, right, fallback):
             za = a[2] + (lo - ta) * (b[2] - a[2]) / (tb - ta)
             zb = a[2] + (hi - ta) * (b[2] - a[2]) / (tb - ta)
             edges.append((lo, hi, za, zb))
-            parameters.extend((lo, hi))
+            # Preserve the exact shared lane boundaries when a computed edge
+            # ends a few ulps short. A near-1 and an exact 1 form a zero quad.
+            parameters.extend(
+                t for t in (lo, hi) if min(abs(t - k) for k in (0, 0.5, 1)) > 1e-8
+            )
     parameters.sort()
     parameters = [
         value
@@ -276,7 +282,27 @@ def _section_point(points, parameters, value):
     )
 
 
-def _cut_source(mesh, material, quads):
+def _snap_cap_vertex(point, caps, tolerance):
+    # Decoded source vertices can sit on either side of the original cap by
+    # half a position-grid cell. Share the cap before clipping either side.
+    x, y, z = point
+    for left, right in caps:
+        dx, dy = right[0] - left[0], right[1] - left[1]
+        length = math.hypot(dx, dy)
+        u = ((x - left[0]) * dx + (y - left[1]) * dy) / length**2
+        if not -tolerance <= u * length <= length + tolerance:
+            continue
+        if abs(dx * (y - left[1]) - dy * (x - left[0])) > tolerance * length:
+            continue
+        for knot in (0, 0.5, 1):
+            if abs(u - knot) * length <= tolerance:
+                u = knot
+                break
+        return (left[0] + u * dx, left[1] + u * dy, z)
+    return point
+
+
+def _cut_source(mesh, material, quads, caps, tolerance):
     points = [p for quad in quads for p in quad]
     x0, y0, x1, y1 = bounds(points)
     extent = (x0 - 0.001, y0 - 0.001, x1 + 0.001, y1 + 0.001)
@@ -295,12 +321,16 @@ def _cut_source(mesh, material, quads):
             continue
         if i in mesh.face_uvs:
             raise ValueError('North smooth-road source UV projection has changed')
-        fragments = [pts]
+        fragments = [[_snap_cap_vertex(p, caps, tolerance) for p in pts]]
         for quad in quads:
             following = []
             for fragment in fragments:
                 inside, outside = split_convex(fragment, quad)
-                removed += _area(inside) if len(inside) >= 3 else 0.0
+                area = _area(inside) if len(inside) >= 3 else 0.0
+                if area <= 1e-8:
+                    following.append(fragment)
+                    continue
+                removed += area
                 following.extend(p for p in outside if len(p) >= 3 and _area(p) > 1e-8)
             fragments = following
         for fragment in fragments:
@@ -330,26 +360,44 @@ def apply(base, colors):
         sampling,
         config['maximumSourceSampleDistance'],
     )
-    result, removed = _cut_source(road, colors['road'], quads)
+    half = config['halfWidth']
+    original = _sections(config['axis'], half)
+    caps = (original[0], original[-1])
+    # Cover sub-cell rounding of both longitudinal edges on the source GLB.
+    # Widen along the cap lines so the two transverse joins stay fixed.
+    tolerance = config['sourceSnapTolerance']
+    cut_quads = _section_quads(_sections(config['axis'], half + tolerance))
+    result, removed = _cut_source(road, colors['road'], cut_quads, caps, tolerance)
     expected = config['sourceAreaSquareMeters']
     deficit = expected - removed
     if deficit > config['sourceEdgeDeficitTolerance'] or deficit < -0.03:
         raise ValueError(
             f'North smooth-road source area changed: {removed:.6f} != {expected:.6f}'
         )
-    original = _sections(config['axis'], config['halfWidth'])
     profiles = [
         _cap_profile(result, colors['road'], left, right, height)
-        for left, right in (original[0], original[-1])
+        for left, right in caps
     ]
     sampled_axis = smooth_axis(config)
+    # A mitred cap is sheared along the approach tangent. Removing that
+    # shear in one 15 cm step makes the first inside station cross the cap.
+    cap_shears = []
+    for (center, tangent), (left, _) in zip((sampled_axis[0], sampled_axis[-1]), caps):
+        shear = sum((left[k] - center[k]) * tangent[k] for k in range(2))
+        cap_shears.append((center, shear / math.hypot(*tangent)))
+
     stations = []
     last = len(sampled_axis) - 1
     for i, (point, tangent) in enumerate(sampled_axis):
         normal, _ = _normal((0, 0), tangent)
-        half = config['halfWidth']
-        left = (point[0] + normal[0] * half, point[1] + normal[1] * half)
-        right = (point[0] - normal[0] * half, point[1] - normal[1] * half)
+        shear = sum(
+            delta * max(0.0, 1 - math.dist(point, cap) / half)
+            for cap, delta in cap_shears
+        )
+        dx = half * normal[0] + shear * normal[1]
+        dy = half * normal[1] - shear * normal[0]
+        left = (point[0] + dx, point[1] + dy)
+        right = (point[0] - dx, point[1] - dy)
         cap_values = None
         if i == 0:
             left, right = original[0]

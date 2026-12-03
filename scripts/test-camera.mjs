@@ -8,6 +8,7 @@ import {
   fitPoints,
   campusOverviewPoints,
   landmarkBox,
+  landmarkPose,
   landmarkDirection,
   entranceBox,
   benchmarkOrbitEnabled,
@@ -276,6 +277,67 @@ test('东校园北门近景固定于门体，不被长接路铺装拉远', () =>
   assert.ok(pose.position.distanceTo(pose.target) < 45);
 });
 
+test('东校园北门高清未就绪时，上视图覆盖接路铺装的实际边界', async () => {
+  const id = 'east-campus-north-gate';
+  const sources = JSON.parse(
+    await readFile(new URL('../data/landmarks.json', import.meta.url)),
+  );
+  const place = {
+    ...landmarks.find((l) => l.id === id),
+    ...sources.find((l) => l.id === id),
+  };
+  const bytes = await readFile(
+    new URL(`../public/models/${id}.glb`, import.meta.url),
+  );
+  const gltf = JSON.parse(
+    bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)),
+  );
+  const apron = gltf.meshes[0].primitives.find(
+    (p) => gltf.materials[p.material].name === 'eastNorthApron',
+  );
+  const bounds = gltf.accessors[apron.attributes.POSITION];
+  for (const [width, height, left, top, w, h] of [
+    [1280, 720, 368, 106, 816, 572],
+    [390, 844, 18, 94, 298, 310],
+    [844, 390, 328, 106, 446, 242],
+  ]) {
+    const { position, target } = landmarkPose(
+      place,
+      'top',
+      { anchor: new Vector3() },
+      { left, top, width: w, height: h },
+      { width, height },
+    );
+    const camera = new PerspectiveCamera(41, width / height, 1, 30000);
+    camera.setViewOffset(
+      width,
+      height,
+      (width - w) / 2 - left,
+      (height - h) / 2 - top,
+      width,
+      height,
+    );
+    camera.position.copy(position);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    for (const x of [bounds.min[0], bounds.max[0]])
+      for (const y of [bounds.min[1], bounds.max[1]])
+        for (const z of [bounds.min[2], bounds.max[2]]) {
+          const p = new Vector3(x, y, z).project(camera);
+          const u = ((1 + p.x) * width) / 2,
+            v = ((1 - p.y) * height) / 2;
+          assert.ok(
+            u > left &&
+              u < left + w &&
+              v > top &&
+              v < top + h &&
+              Math.abs(p.z) < 1,
+            `${width}×${height}: ${u},${v}`,
+          );
+        }
+  }
+});
+
 test('新东园门近景降低俯角，远近资源就绪前后构图一致且保留高塔和雨棚', async () => {
   const place = landmarks.find((l) => l.id === 'new-east-gate');
   const bytes = await readFile(
@@ -395,5 +457,52 @@ test('西田径场搜索定位让两翼落在面板外的可视区域内', () =>
             assert.ok(u > left && u < left + w && v > top && v < top + h);
           }
     }
+  }
+});
+
+test('校医院全貌从两处入口之间的西北方取景，桌面和手机均容纳全楼与门前场地', () => {
+  const hospital = buildings.find((b) => b.id === 'way/759170267');
+  for (const [width, height, left, top, w, h] of [
+    [1280, 720, 368, 106, 816, 572],
+    [390, 844, 18, 94, 298, 310],
+  ]) {
+    const frame = { left, top, width: w, height: h };
+    const { position, target } = buildingPose(hospital, 'oblique', frame, {
+      width,
+      height,
+    });
+    const offset = position.clone().sub(target);
+    const bearing = (Math.atan2(offset.x, -offset.z) * 180) / Math.PI + 360;
+    assert.ok(Math.abs(bearing - 301.4) < 1, `校医院取景方位 ${bearing}°`);
+
+    const camera = new PerspectiveCamera(41, width / height, 1, 30000);
+    camera.setViewOffset(
+      width,
+      height,
+      (width - w) / 2 - left,
+      (height - h) / 2 - top,
+      width,
+      height,
+    );
+    camera.position.copy(position);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    // Surveyed model extents include the west apron beyond the OSM footprint.
+    for (const x of [367.34, 436.61])
+      for (const y of [4.578, 4.578 + 12.45])
+        for (const z of [237.29, 280.28]) {
+          const p = new Vector3(x, y, z).project(camera);
+          const u = ((1 + p.x) * width) / 2,
+            v = ((1 - p.y) * height) / 2;
+          assert.ok(
+            u > left &&
+              u < left + w &&
+              v > top &&
+              v < top + h &&
+              p.z > 0 &&
+              p.z < 1,
+            `${width}x${height}: ${u},${v}`,
+          );
+        }
   }
 });

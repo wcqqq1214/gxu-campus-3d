@@ -6,6 +6,7 @@ the south stair, gallery and door assemblies against the closed south wall.
 """
 
 from geometry import Mesh, material
+from west_gym_sides import hall_side, pool_sides, side_finishes
 
 
 def _ring(x, y, half_x, half_y, z):
@@ -231,7 +232,7 @@ def _pool(mesh, z, colors, detail):
         _join(mesh, lower, upper, colors['paleRoof'])
         lower = upper
     mesh.face(lower, colors['paleRoof'])
-    for side in (-1, 1):
+    for side in (1,):
         for i in range(-3, 4):
             if side == 1 and -2 <= i <= 0:
                 continue
@@ -250,7 +251,7 @@ def _pool(mesh, z, colors, detail):
                         colors['metal'],
                     )
     _pool_east_openings(mesh, x + 20.65, y, z, colors, detail)
-    mesh.box(x, y + 31.28, z + 6.8, 32, 0.17, 4.95, colors['glass'])
+    pool_sides(mesh, colors, x, y, z, detail)
 
 
 def _main_walls(mesh, x, y, z, colors):
@@ -287,10 +288,11 @@ def stadium_shell(l, b, z, C, detail):
     mesh = Mesh()
     x, y = l['center']
     # The plinth extends below the lowest adjacent terrain sample.
+    side_finishes(C)
     _main_walls(mesh, x, y, z, C)
     _roof(mesh, x, y, z, C, detail)
     _pool(mesh, z, C, detail)
-    for side in (False, True):
-        for sign in (-1, 1):
-            _facade(mesh, x, y, z, side, sign, C, detail)
+    for sign in (-1, 1):
+        _facade(mesh, x, y, z, False, sign, C, detail)
+        hall_side(mesh, C, x, y, z, sign, detail)
     return mesh

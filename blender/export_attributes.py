@@ -66,7 +66,10 @@ class glTF2ExportUserExtension:
                 from vertex_dedup import deduplicate_primitive_vertices
 
                 deduplicate_primitive_vertices(primitive)
-        if _share_position_bounds:
+        # Adjacent stone, grate and brick faces share their boundary vertices.
+        if _share_position_bounds or (
+            blender_data.name.partition('.')[0] == 'site-sidewalk-west-market-north'
+        ):
             from vertex_dedup import share_position_quantization_bounds
 
             share_position_quantization_bounds(mesh.primitives, _position_domain)

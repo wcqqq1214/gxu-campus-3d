@@ -16,7 +16,9 @@ if not globals().get('_INCREMENTAL_CANDIDATE'):
     raise SystemExit(0)
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
+from incremental_update import check_blend_growth
 from initial_model_budget import check_initial_model_budget
+from liangfeng_bed import AUXILIARY_LAYERS
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
 previous = (ROOT / 'public/models/base.glb').read_bytes()
@@ -49,7 +51,7 @@ generated = path.read_bytes()
 names = set(mesh_nodes_by_name(unpack(previous)[0])) | set(
     mesh_nodes_by_name(unpack(generated)[0])
 )
-selected = {'roads', 'terrain', 'green'} | {
+selected = {'roads', 'terrain', 'green', *AUXILIARY_LAYERS} | {
     k
     for k in names
     if k.startswith(
@@ -225,7 +227,5 @@ report_path = ROOT / 'work/model-checks/bridge-joins-models.json'
 report_path.parent.mkdir(parents=True, exist_ok=True)
 report_path.write_text(json.dumps(report, indent=2) + '\n')
 check_initial_model_budget(report['initialBytes'])
-# The editable scene already exceeds the legacy absolute 100 MiB threshold.
-# Bound the growth caused by this incremental update instead of rejecting its baseline.
-assert report['blendBytes'] <= previous_blend_bytes + 8 * 1024 * 1024, report
+check_blend_growth(previous_blend_bytes, report['blendBytes'])
 print(report, flush=True)

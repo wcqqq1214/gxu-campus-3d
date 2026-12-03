@@ -872,6 +872,10 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
         add_terraced_stairs(entrance, form['terracedStairs'], z, C['stone'])
     if b['id'] == BEI:
         top.extend(north_roof(b, z, C))
+    if b['id'] == 'way/880089955' and b['form'].get('parts'):
+        from student_residences.east_low.plaza_canopy import canopy
+
+        return canopy(b, z, C)
     if b['id'] == PHYSICS:
         from physics_east_front import east_shell
 

@@ -318,19 +318,15 @@ export function buildingPose(
   viewport: Viewport,
   fov?: number,
 ) {
+  const direction = new Vector3(-0.5, 0.66, 1);
+  if (view === 'top') direction.set(0, 1, 0.025);
+  else if (b.id === 'way/948683815') direction.set(-1, 0.72, 0.16);
   // Bihuyuan has a south dining entrance and an east specialty dining entrance.
-  const obliqueX = b.id === 'way/759609659' ? 1 : -0.5;
-  return fitBox(
-    buildingBox(b),
-    view === 'top'
-      ? new Vector3(0, 1, 0.025).normalize()
-      : b.id === 'way/948683815'
-        ? new Vector3(-1, 0.72, 0.16).normalize()
-        : new Vector3(obliqueX, 0.66, 1).normalize(),
-    frame,
-    viewport,
-    fov,
-  );
+  else if (b.id === 'way/759609659') direction.x = 1;
+  // 301.4° bisects the hospital's west outpatient entrance and north lobby.
+  else if (b.id === 'way/759170267' && view === 'oblique')
+    direction.set(-0.854, 0.59, -0.521);
+  return fitBox(buildingBox(b), direction.normalize(), frame, viewport, fov);
 }
 
 /**

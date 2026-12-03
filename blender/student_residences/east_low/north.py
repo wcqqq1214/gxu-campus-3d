@@ -37,7 +37,7 @@ def strip_wall(m, e, z, h, *, west_tip=False):
             on_wall = all(
                 -0.15 < t < e.length + 0.15
                 and -0.25 < d < 1.75
-                and z - 0.02 <= height <= z + h + 0.025
+                and z - 0.501 <= height <= z + h + 0.025
                 for t, d, height in coords
             )
         else:
@@ -221,13 +221,23 @@ def west_tip(m, e, z, h, p):
     strip_wall(m, e, z, h, west_tip=True)
     step = h / 8
     width = e.length
+    e.rect(m, 0, width, z - 0.5, z, 0, p['blueGrey'])
     # From the west a single narrow stack is visible towards the south.
     for floor in range(8):
         low = z + floor * step
         high = low + step
         if floor == 0:
-            e.rect(m, 0, width, low, low + 0.30, 0, p['blueGrey'])
-            e.rect(m, 0, width, low + 0.30, high - 0.04, 0, p['render'])
+            # West-end street photograph, 95°: recessed door, sill and flat hood.
+            u, v = width - 2.5, width - 1.35
+            for l, r in [(0, u), (v, width)]:
+                e.rect(m, l, r, low, low + 0.3, 0, p['blueGrey'])
+                e.rect(m, l, r, low + 0.3, high - 0.04, 0, p['render'])
+            e.rect(m, u, v, low + 2.18, high - 0.04, 0, p['render'])
+            e.reveal(m, u, v, low, low + 2.18, 0, -0.17, p['render'])
+            e.rect(m, u, v, low, low + 2.18, -0.17, p['shade'])
+            e.beam(
+                m, u - 0.45, v + 0.45, low + 2.57, low + 2.71, 0.47, 1.02, p['render']
+            )
         else:
             u = width * 0.29
             v = u + 1.77
@@ -289,27 +299,27 @@ def north_facade(m, b, z, C, P, detail):
             curved_end(m, e, z, h, P['cream'], P['band'])
         if key == 'way/760176670' and e.ny < -0.94 and e.length > 15:
             strip_wall(m, e, z, h)
-            facade(m, e, z, 7, h / 7, 'framed', P, detail)
+            if e.length > 45:
+                from .surveyed_details import shop_elevation
+
+                shop_elevation(m, e, z, h, P, detail)
+            else:
+                facade(m, e, z, 7, h / 7, 'framed', P, detail)
         if key != 'way/760176670' and e.ny > 0.94 and e.length > 15:
             strip_wall(m, e, z, h)
-            facade(m, e, z, 6, h / 6, 'framed', P, detail)
             if key == 'way/760176671':
-                # North elevation has projecting horizontal window heads.
-                n = round(e.length / 4.4)
-                for i in range(n):
-                    mid = (i + 0.5) * e.length / n
-                    for j in range(1, 6):
-                        top = z + (j + 1) * h / 6 - 0.46
-                        e.beam(
-                            m,
-                            mid - 1.2,
-                            mid + 1.2,
-                            top - 0.12,
-                            top,
-                            0.145,
-                            0.36,
-                            P['cream'],
-                        )
+                from .bihu_fronts import north_bays
+                from .surveyed_details import north_units
+
+                north_bays(m, e, z, h, P, detail)
+                north_units(m, e, z, h, P, detail)
+            else:
+                facade(m, e, z, 6, h / 6, 'framed', P, detail)
+
+    if key == 'way/760176670':
+        from .bihu_fronts import through_passage
+
+        through_passage(m, b['polygons'][0][0], z, P['cream'], discard_faces)
     north_roof(b, z, P, m)
     return m
 
@@ -341,6 +351,9 @@ def dorm16(m, b, z, P, detail):
             e.reveal(m, u, v, lo + 0.51, hi - 0.2, 0, -0.28, P['render'])
             sash(glazing, e, u, v, lo + 0.51, hi - 0.2, -0.28, P, detail)
         e.beam(m, l + 0.02, l + 0.16, z + 0.25, z + h, 0.12, 0.32, P['render'])
+    from .surveyed_details import roof_frames
+
+    roof_frames(m, e, z, h, P)
     west_tip(m, Edge(outer[0], outer[1]), z, h, P)
     m.extend(glazing)
     return m

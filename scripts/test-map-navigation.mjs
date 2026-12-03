@@ -242,7 +242,34 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
     return root;
   }
   const terrain = createNavigationGround(-22);
-  terrain.attach(loadNode('terrain'));
+  const supports = new Group();
+  supports.add(loadNode('terrain'), loadNode('terrain-liangfeng-bed'));
+  terrain.attach(supports);
+  for (const [east, south] of [
+    [-158, 819],
+    [-158, 805],
+  ]) {
+    const bed = terrain.heightAt(east, south);
+    assert.ok(bed > 1 && bed < (south === 819 ? 2.87 : 3.34));
+  }
+  const crossing = loadNode('navigation-liangfeng-deck');
+  crossing.visible = false;
+  supports.add(crossing);
+  terrain.attach(supports);
+  assert.ok(Math.abs(terrain.heightAt(-158, 812) - 3.725) < 0.02);
+  for (const direction of [-1, 1]) {
+    const x = direction === 1 ? -186 : -133;
+    const position = new Vector3(x, terrain.heightAt(x, 812) + 3, 812);
+    const target = position.clone().add(new Vector3(direction * 10, -1, 0));
+    for (let step = 0; step < 270; step++) {
+      const last = position.y;
+      keyboardPan(position, target, 0, 1, 0.05, terrain);
+      assert.ok(Math.abs(position.y - last) < 0.09);
+      assert.ok(
+        Math.abs(position.y - terrain.heightAt(position.x, 812) - 3) < 1e-6,
+      );
+    }
+  }
   assert.ok(Math.abs(terrain.heightAt(-551.4, -848.6) - -4.033035) < 0.05);
   const eye = new Vector3(-734, terrain.heightAt(-734, 782) + 2.001, 782);
   const dir = new Vector3(Math.SQRT1_2, -0.08, -Math.SQRT1_2).normalize();

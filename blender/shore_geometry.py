@@ -297,14 +297,18 @@ def sync_source_shores(base, include_terrain=False):
     """Synchronize shore-dependent ground after an existing bounded base rebuild."""
     import bpy
 
+    from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
+
     collection = bpy.data.objects['terrain'].users_collection[0]
     keys = (
         ['green']
         + (['terrain'] if include_terrain else [])
-        + [k for k in base if k.startswith('shore-')]
+        + [k for k in base if k.startswith('shore-') or k in AUXILIARY_LAYERS]
     )
     for old in list(bpy.context.scene.objects):
-        if old.name.startswith('shore-') and old.name not in base:
+        if (
+            old.name.startswith('shore-') or old.name in AUXILIARY_LAYERS
+        ) and old.name not in base:
             data = old.data
             bpy.data.objects.remove(old, do_unlink=True)
             if data.users == 0:
@@ -316,5 +320,6 @@ def sync_source_shores(base, include_terrain=False):
             bpy.data.objects.remove(old, do_unlink=True)
             if data.users == 0:
                 bpy.data.meshes.remove(data)
-        layer = 'water' if key.startswith('shore-') else key
-        base[key].object(key, collection, {'layer': layer})
+        layer = 'water' if key.startswith('shore-') else AUXILIARY_LAYERS.get(key, key)
+        obj = base[key].object(key, collection, {'layer': layer})
+        hide_native_navigation(obj)

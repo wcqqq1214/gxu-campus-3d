@@ -28,6 +28,8 @@ from humanities_facades import GATE, MANAGEMENT, SHAW, YULIN
 from nanyuan import CANTEEN_ID
 from new_east_neighbours import BUILDING_IDS as NEW_EAST_NEIGHBOURS
 from new_east_neighbours import SHOP_BUILDINGS
+from stand_neighbour_detail import BASKETBALL
+from stand_neighbour_detail import IDS as HALL_IDS
 from student_residences import IDS as RESIDENCE_IDS
 from student_residences import chunk_id as residence_chunk_id
 from student_water_tower import TOWER_ID
@@ -93,7 +95,56 @@ def root_name(obj):
     return obj.name
 
 
+def hall_samples(b):
+    # Surveyed forms keep the approach probe in the published entrance frame.
+    # Roof witnesses use the mapped shell, independently of the generator mesh.
+    entry = b['form']['entrances'][0]
+    angle = math.radians(entry['bearing'])
+    normal = Vector((math.sin(angle), math.cos(angle)))
+    center = Vector(entry['center'])
+    datum = b['elevation']
+
+    def probe(kind, xy, h, headroom):
+        return dict(
+            kind=kind, x=xy.x, y=xy.y, expected=datum + h, top=datum + h + headroom
+        )
+
+    result = [probe('entrance-platform', center + normal * 0.65, 0.22, 0.4)]
+    ring = [Vector(p) for p in b['polygons'][0][0]]
+    if b['id'] == BASKETBALL:
+        middle = (ring[0] + ring[3]) / 2
+        width_axis = (ring[3] - ring[0]).normalized()
+        inward = Vector((-width_axis.y, width_axis.x))
+        half_depth = (ring[1] - ring[0]).length / 2
+        ridge = middle + inward * half_depth
+        for lateral in (-7, 7):
+            result.append(probe('gable-ridge', ridge + lateral * width_axis, 11.67, 2))
+        for d, h in [(1.5, 0.217), (3.3, 0.217 + 0.2 * 0.823 / 13.4), (20, 1.04)]:
+            result.append(probe('indoor-floor', center - d * normal, h, 0.35))
+        # Distinct Draco position grids formerly left a crack exactly at the
+        # ramp crest. Probe the joint itself, across the approach, below head level.
+        tangent = Vector((normal.y, -normal.x))
+        for lateral in (-0.55, 0, 0.55):
+            xy = center - 16.50 * normal + lateral * tangent
+            result.append(probe('ramp-crest-joint', xy, 1.04, 0.35))
+    else:
+        edge = ring[2] - ring[3]
+        across = edge.normalized()
+        inward = Vector((-across.y, across.x))
+        mid = (ring[3] + ring[2]) / 2 + inward * (ring[2] - ring[1]).length / 2
+        for u in (0.5, 7.5 / 14):
+            h = 7.40 + 0.42 * math.sin(math.pi * (14 * u - 5) / 4)
+            if u > 0.5:
+                h += 0.96
+            result.append(
+                probe('membrane', mid + (u - 0.5) * (edge.length + 1.2) * across, h, 2)
+            )
+    return result
+
+
 def samples(b):
+    if b['id'] in HALL_IDS:
+        return hall_samples(b)
     form = b['form']
     z = b['elevation']
     points = []
@@ -580,6 +631,20 @@ def check_samples(b, trees, tolerance):
         if error > tolerance:
             raise AssertionError((b['id'], p, actual, error, tolerance))
         result.append({'kind': p['kind'], 'errorMeters': round(error, 6)})
+    if b['id'] in HALL_IDS:
+        entry = b['form']['entrances'][0]
+        angle = math.radians(entry['bearing'])
+        outward = Vector((math.sin(angle), math.cos(angle), 0))
+        tangent = Vector((outward.y, -outward.x, 0))
+        center = Vector((*entry['center'], b['elevation'] + 0.22))
+        for h in (0.40, 1.25, 1.75):
+            for lateral in (-0.45, 0, 0.45):
+                origin = center + outward * 0.50 + tangent * (lateral * entry['width'])
+                origin.z += h
+                assert all(
+                    tree.ray_cast(origin, -outward, 3.50)[0] is None for tree in trees
+                ), (b['id'], 'blocked published entrance', lateral, h)
+        result.append(dict(kind='clear-entrance', rays=9))
     if b['id'] == BI:
         # A solid end drum can also carry a landing. Check the clear span underneath.
         a, c = b['polygons'][0][0][1:3]
@@ -658,10 +723,11 @@ def check_components(obj, mesh, parts, building_id, tolerance):
 
 
 def check_authored_source(obj, mesh, building_id, component_tolerance=0.011):
-    # Compare the same editable representation on each side. Welding can reduce
-    # quads to triangles and change their centres without moving the surface.
+    # Incremental donors may retain the builder's separate face corners.
+    # Welding a quad on only one side can introduce a triangle-centre witness.
     predicted = mesh.object('source-weld-check', bpy.context.scene.collection)
-    compact_form_source(predicted)
+    if (len(obj.data.vertices), len(obj.data.polygons)) != (len(mesh.v), len(mesh.f)):
+        compact_form_source(predicted)
     # Blender names each part separately, including .001 suffixes for repeated labels.
     parts = [
         (group.name, start, end)
@@ -740,14 +806,10 @@ def check_editable_source(bs, authored, zones, report):
         expected = building_mesh(b, z, C, b['insideCampus'])
         component_tolerance = 0.001 if in_neighbour_chunk else 0.011
         if b['id'] in authored:
-            report['source'].append(
-                {
-                    'id': b['id'],
-                    'samples': check_authored_source(
-                        o, expected, b['id'], component_tolerance
-                    ),
-                }
-            )
+            probes = check_authored_source(o, expected, b['id'], component_tolerance)
+            if b['id'] in HALL_IDS:
+                probes.extend(check_samples(b, [mesh_tree(o)], 0.011))
+            report['source'].append({'id': b['id'], 'samples': probes})
             continue
         parts = (
             expected.parts
@@ -850,6 +912,8 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
             if b['id'] in authored
             else check_samples(b, trees[key], 0.05)
         )
+        if b['id'] in HALL_IDS:
+            probes.extend(check_samples(b, trees[key], 0.05))
         report['base'].append({'id': b['id'], 'samples': probes})
         if b['id'] in facades:
             check_neighbour_facade(b['id'], facade_trees[key], facades[b['id']][0])
@@ -879,6 +943,8 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
                     if b['id'] in authored
                     else check_samples(b, trees, 0.02)
                 )
+                if b['id'] in HALL_IDS:
+                    probes.extend(check_samples(b, trees, 0.02))
                 report['near'].append({'id': b['id'], 'samples': probes})
                 if b['id'] in facades:
                     check_neighbour_facade(b['id'], facade_tree, facades[b['id']][1])
@@ -968,6 +1034,7 @@ def main():
         'gateJoint',
         'lampMetal',
         'courtMetal',
+        'courtGreen',
         'bridgeConcrete',
         'asphalt',
         'libraryGlass',

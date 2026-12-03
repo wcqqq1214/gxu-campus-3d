@@ -16,6 +16,8 @@ from campus_gates import campus_gate
 from detail_export import export_detail
 from geometry import MATERIALS, Mesh, material
 from incremental_glb import validate_retained
+from liangfeng_bed import AUXILIARY_LAYERS
+from liangfeng_channel import WATER as LIANGFENG_WATER
 
 
 def full_build_export(directory):
@@ -27,6 +29,8 @@ def full_build_export(directory):
         n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'export'
     ]
     namespace = dict(
+        AUXILIARY_LAYERS=AUXILIARY_LAYERS,
+        LIANGFENG_WATER=LIANGFENG_WATER,
         bpy=bpy,
         Path=Path,
         nullcontext=nullcontext,

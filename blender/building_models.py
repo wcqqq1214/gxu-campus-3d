@@ -5,14 +5,17 @@ import east_graduate_residence
 import east_north_buildings
 import faculty_residences
 import old_high_housing
+import stand_neighbour_detail
 import student_residences
 import teaching_classrooms
 from generic_buildings import ordinary_building
 from roof_finishes import repair_roof
+from yucai_plaza import pavilions
 
 SURVEYED = {
     fid: module.build
     for module in (
+        stand_neighbour_detail,
         teaching_classrooms,
         east_north_buildings,
         faculty_residences,
@@ -29,6 +32,8 @@ def building_mesh(b, z, colors, detail):
 
 
 def _building_mesh(b, z, colors, detail):
+    if b['id'] in pavilions.IDS:
+        return pavilions.build(b, z, colors, detail)
     if b['id'] in SURVEYED:
         return SURVEYED[b['id']](b, z, colors, detail)
     if b['id'] in student_residences.IDS:

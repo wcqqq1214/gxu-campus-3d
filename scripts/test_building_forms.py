@@ -16,6 +16,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BuildingFormTests(unittest.TestCase):
+    def test_west_track_halls_publish_the_surveyed_approaches(self):
+        buildings = {
+            b['id']: b
+            for b in json.loads((ROOT / 'public/data/buildings.json').read_text())
+        }
+        for feature, center, width, bearing in (
+            ('way/948683814', (-188.54915, -440.72916), 2.60, 180.202),
+            ('way/957503104', (-241.83688, -363.99414), 2.20, 270.196),
+        ):
+            with self.subTest(feature=feature):
+                b = buildings[feature]
+                (entry,) = resolve_form(b)['entrances']
+                (public,) = b['form']['entrances']
+                self.assertEqual(
+                    {k: v for k, v in entry.items() if k != 'basis'}, public
+                )
+                self.assertLess(math.dist(public['center'], center), 0.005)
+                self.assertAlmostEqual(public['bearing'], bearing, places=2)
+                self.assertEqual(public['width'], width)
+                self.assertEqual(public['status'], 'estimated')
+
     def test_refinement_preserves_every_existing_footprint(self):
         baseline = json.loads(
             (ROOT / 'scripts/fixtures/building-footprint-baseline.json').read_text()

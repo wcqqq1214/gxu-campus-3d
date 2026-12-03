@@ -17,6 +17,8 @@ BASE_ONLY = '--base-only' in sys.argv
 if BASE_ONLY:
     # A rejected base-only update must leave even a fresh checkout untouched.
     sys.dont_write_bytecode = True
+import campus_hospital
+import office_garden
 import student_residences
 from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
@@ -24,6 +26,7 @@ from building_models import SURVEYED, building_mesh
 from east_lake_bridges import CROSSINGS as EAST_LAKE_CROSSINGS
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh, material
+from hospital_ground import hospital_ground
 from huicui import compact_source
 from infrastructure import approaches, bridge, lake_bridge, road_chunk
 from landmarks import landmark
@@ -507,6 +510,8 @@ civil_grade = load_grade(ROOT)
 def building_elevation(b):
     if b.get('customModel') == 'west-market':
         return MARKET_DATUM
+    if b['id'] == campus_hospital.FEATURE:
+        return b['elevation']
     if b.get('customModel') == 'north-campus' or b['id'] == student_residences.EAST_12:
         return b['elevation']
     datum = building_datum(
@@ -520,6 +525,8 @@ def building_elevation(b):
 
 
 def generic(b, detail):
+    if b['id'] == campus_hospital.FEATURE:
+        return campus_hospital.build(b, C, detail, hospital_elevation)
     if b.get('customModel') == 'west-market':
         return market_building(b['id'], detail)
     if b.get('customModel') == 'north-campus':
@@ -533,6 +540,10 @@ def generic(b, detail):
     if b['id'] == 'way/948683815':
         return west_stand(b, z, C, detail, west_field)
     if b['tags'].get('memorial') == 'column':
+        if b['id'] in {'way/1502374566', 'way/1502374567'}:
+            from inner_gate_columns import inner_column
+
+            return inner_column(b, z, C, detail)
         # The four mapped historic inner-gate piers are monuments, not windowed houses.
         x0, y0, x1, y1 = b['bounds']
         w = x1 - x0
@@ -920,6 +931,9 @@ bylandmark = {b['landmark']: b for b in buildings if b['landmark']}
 tree_obstacles = []
 
 
+hospital = next(b for b in buildings if b['id'] == campus_hospital.FEATURE)
+hospital_elevation = hospital_ground(base['terrain'], hospital['modelBounds'])
+
 for index, b in enumerate(buildings):
     z = building_elevation(b)
     b['elevation'] = round(z, 2)
@@ -979,6 +993,10 @@ for index, b in enumerate(buildings):
         for k in range(2):
             bounds[k] = min(bounds[k], b['bounds'][k] - margin)
             bounds[k + 2] = max(bounds[k + 2], b['bounds'][k + 2] + margin)
+        if b['id'] == campus_hospital.FEATURE:
+            for k in range(2):
+                bounds[k] = min(bounds[k], b['modelBounds'][k])
+                bounds[k + 2] = max(bounds[k + 2], b['modelBounds'][k + 2])
         if b.get('id') == west_field['standOsmId']:
             # The two seating wings extend beyond the mapped canopy.
             bounds[1] = min(bounds[1], min(v[1] for v in high.v))
@@ -995,6 +1013,8 @@ for index, b in enumerate(buildings):
                     'sourceUrl': b['sourceUrl'],
                 },
             )
+            if b['id'] == campus_hospital.FEATURE:
+                obj['modelId'] = obj['customModel'] = b['customModel']
             if b.get('form'):
                 obj['archetype'] = b['form']['archetype']
                 if 'roofBasis' in b:
@@ -1067,6 +1087,7 @@ from vegetation_layout import tree_rotation, tree_scale
 
 excluded_fields, retained_fields = reviewed_field_positions(ROOT)
 trees = [row for row in trees if tuple(row[:2]) not in excluded_fields]
+garden_profile = json.loads((ROOT / 'data/office-garden.json').read_text())
 trees = ground_tree_rows(trees, base['terrain'].v, base['terrain'].f)
 templates = tree_templates(C, PLANTS, True)
 low_templates = tree_templates(C, PLANTS, False)
@@ -1311,6 +1332,24 @@ if not BASE_ONLY:
     base['sports-west-courts'].object(
         '西运动场网球与排球场', GROUND, {'layer': 'sports'}
     )
+from mainwalk import add_mainwalks
+from west_market_sidewalk import apply as add_west_market_sidewalk
+from yucai_sidewalks import add_yucai_sidewalks
+
+add_west_market_sidewalk(base, C)
+add_yucai_sidewalks(base, C)
+add_mainwalks(base, C)
+from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
+from liangfeng_channel import WATER as LIANGFENG_WATER
+from liangfeng_lake_bridge import apply as add_liangfeng_lake_bridge
+
+add_liangfeng_lake_bridge(base, C)
+base.update(office_garden.garden_meshes(garden_profile, base['terrain'], C))
+from basketball_edge_grade import grade_vertices
+
+base['terrain'].v = list(
+    map(tuple, grade_vertices(base['terrain'].v, basketball['banks']))
+)
 sync_tree_contacts(previous_surface)
 
 
@@ -1338,6 +1377,8 @@ for k, m in base.items():
             if k.startswith(('infra-', 'site-', 'paving-'))
             else k
         }
+        if k in AUXILIARY_LAYERS:
+            props['layer'] = AUXILIARY_LAYERS[k]
         if k.startswith('east-field-'):
             props['layer'] = 'vegetation'
         if k.startswith('vegetation-low-'):
@@ -1346,7 +1387,9 @@ for k, m in base.items():
             )
         if k.startswith('site-'):
             props['siteId'] = k[5:]
+        props.update(office_garden.FEATURES.get(k, {}))
         obj = m.object(k, GROUND, props)
+        hide_native_navigation(obj)
         if k == 'roads':
             compact_source(obj)
 # A neutral studio sky and solar lighting for editable source preview.
@@ -1386,6 +1429,8 @@ scene.unit_settings.scale_length = 1
 
 # Export aggregated geometry for low draw-call counts, retain individual editable source objects above.
 def export(name, groups):
+    from office_garden import FEATURES as office_features
+
     if name == 'base.glb':
         from paving_geometry import split_grounded_road_exports
         from road_export import conform_foundation_road_exports
@@ -1423,6 +1468,8 @@ def export(name, groups):
             'landmark': key[9:] if key.startswith('landmark-') else '',
             'sportsId': key[7:] if key.startswith('sports-') else '',
         }
+        if key in AUXILIARY_LAYERS:
+            props['layer'] = AUXILIARY_LAYERS[key]
         if key.startswith('chunk-dorm-'):
             (props['buildingId'],) = zoneids[key]
         if key.startswith('north-campus-'):
@@ -1445,6 +1492,7 @@ def export(name, groups):
             )
         if key.startswith('site-'):
             props['siteId'] = key[5:]
+        props.update(office_features.get(key, {}))
         o = mesh.object(key, EXPORT, props)
         o.select_set(True)
         objs.append(o)
@@ -1496,13 +1544,13 @@ def export(name, groups):
                 export_lights=False,
             )
     if name == 'base.glb':
-        # Replace the detailed gate nodes while preserving the other base nodes.
+        # Preserve fine gate details and millimetre height differences across paving seams.
         from tempfile import TemporaryDirectory
 
         from incremental_glb import splice_nodes
 
         for obj in objs:
-            if obj.get('landmark') in {
+            if obj.name == 'site-sidewalk-west-market-north' or obj.get('landmark') in {
                 'east-gate',
                 'new-east-gate',
                 'south-side-gate',
@@ -1518,8 +1566,12 @@ def export(name, groups):
                             path.read_bytes(), precise.read_bytes(), {obj.name}
                         )
                     )
+        from liangfeng_water_export import join_exported_lakes
         from terrain_export import replace_precise_terrain
 
+        if LIANGFENG_WATER in groups:
+            channel = next(o for o in objs if o.name.split('.')[0] == LIANGFENG_WATER)
+            join_exported_lakes(path, channel)
         replace_precise_terrain(path, objs)
         from north_campus_export import repack_north_base
 
@@ -1555,14 +1607,37 @@ def export(name, groups):
 
 
 def check_initial_budget():
-    total = sum((MODELS / name).stat().st_size for name in ('base.glb', 'trees.glb'))
-    from initial_model_budget import check_initial_model_budget
+    from tempfile import TemporaryDirectory
 
-    check_initial_model_budget(total)
+    from initial_model_budget import check_initial_model_budget, load_model_budget
+    from preserve_glb_geometry import compact_buffer_views
 
+    base_path = MODELS / 'base.glb'
+    trees_bytes = (MODELS / 'trees.glb').stat().st_size
+    total = base_path.stat().st_size + trees_bytes
+    if total <= load_model_budget()['hardLimitBytes']:
+        check_initial_model_budget(total)
+        return
+
+    # Reuse the exporter's lossless JPEG Huffman optimizer before rejecting a
+    # full build. The original GLB stays available if the result still exceeds
+    # the limit. Refresh the manifest already constructed by the full exporter.
+    with TemporaryDirectory(dir=MODELS) as directory:
+        candidate = Path(directory) / 'base.glb'
+        candidate.write_bytes(base_path.read_bytes())
+        compact_buffer_views(candidate, optimize_jpegs=True, progressive_jpegs=True)
+        raw = candidate.read_bytes()
+        check_initial_model_budget(len(raw) + trees_bytes)
+        candidate.replace(base_path)
+    sizes['base.glb'] = len(raw)
+    manifest['base'].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+
+from yucai_plaza.build import add_to_base
 
 sizes = {}
-sizes['base.glb'] = export('base.glb', base)
+export('base.glb', base)
+sizes['base.glb'] = add_to_base(MODELS / 'base.glb', GROUND, PLANTS)
 # Base-only rebuilds also refresh these paired assets, so changing court data
 # cannot leave an older full-detail bank over a newer distant representation.
 for bank in basketball['banks']:

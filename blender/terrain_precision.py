@@ -10,6 +10,8 @@ from mathutils.kdtree import KDTree
 
 from export_attributes import omit_unused_uvs, omit_zero_area_terrain_faces
 from preserve_glb_geometry import replace_compressed_node_parts
+from shore_geometry import bounds as xy_bounds
+from shore_geometry import overlaps
 from terrain_planar import planar_terrain_candidate
 
 
@@ -85,7 +87,9 @@ def decoded_positions(path):
     return tree
 
 
-def replace_with_local_precision(target, source, regions, *, report_directory=None):
+def replace_with_local_precision(
+    target, source, regions, *, report_directory=None, fit_forecourt=False
+):
     m = source.data
     if (
         source.get('layer') != 'terrain'
@@ -115,27 +119,35 @@ def replace_with_local_precision(target, source, regions, *, report_directory=No
         a.name not in supported and not a.name.startswith('.') for a in m.attributes
     ):
         raise ValueError('Unsupported terrain attribute')
+    from forecourt_terrain_export import (
+        compact_forecourt,
+        forecourt_extent,
+        refit_decoded_forecourt,
+    )
+
+    east = []
+    east_box = forecourt_extent()
     local = []
     outer = []
     for p in m.polygons:
         vs = [m.vertices[k].co for k in p.vertices]
-        hit = any(
-            max(v.x for v in vs) >= x0
-            and min(v.x for v in vs) <= x1
-            and max(v.y for v in vs) >= y0
-            and min(v.y for v in vs) <= y1
-            for x0, y0, x1, y1 in regions
-        )
-        (local if hit else outer).append(p.index)
+        box = xy_bounds(vs)
+        if fit_forecourt and overlaps(box, east_box):
+            east.append(p.index)
+        else:
+            (
+                local if any(overlaps(box, region) for region in regions) else outer
+            ).append(p.index)
     if not local or not outer:
         raise ValueError('Precision regions must select a bounded subset of terrain')
     main = subset(source, outer, 'terrain-main')
     patch = subset(source, local, 'terrain-local')
+    patches = [(patch, 26)]
+    if east:
+        patches.append((subset(source, east, 'terrain-forecourt'), 22))
     try:
         coordinates = lambda o: {tuple(v.co) for v in o.data.vertices}
-        seam = coordinates(main) & coordinates(patch)
-        if not seam:
-            raise ValueError('Missing local terrain seam')
+        main_coords = coordinates(main)
         bounds = lambda o: (
             [min(v.co[k] for v in o.data.vertices) for k in range(3)]
             + [max(v.co[k] for v in o.data.vertices) for k in range(3)]
@@ -145,31 +157,47 @@ def replace_with_local_precision(target, source, regions, *, report_directory=No
         with tempfile.TemporaryDirectory(prefix='gxu-terrain-local-') as directory:
             directory = Path(directory)
             a = directory / 'main.glb'
-            b = directory / 'local.glb'
             export(main, a, 18)
             tree = decoded_positions(a)
-            snapped = {}
-            for p in seam:
-                q, _, distance = tree.find(Vector(p))
-                if distance >= 0.025:
-                    raise ValueError('Terrain seam exceeds global position precision')
-                snapped[p] = tuple(q)
-            for v in patch.data.vertices:
-                if tuple(v.co) in snapped:
-                    v.co = snapped[tuple(v.co)]
-            export(patch, b, 26)
-            decoded = decoded_positions(b)
-            seam_error = max(decoded.find(Vector(p))[2] for p in snapped.values())
-            if seam_error >= 0.0001:
-                raise ValueError('Decoded terrain seam is discontinuous')
-            replace_compressed_node_parts(
-                target, 'terrain', [a.read_bytes(), b.read_bytes()]
-            )
+            streams = [a.read_bytes()]
+            seam_vertices, seam_error = 0, 0.0
+            for part, bits in patches:
+                seam = main_coords & coordinates(part)
+                if not seam:
+                    raise ValueError('Missing local terrain seam')
+                snapped = {}
+                for p in seam:
+                    q, _, distance = tree.find(Vector(p))
+                    if distance >= 0.025:
+                        raise ValueError(
+                            'Terrain seam exceeds global position precision'
+                        )
+                    snapped[p] = tuple(q)
+                for v in part.data.vertices:
+                    if tuple(v.co) in snapped:
+                        v.co = snapped[tuple(v.co)]
+                if part != patch:
+                    refit_decoded_forecourt(part, target)
+                b = directory / f'{part.name}.glb'
+                export(part, b, bits)
+                if part != patch:
+                    compact_forecourt(b)
+                decoded = decoded_positions(b)
+                seam_error = max(
+                    seam_error,
+                    max(decoded.find(Vector(p))[2] for p in snapped.values()),
+                )
+                if seam_error >= 0.0001:
+                    raise ValueError('Decoded terrain seam is discontinuous')
+                seam_vertices += len(seam)
+                streams.append(b.read_bytes())
+            replace_compressed_node_parts(target, 'terrain', streams)
         record = dict(
             passed=True,
             mainPolygons=len(outer),
             localPolygons=len(local),
-            seamVertices=len(seam),
+            seamVertices=seam_vertices,
+            forecourtPolygons=len(east),
             maximumDecodedSeamError=seam_error,
             mainPositionBits=18,
             localPositionBits=26,
@@ -182,7 +210,7 @@ def replace_with_local_precision(target, source, regions, *, report_directory=No
             )
         return record
     finally:
-        for obj in [main, patch]:
+        for obj in [main, *(p for p, _ in patches)]:
             mesh = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(mesh)

@@ -5,6 +5,7 @@ import unittest
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+from forecourt_road_bed import finish_bed
 from geometry import Mesh
 from next_terrain_east import FORECOURT, WALK, bed_forecourt, fit
 
@@ -107,6 +108,20 @@ class EastRoadTerrainTest(unittest.TestCase):
                 with self.subTest(stage=label, x=x, y=y):
                     clearance = height(road, x, y) - height(soil, x, y)
                     self.assertAlmostEqual(clearance, 0.08, delta=0.025)
+
+    def test_decoded_walk_edge_moves_across_native_grass(self):
+        native, soil = self.fixture()
+        authored = finish_bed(native, soil, self.colors)
+        decoded, _ = self.fixture()
+        decoded.v = [(x, y - 0.008 if z == 1.5 else y, z) for x, y, z in decoded.v]
+        sample = (590.0, -475.404)
+        self.assertLess(height(decoded, *sample) - height(authored, *sample), -0.40)
+        fitted = finish_bed(decoded, authored, self.colors, decoded_roads=True)
+        for probe in (sample, (590.0, -475.414)):
+            self.assertAlmostEqual(
+                height(decoded, *probe) - height(fitted, *probe), 0.08, places=4
+            )
+        self.assertEqual(height(authored, 570.5, -503.5), height(fitted, 570.5, -503.5))
 
     def test_outer_boundary_corner_uses_nearest_pavement(self):
         road = Mesh()

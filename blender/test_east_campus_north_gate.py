@@ -6,6 +6,7 @@ from pathlib import Path
 from east_campus_north_gate import (
     APRON_DEPTH,
     APRON_FAR_RISE,
+    APRON_GATE_RISE,
     HEIGHT,
     LEAF_WIDTH,
     PIER_SPACING,
@@ -64,7 +65,9 @@ class EastCampusNorthGateTest(unittest.TestCase):
             leaves = self.local_points(parts['东侧门扇'] + parts['西侧门扇'])
             self.assertAlmostEqual(min(p[0] for p in leaves), -2.34, places=3)
             self.assertAlmostEqual(max(p[0] for p in leaves), 2.34, places=3)
-            self.assertAlmostEqual(max(p[2] for p in leaves), 2.35, places=3)
+            self.assertAlmostEqual(
+                max(p[2] for p in leaves) - min(p[2] for p in leaves), 2.35, places=3
+            )
             for side, expected in (('东', 1.18), ('西', -1.18)):
                 points = self.local_points(parts[side + '侧门扇'])
                 self.assertAlmostEqual(
@@ -81,10 +84,21 @@ class EastCampusNorthGateTest(unittest.TestCase):
             self.assertAlmostEqual(min(p[1] for p in apron), -0.55, places=3)
             self.assertAlmostEqual(max(p[1] for p in apron), APRON_DEPTH, places=3)
             self.assertAlmostEqual(max(p[0] for p in apron) * 2, 8.0, places=3)
-            gate_surface = {p for p in apron if abs(p[1]) < 0.00001 and p[2] > -0.02}
-            self.assertEqual(len(gate_surface), 2)
-            for point in gate_surface:
-                self.assertAlmostEqual(point[2], point[0] * 0.009 + 0.025, places=3)
+            # Relative to the fitted gate DEM (-2.67847 m), from decoded grass
+            # at the Nov 30 probe and the highest rear-edge intrusion.
+            for v, u, grass in ((0, 2, 0.07332), (-0.55, 2.99, 0.10091)):
+                west, east = sorted(
+                    {p for p in apron if abs(p[1] - v) < 0.00001 and p[2] > -0.1}
+                )
+                grade = (east[2] - west[2]) / (east[0] - west[0])
+                finish = west[2] + (u - west[0]) * grade
+                self.assertGreater(finish - grass, 0.005)
+                self.assertLess(finish - grass, 0.06)
+                if v == 0:
+                    for point in leaves:
+                        self.assertGreater(
+                            point[2], west[2] + (point[0] - west[0]) * grade
+                        )
             far_surface = {
                 p for p in apron if abs(p[1] - APRON_DEPTH) < 0.00001 and p[2] > 0
             }
@@ -114,7 +128,9 @@ class EastCampusNorthGateTest(unittest.TestCase):
             if name.endswith('门柱'):
                 points = self.local_points(mesh.v[start:end])
                 nominal_tops.append(max(p[2] for p in points) - self.gate['elevation'])
-        self.assertAlmostEqual(sum(nominal_tops) / 2, HEIGHT, places=3)
+        self.assertAlmostEqual(
+            sum(nominal_tops) / 2 - APRON_GATE_RISE, HEIGHT, places=3
+        )
 
 
 if __name__ == '__main__':

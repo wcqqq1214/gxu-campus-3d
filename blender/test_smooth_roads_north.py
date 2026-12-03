@@ -119,6 +119,43 @@ class SmoothRoadsNorthTests(unittest.TestCase):
             deviations.append(best)
         self.assertLess(max(deviations), self.config['maximumAxisDeviation'])
 
+    def test_every_lane_cell_faces_up_on_either_export_diagonal(self):
+        base = {'roads': self.source_mesh()}
+        apply(base, {'road': 7})
+        road = base['roads']
+        for face in road.f[road.north_perimeter_bend_face_start :]:
+            quad = [road.v[i] for i in face]
+            for i in range(4):
+                a, b, c = quad[i - 2], quad[i - 1], quad[i]
+                signed = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+                self.assertGreater(signed, 0, (a, b, c))
+
+    def test_bend_and_retained_caps_survive_the_released_road_position_grid(self):
+        # Decoded 18-bit Draco grid from the Nov 30 aggregate roads node.
+        step = 2682.81103515625 / (2**18 - 1)
+
+        def on_grid(p):
+            return tuple(
+                origin + round((v - origin) / step) * step
+                for v, origin in zip(
+                    p, (-1050.0, 1287.4273681640625, -9.199295043945312)
+                )
+            )
+
+        mesh = self.source_mesh()
+        mesh.v = [on_grid(p) for p in mesh.v]
+        base = {'roads': mesh}
+        apply(base, {'road': 7})
+        result = base['roads']
+        for ids, face in mesh_triangles(result):
+            if result.m[face] == 7:
+                a, b, c = [on_grid(result.v[i]) for i in ids]
+                self.assertGreater(
+                    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+                    0,
+                    (a, b, c),
+                )
+
     def test_mesh_replacement_retains_caps_area_heights_and_unrelated_faces(self):
         mesh = self.source_mesh()
         base = {'roads': mesh}
