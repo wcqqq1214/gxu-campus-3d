@@ -10,7 +10,7 @@ An interactive 3D map of Guangxi University's main campus on Daxue East Road. Ge
 
 ## Features
 
-- Search curated landmarks, college buildings, dining halls, and dormitories by Chinese or English name, abbreviation, or school; switch viewpoints or take a guided tour.
+- Search curated landmarks, college and office buildings, dining halls, and dormitories by Chinese or English name, abbreviation, or school; switch viewpoints or take a guided tour.
 - Switch between Morning, Day, Evening, and Night lighting, Chinese and English UI, map layers, and graphics quality.
 - Share a link to your current view or export a PNG screenshot with OpenStreetMap attribution.
 - Works with mouse, touch, and keyboard navigation, and respects system reduced-motion settings.
