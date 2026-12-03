@@ -96,7 +96,6 @@ class BuildingFormTests(unittest.TestCase):
                 origin = Polygon(rings[0][0], rings[0][1:]).centroid
                 angle = math.radians(pose['angleDegrees'])
                 cos, sin = math.cos(angle), math.sin(angle)
-                self.assertEqual(len(rings), len(b['polygons']))
                 for src_poly, dst_poly in zip(rings, b['polygons'], strict=True):
                     for src, dst in zip(src_poly, dst_poly, strict=True):
                         for (x, y), (px, py) in zip(src, dst, strict=True):

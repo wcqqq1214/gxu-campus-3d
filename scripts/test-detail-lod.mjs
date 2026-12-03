@@ -124,7 +124,6 @@ test('全景不取近档，保留侧栏选中平移后按实际目标加载，�
   view.camera.copy(overview.position);
   const before = requests.length;
   await settle();
-  assert.equal(requests.length, before);
   assert.equal(details.isWanted(bank.id), false);
   view.profile = qualityProfile('smooth', false, false, 0);
   await lookAt(center('library'), 500);

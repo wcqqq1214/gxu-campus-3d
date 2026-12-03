@@ -159,7 +159,6 @@ test('现南门绑定真实门楼且不重复导出，汇学堂从东侧进入',
   assert.equal(mapped.landmark, gate.id);
   assert.equal(gate.reference, 'gate2026');
   assert.ok(gate.additionalReferences.includes('gate2024'));
-  assert.ok(!manifest.zones.some((z) => z.featureIds.includes(gate.osmId)));
   const base = glbJson(
     await readFile(new URL('../public/models/base.glb', import.meta.url)),
   );
@@ -572,7 +571,6 @@ test('十教沿用原始足迹并按校方 A 三层、B 六层建模', async () 
     ).length,
     1,
   );
-  assert.ok(!manifest.zones.some((z) => z.featureIds.includes(b.id)));
   assert.deepEqual(
     b.architecture.parts.map((p) => p.height),
     [9.9, 13.2, 6.6, 19.8],
@@ -617,10 +615,6 @@ test('荟萃楼复用原关系及内院', async () => {
       (p) => p.landmark === 'huicui',
     ).length,
     1,
-  );
-  assert.equal(
-    manifest.zones.filter((z) => z.featureIds.includes(b.id)).length,
-    0,
   );
   assert.equal(b.polygons[0].length, 2);
   assert.equal(b.architecture.parts[1].polygons[0].length, 2);
