@@ -181,6 +181,18 @@ test('地标和三条道路不会挤占附近建筑的三个名额，所有背�
       .length,
     1,
   );
+  const nearby = manifest.landmarks.find((p) => p.id === 'time-gate');
+  const key = 'landmark-time-gate';
+  costs.set(key, 10 * mib);
+  const local = { ...options, nearbyLandmark: [key, nearby] };
+  assert.deepEqual(
+    planDetails({ ...local, cap: 28 * mib }).assets.map(([id]) => id),
+    ['landmark-library', key],
+  );
+  assert.deepEqual(
+    planDetails({ ...local, cap: 18 * mib }).assets.map(([id]) => id),
+    ['landmark-library'],
+  );
 });
 
 test('JSON请求503自动恢复，超时退出并可重试，生命周期取消停止所有后续请求', async (t) => {

@@ -274,22 +274,21 @@ export function createScene(
     scene,
     root: dynamic,
     layers,
+    landmarks,
     detailLayer,
     view: () => ({
       manifest,
       ready: initialReady,
       selected,
-      smooth: modeSmooth,
-      budgetMiB: profile.detailBudgetMiB,
+      selectedBuilding: selected ? namedBuildings.get(selected) : undefined,
+      subjectPivot: navigation.subjectPivot,
+      profile,
       // A flight selects details around its destination, not the passing campus area.
       target: tween?.toTarget ?? controls.target,
       camera: tween?.to ?? camera.position,
     }),
     load: (a, key, signal) => models.load(a, key, signal),
-    nearTrees: (distance) =>
-      profile.nearTrees && distance < 1000
-        ? trees.nearLoader(manifest)
-        : undefined,
+    nearTrees: () => trees.nearLoader(manifest),
     onAttached: (key) => {
       if (key.startsWith('landmark-'))
         updateLabelAnchors(key.slice('landmark-'.length));
@@ -689,7 +688,10 @@ export function createScene(
         key.startsWith('chunk-') ||
         key.startsWith('infra-') ||
         key.startsWith('basketball-bank-');
-      root.visible = layers[detailLayer(key)] && (!isZone || !modeSmooth);
+      root.visible =
+        details.isWanted(key) &&
+        layers[detailLayer(key)] &&
+        (!isZone || !modeSmooth);
     }
     if (baseRoot)
       for (const child of baseRoot.children) {
@@ -737,7 +739,7 @@ export function createScene(
       );
     } else if (boundaryFailed && layers.boundary)
       callbacks.onStatus('校园边界加载失败，可重试', true);
-    else if (trees.failed(!modeSmooth))
+    else if (trees.failed(details.isWanted('trees-near')))
       callbacks.onStatus('部分树木加载失败，可重试', true);
     else if (details.hasFailures())
       callbacks.onStatus('部分细节加载失败，可重试', true);
@@ -841,9 +843,6 @@ export function createScene(
       sun.shadow.map = null;
       sun.shadow.mapPass = null;
     }
-    if (!profile.nearTrees) {
-      details.cancel('trees-near');
-    }
     trees.configure(profile.treeDensity, profile.nearTrees);
     dirty = true;
     applyLayers();
@@ -886,6 +885,7 @@ export function createScene(
       callbacks.onSelect(null);
       clearGroup(highlight);
       overview();
+      details.reconcile();
       return;
     }
     if (v === 'zoomIn' || v === 'zoomOut') {
@@ -1011,7 +1011,9 @@ export function createScene(
         camera.updateProjectionMatrix();
       }
       shadowFrustum();
-      if (trees.updateLOD(camera.position, profile.nearTrees))
+      if (
+        trees.updateLOD(camera.position, profile.detailRanges?.treeSector ?? 0)
+      )
         renderer.shadowMap.needsUpdate = true;
       convexCulling?.update(camera, modeSmooth);
       renderScene();
@@ -1087,7 +1089,12 @@ export function createScene(
       if (!on) setHovered(null);
       layers[key] = on;
       applyLayers();
-      if (key === 'buildings' || key === 'roads' || key === 'sports')
+      if (
+        key === 'buildings' ||
+        key === 'roads' ||
+        key === 'sports' ||
+        key === 'vegetation'
+      )
         details.reconcile();
       if (key === 'boundary' && on) void loadBoundary();
       updateLoadStatus();

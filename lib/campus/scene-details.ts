@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { ModelManifest } from './boot';
-import { disposeObject } from './resources';
+import type { qualityProfile } from './quality';
+import { disposeObject } from './resources.ts';
 import {
+  distanceToBounds,
   nearbyChunks,
   planDetails,
   ResourceQueue,
   type StreamAsset,
-} from './streaming';
-import type { LayerKey } from './types';
+} from './streaming.ts';
+import type { Building, Landmark, LayerKey } from './types';
 
 /** Decoded geometry bytes of a model; shared buffers count once. */
 function detailCost(root: THREE.Object3D) {
@@ -34,8 +36,9 @@ interface DetailView {
   /** The base model is published and the scene is not disposed. */
   ready: boolean;
   selected: string | null;
-  smooth: boolean;
-  budgetMiB: number;
+  selectedBuilding?: Pick<Building, 'modelBounds' | 'bounds'>;
+  subjectPivot: boolean;
+  profile: ReturnType<typeof qualityProfile>;
   /** Where the camera is going; a flight selects details at its destination. */
   target: THREE.Vector3;
   camera: THREE.Vector3;
@@ -50,6 +53,7 @@ export function createDetailStreaming({
   scene,
   root,
   layers,
+  landmarks,
   detailLayer,
   view,
   load,
@@ -64,6 +68,7 @@ export function createDetailStreaming({
   /** Parent of attached detail models. */
   root: THREE.Group;
   layers: Record<LayerKey, boolean>;
+  landmarks: Landmark[];
   detailLayer: (key: string) => LayerKey;
   view: () => DetailView;
   load: (
@@ -72,9 +77,7 @@ export function createDetailStreaming({
     signal: AbortSignal,
   ) => Promise<{ scene: THREE.Group }>;
   /** Near trees share the queue; returns their loader only while they are wanted. */
-  nearTrees: (
-    distance: number,
-  ) => ((signal: AbortSignal) => Promise<void>) | undefined;
+  nearTrees: () => ((signal: AbortSignal) => Promise<void>) | undefined;
   onAttached: (key: string) => void;
   onReleased: (key: string) => void;
   /** A queued request finished; the scene schedules a later reconcile. */
@@ -85,7 +88,7 @@ export function createDetailStreaming({
   const loaded = new Map<string, THREE.Group>();
   const failed = new Map<string, StreamAsset>();
   const wanted = new Set<string>();
-  const recentlyUsed = new Map<string, number>();
+  const recentlySelected = new Set<string>();
   const geometryCosts = new Map<string, number>();
   const queue = new ResourceQueue<void>(2);
   let disposed = false;
@@ -95,22 +98,22 @@ export function createDetailStreaming({
     root.remove(detail);
     disposeObject(detail, [scene]);
     loaded.delete(key);
+    recentlySelected.delete(key);
     onReleased(key);
-    recentlyUsed.delete(key);
   }
   function loadDetail(a: StreamAsset, key: string, priority = 2) {
-    if (loaded.has(key) || queue.tasks.has(key) || failed.has(key) || disposed)
-      return;
+    const queued = queue.tasks.get(key);
+    if (queued) queued.priority = priority;
+    if (loaded.has(key) || queued || failed.has(key) || disposed) return;
     void queue
       .enqueue(key, priority, async (signal) => {
         const g = await load(a, key, signal);
-        if (disposed || !wanted.has(key)) {
+        if (disposed || signal.aborted || !wanted.has(key)) {
           disposeObject(g.scene);
           return;
         }
         root.add(g.scene);
         loaded.set(key, g.scene);
-        recentlyUsed.set(key, performance.now());
         geometryCosts.set(key, detailCost(g.scene));
         failed.delete(key);
         onAttached(key);
@@ -131,17 +134,47 @@ export function createDetailStreaming({
     const state = view();
     const { manifest, selected } = state;
     if (!manifest || !state.ready) return;
-    const cap = state.budgetMiB * 1048576;
+    const cap = state.profile.detailBudgetMiB * 1048576;
+    const ranges = state.profile.detailRanges;
     const currentKey = 'landmark-' + selected;
-    const foreground = manifest.landmarks.find((a) => a.id === selected);
     const destination = state.target;
     const destinationCamera = state.camera;
     const x = destination.x;
     const y = -destination.z;
     const distance = destinationCamera.distanceTo(destination);
-    const near = !state.smooth && (focusing || distance < 1050);
+    const near = ranges && (focusing || distance < ranges.regionView);
+    let localModel: StreamAsset | undefined;
+    const landmarkRange = state.profile.landmarkRange;
+    if ((ranges || selected) && distance < landmarkRange.regionView) {
+      for (const { asset: place } of nearbyChunks(
+        landmarks,
+        x,
+        y,
+        landmarkRange.landmarkRadius,
+      )) {
+        if (!ranges && place.id !== selected) continue;
+        if (!layers[detailLayer('landmark-' + place.id)]) continue;
+        localModel = manifest.landmarks.find((a) => a.id === place.id);
+        if (localModel) break;
+      }
+    }
+    // A free pan leaves the sidebar selection intact but moves the subject.
+    // Only its active pivot, a focus flight, or the local subject gets priority.
+    const viewingSelection =
+      focusing || state.subjectPivot || selected === localModel?.id;
+    const buildingBounds =
+      state.selectedBuilding?.modelBounds ?? state.selectedBuilding?.bounds;
+    // Allow the same four metres around a selected building as its camera framing.
+    const viewingBuilding =
+      buildingBounds && distanceToBounds(buildingBounds, x, y) <= 4;
+    const foreground =
+      viewingSelection && layers[detailLayer(currentKey)]
+        ? manifest.landmarks.find((a) => a.id === selected)
+        : undefined;
     const candidates =
-      near && layers.buildings ? nearbyChunks(manifest.zones, x, y) : [];
+      near && layers.buildings
+        ? nearbyChunks(manifest.zones, x, y, ranges.buildingRadius)
+        : [];
     // Keep in-flight building chunks ahead of new background work.
     candidates.sort(
       (a, b) =>
@@ -149,22 +182,26 @@ export function createDetailStreaming({
         Number(Boolean(queue.tasks.get(a.asset.id!)?.started)),
     );
     const plan = planDetails({
-      foreground:
-        foreground && layers[detailLayer(currentKey)]
-          ? [currentKey, foreground]
+      nearbyLandmark:
+        localModel && localModel !== foreground
+          ? ['landmark-' + localModel.id, localModel]
           : undefined,
+      foreground: foreground ? [currentKey, foreground] : undefined,
       foregroundReady: loaded.has(currentKey),
-      selectedBuildingId: selected,
+      selectedBuildingId: viewingSelection || viewingBuilding ? selected : null,
       roads:
         near && layers.roads
-          ? nearbyChunks(manifest.infrastructure ?? [], x, y, 230).map(
-              ({ asset }) => asset,
-            )
+          ? nearbyChunks(
+              manifest.infrastructure ?? [],
+              x,
+              y,
+              ranges.roadRadius,
+            ).map(({ asset }) => asset)
           : [],
       buildings: candidates.map(({ asset }) => asset),
       sports:
-        near && layers.sports && distance < 300
-          ? nearbyChunks(manifest.sports ?? [], x, y, 120).map(
+        ranges && layers.sports && distance < ranges.sportsView
+          ? nearbyChunks(manifest.sports ?? [], x, y, ranges.sportsRadius).map(
               ({ asset }) => asset,
             )
           : [],
@@ -172,44 +209,53 @@ export function createDetailStreaming({
       cap,
     });
     const wantedAssets = plan.assets;
-    let allocation = plan.allocation;
     wanted.clear();
     wantedAssets.forEach(([key]) => wanted.add(key));
+    if (
+      manifest.treesNear &&
+      layers.vegetation &&
+      ranges &&
+      distance < ranges.treePrefetch
+    )
+      wanted.add('trees-near');
     for (const key of queue.tasks.keys())
-      if (key !== 'trees-near' && !wanted.has(key)) queue.cancel(key);
+      if (!wanted.has(key)) queue.cancel(key);
     for (const key of failed.keys()) if (!wanted.has(key)) failed.delete(key);
-    // One recent landmark can stay warm if it fits the decoded-geometry budget.
-    const older = [...loaded.keys()]
-      .filter((key) => !wanted.has(key))
-      .sort((a, b) => (recentlyUsed.get(b) ?? 0) - (recentlyUsed.get(a) ?? 0));
-    let warm = false;
-    for (const key of older) {
-      const cost = geometryCosts.get(key) ?? 0;
-      if (
-        !warm &&
-        key.startsWith('landmark-') &&
-        layers[detailLayer(key)] &&
-        allocation + cost <= cap
-      ) {
-        allocation += cost;
-        warm = true;
-      } else release(key);
+    // Only an already resident selection may use leftover budget. Never fetch
+    // a warm model or reserve space for a distant sidebar selection.
+    if (foreground && loaded.has(currentKey)) {
+      recentlySelected.delete(currentKey);
+      recentlySelected.add(currentKey);
+    }
+    const warm =
+      ranges &&
+      [...recentlySelected]
+        .reverse()
+        .find(
+          (key) =>
+            !wanted.has(key) &&
+            layers[detailLayer(key)] &&
+            plan.allocation + (geometryCosts.get(key) ?? 0) <= cap,
+        );
+    for (const key of loaded.keys()) {
+      if (!wanted.has(key) && key !== warm) release(key);
     }
     for (const [index, [key, a]] of wantedAssets.entries()) {
-      if (loaded.has(key)) recentlyUsed.set(key, performance.now());
-      else loadDetail(a, key, index);
+      loadDetail(a, key, index);
     }
-    const loadNearTrees = queue.tasks.has('trees-near')
-      ? undefined
-      : nearTrees(distance);
+    const loadNearTrees =
+      wanted.has('trees-near') && !queue.tasks.has('trees-near') && nearTrees();
     if (loadNearTrees)
-      void queue.enqueue('trees-near', 5, loadNearTrees).catch((error) => {
-        if (!disposed && error?.name !== 'AbortError') onFailed();
-      });
+      void queue
+        .enqueue('trees-near', Infinity, loadNearTrees)
+        .catch((error) => {
+          if (!disposed && error?.name !== 'AbortError') onFailed();
+        });
     onReconciled();
   }
   return {
     loaded: loaded as ReadonlyMap<string, THREE.Group>,
+    isWanted: (key: string) => wanted.has(key),
     get queued() {
       return queue.tasks.size;
     },
@@ -240,9 +286,6 @@ export function createDetailStreaming({
     },
     retry() {
       failed.clear();
-    },
-    cancel(key: string) {
-      queue.cancel(key);
     },
     /** Night windows add attributes lazily; include them in the budget. */
     remeasure() {
