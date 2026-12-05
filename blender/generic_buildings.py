@@ -968,6 +968,7 @@ def ordinary_building(b, z, C, detail):
         physics_roof = b['height']
         b = source_grid(b)
     from student_water_tower import TOWER_ID, water_tower
+    import wuzhi_building as wuzhi
 
     if b['id'] == GATE and b['form']['levels'] == 1:
         return new_east_gatehouse(b, z, C, detail)
@@ -991,8 +992,9 @@ def ordinary_building(b, z, C, detail):
             'glass': finish(
                 C, 'physicsBlueGreenGlass', (0.15, 0.28, 0.255), 0.22, 0.32
             ),
-            'physicsTile': finish(C, 'physicsWarmTile', (0.66, 0.55, 0.48), 0.78),
+            'physicsTile': finish(C, 'physicsWarmTile', (0.70, 0.53, 0.45), 0.78),
         }
+        b = wuzhi.calibrate(b)
     if b['id'] == 'way/1501460953' and any(
         e['id'] == 'north-court' for e in b['form']['entrances']
     ):
@@ -1167,6 +1169,10 @@ def ordinary_building(b, z, C, detail):
             continue
         if rule.get('windows') is False:
             continue
+        if b['id'] == wuzhi.ID and facade.get('ring', 0) == 0 and facade.get(
+            'edge', edge
+        ) in wuzhi.EDGES:
+            continue  # Rebuilt with the photographed stone, canopy and window grid.
         if 'windowGrid' in rule:
             add_grid_windows(windows, facade, z, C, detail)
             continue
@@ -1452,6 +1458,8 @@ def ordinary_building(b, z, C, detail):
                         pane_glass,
                     )
     m.add_part('未核立面沿用原窗格' if college else '04_立面窗格', windows)
+    if b['id'] == wuzhi.ID:
+        m.add_part('05_物理资治楼立面', wuzhi.fronts(b, z, C, detail))
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
     if b['id'] == PHYSICS:

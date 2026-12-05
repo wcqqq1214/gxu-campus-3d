@@ -26,6 +26,7 @@ def finishes(colors, near):
         'Roof': (0.21, 0.208, 0.185),
         'RoofDark': (0.10, 0.116, 0.116),
         'Stone': (0.40, 0.386, 0.345),
+        'Terracotta': (0.46, 0.21, 0.11),
         'Gold': (0.56, 0.36, 0.10),
         'Screen': (0.053, 0.023, 0.025),
         'Led': (0.62, 0.037, 0.017),
@@ -107,9 +108,9 @@ def glass(
         face(m, left, right, low + 0.58, low + 0.61, depth - 0.045, p['Frame'])
 
 
-def window_row(m, width, base, top, windows, sill, head, p, near, **style):
+def window_row(m, width, base, top, windows, sill, head, p, near, wall=None, **style):
     """Cut the window apertures out of the continuous wall."""
-    wall = p['Tile']
+    wall = wall or p['Tile']
     face(m, 0, width, base, sill, 0, wall)
     face(m, 0, width, head, top, 0, wall)
     edge = 0
@@ -496,6 +497,40 @@ def club_stair(p):
     return m
 
 
+def club_north_front(p, near):
+    """Terracotta north ground storey with dark multi-light windows and a pale plinth.
+
+    Bay positions are read off the 2019 street view from Tonghe Road (photo-estimated,
+    about a metre of bearing uncertainty); the west block's north wall is blank there.
+    """
+    m = Mesh()
+    bays = [(11.3, 13.7), (16.0, 17.6), (18.1, 20.4), (20.7, 22.9), (24.6, 26.0)]
+    # window_row consumes the openings left to right, so mirror the bays in order.
+    for origin, width, windows in (
+        ((28.88, 14.89), 20.06, [(28.88 - b, 28.88 - a) for a, b in reversed(bays)]),
+        ((8.82, 16.63), 7.72, []),
+    ):
+        row = Mesh()
+        face(row, 0, width, -0.70, 0.42, 0, p['Plaster'])
+        window_row(
+            row,
+            width,
+            0.42,
+            5.27,
+            windows,
+            0.42,
+            2.67,
+            p,
+            near,
+            wall=p['Terracotta'],
+            club=True,
+            depth=-0.16,
+            lights=3,
+        )
+        mounted(m, '北底层墙', row, origin, math.pi)
+    return m
+
+
 def club(p, near):
     m = Mesh()
     ring = club_outline()
@@ -555,7 +590,11 @@ def club(p, near):
         (1.10, 16.63),
         (1.10, 4.12),
     ]
-    walls(lower, ground, -0.70, 5.27, p['Plaster'])
+    for a, b in zip(ground, ground[1:] + ground[:1]):
+        # The two north-facing walls are built by club_north_front.
+        if min(a[1], b[1]) < 14.8 or a[0] == b[0]:
+            tier(lower, a, b, -0.70, 5.27, p['Plaster'])
+    m.add_part('北底层墙', club_north_front(p, near))
     pane = Mesh()
     glass(pane, 0.90, 7.75, 0.42, 2.67, p, near, club=True, depth=-0.16, lights=7)
     mounted(lower, '西窗', pane, (1.10, 15.6), -math.pi / 2)
@@ -574,12 +613,16 @@ def club(p, near):
     m.add_part('南侧露天折返梯', club_stair(p))
     roof = Mesh()
     roof.box(26.7, 10.3, 10.34, 4.45, 8.78, 1.36, p['Plaster'], bottom=False)
-    roof.box(26.7, 10.3, 11.10, 5.08, 9.36, 0.16, p['RoofDark'])
+    # The cover overhangs the penthouse by about a metre in the 2019 south-east view.
+    roof.box(26.7, 10.3, 11.10, 6.45, 10.78, 0.16, p['RoofDark'])
     vent = Mesh()
     for x in (0.4, 2.75):
         face(vent, x, x + 0.70, 10.10, 10.82, -0.03, p['Frame'])
     mounted(roof, '屋顶小间窗', vent, (24.475, 5.91))
-    # A low perimeter rail above the pale coping is visible across the north wing.
+    # A low perimeter rail above the pale coping: seen on the north wing in 2014 and on
+    # the west and south-west parapets in the institute's own aerial photo. Only the east
+    # wing's south edge, where the stair's top landing meets the roof, is left open; the
+    # east side is taken as continuous but is not directly evidenced.
     for a, b in zip(ring, ring[1:] + ring[:1]):
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dy)
@@ -587,7 +630,7 @@ def club(p, near):
         segment.box(
             length / 2, 0.06, 9.70, length, 0.12, 0.08, p['Plaster'], bottom=False
         )
-        if min(a[1], b[1]) >= 15.7:
+        if abs(a[1] - 4.35) > 0.01 or abs(b[1] - 4.35) > 0.01:
             segment.box(length / 2, 0.08, 9.98, length, 0.032, 0.038, p['Frame'])
             for i in range(max(1, math.ceil(length / 1.95))):
                 x = length * i / max(1, math.ceil(length / 1.95))
