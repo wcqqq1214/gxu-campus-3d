@@ -16,6 +16,60 @@ interface LoadProgress {
   fraction: number;
 }
 
+// Interim until the de-stacked models are published. Finishes laid a few
+// centimetres in front of the finish beneath them, by chunk, with their depth
+// bias in depth-buffer units. The overview resolves only centimetres at that
+// distance, so the two flicker against each other; the bias holds the stack in
+// order however coarse the depth buffer is. The agriculture west roof lays its
+// dark waterproof layer over the pale slab, and the faculty towers draw slate
+// cores, glazing and sill courses over their walls, in that order. The
+// generators now draw one finish per surface, so this table and
+// biasStackedFinishes go away together with the models that still stack.
+const TOWER_FINISHES = new Map([
+  ['slate', -2],
+  ['glass', -4],
+  ['stone', -6],
+]);
+const STACKED_FINISHES = new Map([
+  ['chunk-p0-n1', new Map([['dark', -2]])],
+  ['chunk-p0-p2', TOWER_FINISHES],
+  ['chunk-p1-p2', TOWER_FINISHES],
+]);
+
+/**
+ * Biases the stacked finishes of the chunks above forward, in stack order.
+ * Shared materials are cloned so that the other chunks keep their depth.
+ */
+export function biasStackedFinishes(root: THREE.Object3D) {
+  const biased = new Map<
+    THREE.MeshStandardMaterial,
+    THREE.MeshStandardMaterial
+  >();
+  root.traverse((o) => {
+    if (
+      !(o instanceof THREE.Mesh) ||
+      !(o.material instanceof THREE.MeshStandardMaterial)
+    )
+      return;
+    const source = o.material;
+    for (let node: THREE.Object3D | null = o; node; node = node.parent) {
+      const units = STACKED_FINISHES.get(node.name)?.get(source.name);
+      if (units === undefined) continue;
+      if (source.polygonOffset && source.polygonOffsetUnits === units) return;
+      let finish = biased.get(source);
+      if (!finish) {
+        finish = source.clone();
+        finish.polygonOffset = true;
+        finish.polygonOffsetFactor = 0;
+        finish.polygonOffsetUnits = units;
+        biased.set(source, finish);
+      }
+      o.material = finish;
+      return;
+    }
+  });
+}
+
 /**
  * Downloads, decodes and styles campus models. Styling is sliced across
  * tasks so a large model does not block input; a preset change during those
@@ -102,6 +156,7 @@ export function createModelPipeline({
         }
       }
     });
+    biasStackedFinishes(root);
     applyLighting(root);
   }
   async function load(

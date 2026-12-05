@@ -8,6 +8,37 @@ from geometry import Mesh
 MODEL_IDS = ('way/759096561', 'way/759185166')
 
 
+def covered_slabs(mesh, upper, lower, reach=0.06):
+    """Horizontal faces of the lower finish that an upper finish covers exactly.
+
+    The waterproof layer of the west roof is laid a few centimetres above the
+    structural slab. Two finishes that close z-fight in the far view, where the
+    depth buffer resolves only centimetres, so the slab is dropped under the
+    layer. Faces that the layer only partly covers keep both finishes.
+    """
+
+    def outline(face):
+        return frozenset((round(mesh.v[j][0], 3), round(mesh.v[j][1], 3)) for j in face)
+
+    layers = {
+        outline(face): max(mesh.v[j][2] for j in face)
+        for face, material in zip(mesh.f, mesh.m)
+        if material == upper
+    }
+    covered = set()
+    for face, material in zip(mesh.f, mesh.m):
+        heights = [mesh.v[j][2] for j in face]
+        top = layers.get(outline(face))
+        if (
+            material == lower
+            and top is not None
+            and max(heights) - min(heights) < 1e-6
+            and 0 < top - min(heights) <= reach
+        ):
+            covered.add(face)
+    return covered
+
+
 def agriculture_end(b, z, C, mesh):
     ring = b['polygons'][0][0]
     origin = ring[6]
@@ -66,9 +97,12 @@ def agriculture_end(b, z, C, mesh):
     new = Mesh()
     starts = []
     ends = []
+    covered = covered_slabs(mesh, C['dark'], C['paleRoof'])
     for i, (face, material) in enumerate(zip(mesh.f, mesh.m)):
         starts.append(min(face))
         ends.append(len(new.v))
+        if face in covered:
+            continue
         uvs = mesh.face_uvs.get(i)
         poly = [
             tag(mesh.v[j], uvs[k] if uvs else (0.0, 0.0)) for k, j in enumerate(face)

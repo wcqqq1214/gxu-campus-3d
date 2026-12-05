@@ -165,8 +165,8 @@ def wall_material(b, C):
     return wall
 
 
-def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
-    """All silhouette-defining components; never receives a detail flag."""
+def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
+    """All silhouette-defining components; only the glazing panels vary with detail."""
     if 'stairTower' in b['form']:
         from stair_tower import stair_tower_model
 
@@ -609,7 +609,7 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
                     'glass': C['shawCurtainGlass'],
                     'dark': C['shawGlazingFrame'],
                 }
-            add_panels(panels, facade, z, panel_colors)
+            add_panels(panels, facade, z, panel_colors, detail)
         if 'windowGrid' in facade['rule']:
             add_grid_pilasters(body, facade, z, C)
         if 'windowBands' in facade['rule']:
@@ -1083,7 +1083,7 @@ def ordinary_building(b, z, C, detail):
         if b['id'] == ENERGY:
             return m
     else:
-        m = shared_form(b, z, C, entrance_mesh=entrance, shaw_entry=shaw_entry)
+        m = shared_form(b, z, C, detail, entrance_mesh=entrance, shaw_entry=shaw_entry)
         if b['id'] == TRAINING_ID:
             add_training_front(b, m, z, C, detail)
     if (
