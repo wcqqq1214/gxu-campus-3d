@@ -1,5 +1,6 @@
 """Distinct architectural studies, using the reference catalogue and OSM footprints."""
 
+from auditorium import auditorium
 from campus_gates import campus_gate
 from computer_college import computer_college
 from donggao_gate import build as donggao_gate
@@ -23,6 +24,7 @@ from time_gate import time_gate
 from veterinary_hospital import build as veterinary_hospital
 
 DEDICATED_LANDMARKS = {
+    'auditorium': auditorium,
     'east-campus-north-gate': east_campus_north_gate,
     'north-campus-north-gate': north_campus_north_gate,
     'north-public-gate': north_public_gate,
@@ -93,19 +95,6 @@ def facade(m, x, y, z, w, d, h, wall, glass, trim, floors=6, spacing=4, band=Fal
     m.box(x, y, z + h + 0.3, w + 1.5, d + 1.5, 0.6, trim)
 
 
-def steps(m, x, y, z, width, depth, height, mat, n=12):
-    for i in range(n):
-        m.box(
-            x,
-            y + depth * i / n / 2,
-            z + height * (i + 0.5) / n,
-            width,
-            depth * (1 - i / n),
-            height / n,
-            mat,
-        )
-
-
 def landmark(l, b, z, C, detail=True):
     k = l['id']
     if k in DEDICATED_LANDMARKS:
@@ -123,58 +112,8 @@ def landmark(l, b, z, C, detail=True):
     d = ymax - ymin
     x = (xmin + xmax) / 2
     y = (ymin + ymax) / 2
-    stone, white, glass, wood = C['stone'], C['white'], C['glass'], C['wood']
     if k == 'south-gate':
         return south_gate(x, y, z, C, detail, footprint_width=w, footprint_depth=d)
-    elif k == 'auditorium':
-        m.box(x, y, z + 5.4, w * 0.9, d * 0.93, 10.8, white)
-        m.roof(x, y, z + 10.8, w * 0.98, d, 3, C['paleRoof'])
-        front = y - d * 0.49
-        m.box(x, front, z + 11.3, w, 6, 0.8, stone)
-        m.face(
-            [
-                (x - w * 0.38, front - 3, z + 11.7),
-                (x + w * 0.38, front - 3, z + 11.7),
-                (x, front - 3, z + 15),
-            ],
-            white,
-        )
-        m.line(
-            (x - w * 0.41, front - 3, z + 11.7), (x, front - 3, z + 15.3), 0.20, stone
-        )
-        m.line(
-            (x, front - 3, z + 15.3), (x + w * 0.41, front - 3, z + 11.7), 0.20, stone
-        )
-        for i in range(6):
-            xx = x + (i - 2.5) * w * 0.13
-            m.cylinder(xx, front - 2, z + 6, 0.56, 10, white, 20)
-            m.cylinder(xx, front - 2, z + 10.8, 0.82, 0.5, stone, 20)
-            m.cylinder(xx, front - 2, z + 1, 0.8, 0.4, stone, 20)
-            m.box(xx, front + 0.08, z + 2, 2, 0.15, 2.5, wood)
-            for f in [1, 2]:
-                m.box(xx, front + 0.08, z + 2 + f * 3, 1.8, 0.15, 2.2, glass)
-        for sx in [-1, 1]:
-            for j in range(8):
-                for f in range(3):
-                    m.box(
-                        x + sx * w * 0.455,
-                        y - d * 0.39 + j * d * 0.106,
-                        z + 1.8 + 3 * f,
-                        0.15,
-                        1.7,
-                        2,
-                        glass,
-                    )
-                m.box(
-                    x + sx * w * 0.465,
-                    y - d * 0.43 + j * d * 0.12,
-                    z + 5.5,
-                    0.4,
-                    0.5,
-                    10,
-                    stone,
-                )
-        steps(m, x, front - 6, z, w * 0.94, 9, 1.2, stone)
     elif k == 'stadium':
         from west_gym_entrances import add_entrances
         from west_gym_shell import stadium_shell
