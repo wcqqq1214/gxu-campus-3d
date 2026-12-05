@@ -2,14 +2,106 @@
 
 Geolocated 2019 street views show a two-storey light facade with a curved
 canopy at its north-west corner. Canopy depth and individual bays are estimated.
+The ortho imagery adds the roof: a low light-grey metal roof over the workshop
+body and a separate flat blue-grey roof over the north-east block.
 """
 
 import math
 
+from building_finishes import rgb
 from college_details import pane
 from geometry import Mesh
+from humanities_facades import finish
 
 BUILDING_ID = 'way/759079685'
+# Ortho imagery (Google z21, AMap z18) shows the workshop roof as a light
+# standing-seam surface with east-west ridges and the north-east block as a
+# flat blue-grey slab. The ridge line sits at n≈-1052.75 on the Google z21
+# brightness profile, not on the footprint's mid-line. Roof colours are the
+# measured imagery means; ridge height and the block's rise are estimates.
+METAL_ROOF = ('trainingMetalRoof', rgb('#8e9199'), 0.55, 0.15)
+FLAT_ROOF = ('trainingFlatRoof', rgb('#62719c'), 0.8)
+EAVE = 6.6
+# The pitched roof starts 4 cm above the generic flat roof it replaces, so no
+# part of a slope can touch or sink into that surface.
+ROOF_EAVE = 6.64
+RIDGE = 7.64
+RIDGE_Y = -1052.75
+BLOCK_TOP = 8.0
+BLOCK = (-215.288, -184.378, -1037.469, -1056.505)
+
+
+def training_roof(z, C):
+    """Low double-pitch roof over the workshop body, ridge running east-west."""
+    roof = Mesh()
+    metal = finish(C, *METAL_ROOF)
+    wall = C['white']
+    e, r = z + ROOF_EAVE, z + RIDGE
+    # The ridge leaves the outline between the two north-west vertices.
+    west_a, west_b = (-268.756, -1057.696), (-265.678, -1051.006)
+    t = (RIDGE_Y - west_a[1]) / (west_b[1] - west_a[1])
+    west_ridge = (west_a[0] + t * (west_b[0] - west_a[0]), RIDGE_Y)
+    # Every vertex takes its height from the slope it belongs to, so each slope
+    # is a single plane and no triangle of it can come out flat at the eave.
+    north_eave, south_eave = -1043.469, -1067.013
+
+    def north(x, y):
+        return (x, y, e + (r - e) * (north_eave - y) / (north_eave - RIDGE_Y))
+
+    def south(x, y):
+        return (x, y, e + (r - e) * (y - south_eave) / (RIDGE_Y - south_eave))
+
+    roof.face(
+        [
+            north(-201.86, -1043.50),
+            north(-257.327, -1043.469),
+            north(-262.754, -1047.666),
+            north(-265.678, -1051.006),
+            (*west_ridge, r),
+            (-201.86, RIDGE_Y, r),
+        ],
+        metal,
+    )
+    roof.face(
+        [
+            (*west_ridge, r),
+            south(-268.756, -1057.696),
+            south(-268.766, -1066.924),
+            south(-201.87, -1067.013),
+            (-201.86, RIDGE_Y, r),
+        ],
+        metal,
+    )
+    # Gable ends: the diagonal corner segment that carries the ridge, and the
+    # east end where the workshop roof meets the taller north-east block.
+    roof.face(
+        [south(-268.756, -1057.696), (*west_ridge, r), north(-265.678, -1051.006)],
+        wall,
+    )
+    roof.face(
+        [north(-201.86, -1043.50), (-201.86, RIDGE_Y, r), south(-201.87, -1067.013)],
+        wall,
+    )
+    return roof
+
+
+def training_block(z, C):
+    """Flat-roofed north-east block rising clear of the workshop ridge."""
+    block = Mesh()
+    flat = finish(C, *FLAT_ROOF)
+    wall = C['white']
+    x0, x1, y0, y1 = BLOCK
+    y0, y1 = min(y0, y1), max(y0, y1)
+    h = BLOCK_TOP - EAVE
+    for x, y, w, d in [
+        ((x0 + x1) / 2, y0, x1 - x0, 0.3),
+        ((x0 + x1) / 2, y1, x1 - x0, 0.3),
+        (x0, (y0 + y1) / 2, 0.3, y1 - y0),
+        (x1, (y0 + y1) / 2, 0.3, y1 - y0),
+    ]:
+        block.box(x, y, z + EAVE + h / 2, w, d, h, wall)
+    block.box((x0 + x1) / 2, (y0 + y1) / 2, z + BLOCK_TOP + 0.1, x1 - x0, y1 - y0, 0.2, flat)
+    return block
 
 
 def add_training_front(b, result, z, C, detail):
@@ -86,4 +178,6 @@ def add_training_front(b, result, z, C, detail):
                 )
     result.add_part('工程训练中心弧形廊架', body)
     result.add_part('工程训练中心北立面', glazing)
+    result.add_part('工程训练中心屋面', training_roof(z, C))
+    result.add_part('工程训练中心东北平屋面体块', training_block(z, C))
     return result

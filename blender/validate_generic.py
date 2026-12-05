@@ -23,6 +23,7 @@ from campus_offices import IDS as OFFICE_IDS
 from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
 from college_facades import BUILDERS as COLLEGE_FACADES
+from engineering_training import BUILDING_ID as TRAINING_ID
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
 from generic_buildings import COLLEGE_MODELS, compact_form_source
 from geometry import MATERIALS
@@ -1075,7 +1076,7 @@ def main():
         | OFFICE_IDS
         | COLLEGE_MODELS.keys()
         | COLLEGE_FACADES.keys()
-        | {GATE, MANAGEMENT, YULIN}
+        | {GATE, MANAGEMENT, YULIN, TRAINING_ID}
     )
     assert CIRCLED_IDS <= SURVEYED.keys(), 'missing surveyed building dispatch'
     authored = {}
