@@ -6,9 +6,36 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+from building_finishes import rgb
 from college_details import pane, shell, sign
 from computer_site import CENTER_X, COURT_Z, NORTH, WIDTH
-from geometry import Mesh
+from geometry import Mesh, material
+
+# Storey centres above the building datum, read off the north frontage in
+# Baidu street view (station 130811). The ground storey window is taller; the
+# upper storeys repeat at about 3.65 m. Photo estimate.
+STOREYS = (4.6, 8.65, 12.5, 16.15, 19.8, 23.45, 27.1, 30.6)
+# Open top-floor gallery of the north frontage and the roof slab over it. The
+# gallery floor is one sill height below the top-storey windows, so its parapet
+# and the balcony railing further west end level with those sills.
+GALLERY = (28.5, 32.2)
+SLAB_TOP = 33.7
+TOWER_TOP = 34.6
+# North frontage from the east corner westward: pink corner tower, recessed
+# glazed core, window wall. Widths are photo estimates.
+TOWER_X = (-205.2, -194.78)
+CORE_X = (-208.6, -205.2)
+WALL_COLUMNS = tuple(-210.3 - i * 3.4 for i in range(7))
+GALLERY_X = (-226.0, -205.2)
+BAND_STEP = 1.21
+# East glazed core, read off the alley views from station 130759: five bays
+# recessed between two piers, over a rusticated stone plinth. Photo estimates;
+# the bay width follows the mapped frontage, which is narrower than the real one.
+CORE_BAYS = 5
+CORE_PIER = 0.8
+CORE_RECESS = 2.0
+CORE_PLINTH = 1.74
+CORE_COURSE = 0.28
 
 
 @lru_cache(maxsize=1)
@@ -41,58 +68,337 @@ def bed_exposed_walls(mesh, ring, datum, finish):
                 mesh.face([(*q, zq), (*p, zp), (*p, top), (*q, top)], finish)
 
 
+def pier(mesh, x, y, w, d, bottom, top, finish):
+    """A pier standing on the sloping alley ground: bedded like bed_exposed_walls."""
+    soil = ground_levels()
+    foot = min(
+        bottom,
+        min(
+            soil(x + sx * w / 2, y + sy * d / 2) for sx in (-1, 1) for sy in (-1, 1)
+        )
+        - 0.18,
+    )
+    mesh.box(x, y, (foot + top) / 2, w, d, top - foot, finish)
+
+
+def open_wall(mesh, a, b, p, q, bottom, top, finish):
+    """Replace the wall quad of ring edge a-b by the parts a-p and q-b."""
+    index = next(
+        i
+        for i, face in enumerate(mesh.f)
+        if {tuple(mesh.v[k][:2]) for k in face} == {tuple(a), tuple(b)}
+    )
+    del mesh.f[index], mesh.m[index]
+    for start, end in ((a, p), (q, b)):
+        mesh.face(
+            [(*start, bottom), (*end, bottom), (*end, top), (*start, top)], finish
+        )
+
+
+def plinth_stone(C):
+    """Rusticated brown stone of the glazed-core plinth; the palette has no match."""
+    if 'computerPlinth' not in C:
+        C['computerPlinth'] = material('computerPlinth', rgb('#92765a'), 0.95)
+    return C['computerPlinth']
+
+
 def computer_college(landmark, b, z, C, detail):
     m = shell(b, z, 32.4, C['gateStone'], C['paleRoof'])
     f = Mesh()
     # Gallery 25 and the 180 degree view are taken NORTH of the building:
     # the pink mass on the left of the photograph is the geographic east end.
     north = NORTH
-    m.box(-198.6, north + 0.09, z + 16.22, 7.65, 0.31, 32.45, C['pink'])
-    m.box(-204.28, north + 0.12, z + 15.36, 3.48, 0.37, 30.72, C['libraryMullion'])
-    for level in range(8):
-        h = z + 2.0 + level * 4.02
-        for x in (-197.2, -198.5):
-            pane(f, x, north + 0.32, h, 0.73, 2.05, (0, 1), C, detail)
-        pane(f, -204.28, north + 0.33, h, 3.18, 3.84, (0, 1), C, detail)
-        if level:
-            for i in range(7):
-                pane(
-                    f,
-                    -208.0 - i * 4.23,
-                    north,
-                    h + (COURT_Z - z) * (8 - level) / 7,
-                    2.47,
-                    2.09,
-                    (0, 1),
-                    C,
-                    detail,
-                )
-        m.box(-198.6, north + 0.24, h - 1.50, 7.57, 0.12, 0.09, C['libraryStone'])
-    # Preserve side and return windows on the mapped polygon (the old cuboid
-    # obscured the adjacent institute and filled the southwest setback).
     ring = b['polygons'][0][0]
+    ne, se = next(
+        (a, c)
+        for a, c in zip(ring, ring[1:])
+        if min(a[0], c[0]) > -195 and abs(a[1] - c[1]) > 30
+    )
+
+    def east(y):
+        """Mapped east wall line at the given northing."""
+        return ne[0] + (se[0] - ne[0]) * (y - ne[1]) / (se[1] - ne[1])
+
+    # Corner tower: taller than the rest, plain pink with tile bands on both
+    # street faces and two narrow window columns beside the glazed core.
+    tx0, tx1 = TOWER_X
+    tower_n = north - 6.5
+    tower_mid = (tower_n + north + 0.3) / 2
+    m.box(
+        (tx0 + tx1 + 0.15) / 2,
+        tower_mid,
+        z + (TOWER_TOP - 0.5) / 2,
+        tx1 + 0.15 - tx0,
+        north + 0.3 - tower_n,
+        TOWER_TOP + 0.5,
+        C['pink'],
+    )
+    m.box(
+        (tx0 + tx1 + 0.15) / 2,
+        tower_mid,
+        z + TOWER_TOP + 0.05,
+        tx1 - tx0 - 0.25,
+        north - tower_n - 0.5,
+        0.10,
+        C['paleRoof'],
+    )
+    for i in range(26):
+        band = z + 3.0 + i * BAND_STEP
+        m.box(
+            (tx0 + tx1 + 0.15) / 2,
+            north + 0.35,
+            band,
+            tx1 + 0.15 - tx0,
+            0.10,
+            0.09,
+            C['red'],
+        )
+        m.box(tx1 + 0.20, tower_mid, band, 0.10, north + 0.3 - tower_n, 0.09, C['red'])
+    for level, h in enumerate(STOREYS):
+        for x in (tx0 + 2.1, tx0 + 4.0):
+            pane(
+                f,
+                x,
+                north + 0.3,
+                z + h,
+                0.75,
+                3.4 if level == 0 else 2.2,
+                (0, 1),
+                C,
+                detail,
+            )
+    # Recessed glazed core between the tower and the window wall.
+    cx0, cx1 = CORE_X
+    m.box(
+        (cx0 + cx1) / 2,
+        north + 0.10,
+        z + (GALLERY[1] + 2.0) / 2,
+        cx1 - cx0,
+        0.30,
+        GALLERY[1] - 2.0,
+        C['libraryMullion'],
+    )
+    m.box(cx0 - 0.3, north + 0.22, z + 15.95, 0.6, 0.45, 32.9, C['gateStone'])
+    for level, h in enumerate(STOREYS):
+        pane(
+            f,
+            (cx0 + cx1) / 2,
+            north + 0.25,
+            z + h,
+            3.18,
+            3.4 if level == 0 else 3.44,
+            (0, 1),
+            C,
+            detail,
+        )
+    # Window wall: seven wide columns and two narrow ones at the west end.
+    # The ground storey is the entrance glazing and the top storey is the open
+    # gallery over the first five wide columns, with a balcony further west.
+    west = min(p[0] for p in ring if p[1] > NORTH - 0.1)
+    narrow = (west + 0.9, west + 2.2)
+    for level, h in enumerate(STOREYS):
+        if level == 0:
+            continue
+        for x in WALL_COLUMNS:
+            if level == 7 and x > GALLERY_X[0]:
+                continue
+            pane(f, x, north, z + h, 1.95, 2.1, (0, 1), C, detail)
+        for x in narrow:
+            pane(f, x, north, z + h, 0.7, 2.1, (0, 1), C, detail)
+    gx0, gx1 = GALLERY_X
+    g0, g1 = GALLERY
+    mid = (gx0 + gx1) / 2
+    m.box(mid, north + 0.05, z + (g0 + g1) / 2, gx1 - gx0, 0.10, g1 - g0, C['huicuiFrame'])
+    for x in (gx0, gx1, *WALL_COLUMNS[:5]):
+        m.box(x, north + 0.35, z + (g0 + g1) / 2, 0.40, 0.70, g1 - g0, C['gateStone'])
+    m.box(mid, north + 0.74, z + g0 + 0.525, gx1 - gx0, 0.12, 1.05, C['gateTrim'])
+    # The eave stops at the tower's west face instead of crossing in front of it.
+    m.box(
+        (gx0 - 1.0 + gx1) / 2,
+        north + 1.30,
+        z + (SLAB_TOP + 32.4) / 2,
+        gx1 - gx0 + 1.0,
+        3.8,
+        SLAB_TOP - 32.4,
+        C['gateTrim'],
+    )
+    # The eave carries on over the balcony, where it is a plain overhang.
+    mid = (west + gx0 - 1.0) / 2
+    m.box(
+        mid,
+        north + 0.40,
+        z + (SLAB_TOP + 32.4) / 2,
+        gx0 - 1.0 - west,
+        2.0,
+        SLAB_TOP - 32.4,
+        C['gateTrim'],
+    )
+    mid = (west + gx0) / 2
+    m.box(mid, north + 0.40, z + g0 - 0.10, gx0 - west, 0.80, 0.20, C['gateTrim'])
+    m.box(mid, north + 0.74, z + g0 + 0.525, gx0 - west, 0.12, 1.05, C['gateTrim'])
+    # East frontage: balcony stack, glazed core, pier colonnade with a
+    # top-floor ribbon and the overhanging slab (brochure photo, alley views).
+    by0, by1 = north - 11.5, tower_n
+    mid = (by0 + by1) / 2
+    m.box(east(mid) + 0.04, mid, z + 17.4, 0.08, by1 - by0, 29.6, C['huicuiFrame'])
+    for h in STOREYS[1:]:
+        m.box(east(mid) + 0.20, mid, z + h - 1.375, 0.40, by1 - by0, 1.05, C['gateTrim'])
+    # Canopy top sits 5 cm below the lowest balcony parapet (z + 6.75).
+    m.box(east(mid) + 0.95, mid, z + 6.55, 1.90, by1 - by0, 0.30, C['gateStone'])
+    ky0, ky1 = north - 16.8, by0
+    mid = (ky0 + ky1) / 2
+    wall = east(mid)
+    gy0, gy1 = ky0 + CORE_PIER, ky1 - CORE_PIER
+    gmid = (gy0 + gy1) / 2
+    gx = wall - CORE_RECESS
+    top = z + 32.4
+    # The core is cut back from the mapped wall line between the two piers.
+    corner_n, corner_s = (east(ky1), ky1), (east(ky0), ky0)
+    open_wall(m, ne, se, corner_n, corner_s, z - 0.5, top, C['gateStone'])
+    m.face(
+        [(gx, gy0, z - 0.5), (gx, gy1, z - 0.5), (gx, gy1, top), (gx, gy0, top)],
+        C['gateStone'],
+    )
+    for y0, y1 in ((ky0, gy0), (gy1, ky1)):
+        pier(
+            m,
+            (gx + wall + 0.02) / 2,
+            (y0 + y1) / 2,
+            wall + 0.02 - gx,
+            y1 - y0,
+            z - 0.5,
+            top - 0.02,
+            C['gateStone'],
+        )
+    # Four rusticated courses round the piers, their returns and under the glass.
+    soil = ground_levels()
+    stone = plinth_stone(C)
+    plinth = z + CORE_PLINTH
+
+    def courses(x0, x1, y0, y1, nx, ny):
+        """Courses in the box x0..x1, y0..y1; alternate ones stand 3 cm proud."""
+        for k in range(4):
+            high = plinth - k * CORE_COURSE
+            low = high - CORE_COURSE
+            if k == 3:
+                low = min(soil(x, y) for x in (x0, x1) for y in (y0, y1)) - 0.18
+            step = 0.03 if k % 2 == 0 else 0.0
+            m.box(
+                (x0 + x1) / 2 + nx * step / 2,
+                (y0 + y1) / 2 + ny * step / 2,
+                (low + high) / 2,
+                x1 - x0 + abs(nx) * step,
+                y1 - y0 + abs(ny) * step,
+                high - low,
+                stone,
+            )
+
+    courses(wall + 0.02, wall + 0.08, ky0, gy0 + 0.09, 1, 0)
+    courses(wall + 0.02, wall + 0.08, gy1 - 0.09, ky1, 1, 0)
+    courses(gx, wall + 0.02, gy0, gy0 + 0.06, 0, 1)
+    courses(gx, wall + 0.02, gy1 - 0.06, gy1, 0, -1)
+    courses(gx, gx + 0.06, gy0, gy1, 1, 0)
+    # Each storey is a clear light between frosted bands, with a tiled band at
+    # the floor line and dark mullions on the five bays.
+    floors = [z + (a + c) / 2 for a, c in zip(STOREYS, STOREYS[1:])]
+    levels = [plinth, *(f - 0.15 for f in floors), z + 32.2]
+    for low, high in zip(levels, levels[1:]):
+        rows = (
+            (low, low + 0.6, C['residenceGlass']),
+            (low + 0.6, high - 0.6, C['huicuiFrame']),
+            (high - 0.6, high, C['residenceGlass']),
+        )
+        for a, c, finish in rows:
+            f.box(gx + 0.05, gmid, (a + c) / 2, 0.07, gy1 - gy0, c - a, finish)
+        if detail:
+            for rail in (low + 0.035, low + 0.6, high - 1.25, high - 0.6, high - 0.035):
+                f.box(
+                    gx + 0.095,
+                    gmid,
+                    rail,
+                    0.09,
+                    gy1 - gy0,
+                    0.07,
+                    C['libraryMullion'],
+                )
+    for floor in floors:
+        f.box(gx + 0.11, gmid, floor, 0.14, gy1 - gy0, 0.30, C['gateTrim'])
+    if detail:
+        for j in range(CORE_BAYS + 1):
+            f.box(
+                gx + 0.10,
+                gy0 + j * (gy1 - gy0) / CORE_BAYS,
+                (levels[0] + levels[-1]) / 2,
+                0.10,
+                0.07,
+                levels[-1] - levels[0],
+                C['libraryMullion'],
+            )
+    ly0, ly1 = north - 40.3, ky0
+    mid = (ly0 + ly1) / 2
+    bay = (ly1 - ly0) / 7
+    for j in range(8):
+        # The last pier abuts the corner pier's north face instead of overlapping it.
+        y = ly1 - j * bay + (0.25 if j == 7 else 0.0)
+        pier(m, east(y) + 0.22, y, 0.44, 0.50, z - 0.5, z + 29.2, C['gateTrim'])
+    r0 = STOREYS[-1] - 1.3
+    m.box(east(mid) + 0.05, mid, z + (r0 + g1) / 2, 0.10, ly1 - ly0, g1 - r0, C['huicuiFrame'])
+    m.box(east(mid) + 0.40, mid, z + 6.95, 0.80, ly1 - ly0, 0.30, C['gateTrim'])
+    for level, h in enumerate(STOREYS):
+        for j in range(7):
+            y = ly1 - (j + 0.5) * bay
+            pane(
+                f,
+                east(y),
+                y,
+                z + h,
+                1.7,
+                2.6 if level == 0 else 2.1,
+                (1, 0),
+                C,
+                detail,
+            )
+    sy = north - 41.4
+    pier(m, east(sy) + 0.15, sy, 0.30, 2.2, z - 0.5, z + 32.4, C['pink'])
+    for i in range(26):
+        m.box(east(sy) + 0.35, sy, z + 3.0 + i * BAND_STEP, 0.10, 2.2, 0.09, C['red'])
+    m.box(east(mid) + 1.2, (ky1 + north - 42.5) / 2, z + 32.7, 3.6, 31.0, 0.6, C['gateTrim'])
+    # Preserve side and return windows on the mapped polygon (the old cuboid
+    # obscured the adjacent institute and filled the southwest setback). The
+    # south and west returns are hidden in every reference and stay generic.
     for a, c in zip(ring, ring[1:]):
         dx, dy = c[0] - a[0], c[1] - a[1]
         length = math.hypot(dx, dy)
-        if min(a[1], c[1]) > north - 0.1 or max(a[0], c[0]) < -236:
+        if (
+            min(a[1], c[1]) > north - 0.1
+            or max(a[0], c[0]) < -236
+            or min(a[0], c[0]) > -195
+        ):
             continue
         normal = (-dy / length, dx / length)  # clockwise exterior
         n = max(1, round(length / 4))
         for j in range(n):
             t = (j + 0.5) / n
-            for k in range(8):
+            for h in STOREYS:
                 pane(
                     f,
                     a[0] + dx * t,
                     a[1] + dy * t,
-                    z + 1.8 + k * 4.02,
+                    z + h,
                     2.15,
                     1.8,
                     normal,
                     C,
                     False,
                 )
-    bed_exposed_walls(m, ring, z, C['wallStone'])
+    # The glazed core's own plinth replaces the exposed wall along its bays.
+    east_index = ring.index(ne)
+    bed_exposed_walls(
+        m,
+        [corner_s, *ring[east_index + 1 :], *ring[1 : east_index + 1], corner_n],
+        z,
+        C['wallStone'],
+    )
     x = CENTER_X
     entry_z = COURT_Z
     m.box(x, north + 1.54, entry_z + 0.25, WIDTH, 3.17, 0.90, C['gateJoint'])
@@ -145,14 +451,11 @@ def computer_college(landmark, b, z, C, detail):
             math.pi,
         )
     # The north composition has an open roof gallery and a raised square
-    # shelter at its west end. Clear space and thin piers show below each cap.
-    for x in (-229.7, -225.9, -222.1, -218.3, -214.5, -210.7, -206.9):
-        m.box(x, -751.51, z + 32.97, 0.32, 0.48, 1.15, C['gateStone'])
-    m.box(-217.9, -752.16, z + 33.66, 25.4, 5.12, 0.31, C['gateTrim'])
-    for x in (-234.95, -230.10):
-        for y in (-751.38, -754.55):
+    # shelter west of it. Clear space and thin piers show below each cap.
+    for x in (west + 1.6, gx0 - 1.6):
+        for y in (north - 0.98, north - 4.15):
             m.box(x, y, z + 33.36, 0.42, 0.53, 1.96, C['gateStone'])
-    m.box(-232.52, -752.95, z + 34.52, 8.80, 7.20, 0.35, C['gateTrim'])
+    m.box((west + gx0) / 2, north - 2.55, z + 34.52, 8.80, 7.20, 0.35, C['gateTrim'])
     m.add_part('计算机学院北立面', f)
     return m
 
