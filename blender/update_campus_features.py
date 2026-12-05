@@ -21,14 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
-from college_chunk_budget import optimize_export, optimize_node
+from college_chunk_budget import optimize_node
 from detail_export import export_detail, geometry_bytes
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
 from incremental_building_chunks import inside_hull, replace_in_chunk
 from incremental_glb import pack, splice_nodes, validate_retained
 from incremental_update import copy_inputs, publish, run_checked, snapshot
-from initial_model_budget import check_initial_model_budget
 from landmarks import landmark
 from preserve_glb_geometry import unpack
 from stand_neighbour_detail import IDS as HALL_IDS
@@ -392,8 +391,6 @@ def main():
                 updated.add(zone)
             else:
                 near_path.write_bytes(patch)
-                if optimize_export(near_path):
-                    patch = near_path.read_bytes()
                 z.update(attributes(patch), geometryBytes=geometry_bytes(patch))
         member_ids = [b['id'] for b in members]
         bounds = [
@@ -479,12 +476,9 @@ def main():
         read('vegetation-zones'), trees
     )
     base_path.write_bytes(current)
-    if optimize_export(base_path):
-        current = base_path.read_bytes()
     retained = validate_retained(original, current, updated)
     manifest['landmarks'] = [entries[k] for k in places]
     manifest['base'].update(attributes(current))
-    budget = check_initial_model_budget(len(current) + manifest['trees']['bytes'])
     (data / 'models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
     )
@@ -552,7 +546,7 @@ def main():
         chunks=diagnostics,
         removedTrees=removed_trees,
         retainedTrees=len(trees),
-        **budget,
+        initialModelBytes=len(current) + manifest['trees']['bytes'],
     )
     (work / 'feature-update.json').write_text(json.dumps(report, indent=2))
     (work / 'before.json').write_text(json.dumps(before))

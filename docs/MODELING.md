@@ -171,15 +171,15 @@ blender --background --python-exit-code 1 --python blender/validate_materials_en
 | `trees.glb` / `trees-near.glb` | 远近植物模板，网页按空间块实例化 |
 | `public/data/models.json` | 资源 URL、大小、`geometryBytes`（解码几何字节上限）、SHA256 与区块信息（哈希参与地址） |
 
-模型统一采用 Draco 压缩并内嵌纹理，解码器置于 `public/draco/`（导出辅助与分块预算控制见 `blender/campus_draco.py`、`college_chunk_budget.py`、`road_budget.py` 与 `terrain_budget.py`）。发布须同步源对象、基础节点、相关近景与清单，并核对无关资产未变；`--base-only` 仅用于区块键不变时的基础包重导（两档篮球场仍同步更新）。
+模型统一采用 Draco 压缩并内嵌纹理，解码器置于 `public/draco/`（导出辅助与分块压缩工具见 `blender/campus_draco.py`、`college_chunk_budget.py` 与 `terrain_budget.py`）。发布须同步源对象、基础节点、相关近景与清单，并核对无关资产未变；`--base-only` 仅用于区块键不变时的基础包重导（两档篮球场仍同步更新）。
 
-首屏模型 `base.glb + trees.glb` 的体积预算配置在 [initial-model-budget.json](../data/initial-model-budget.json) 中：合计超过 `8,000,000` 字节警告，超过 `16,000,000` 字节阻止构建（全量、`--base-only` 与增量入口均检查；JS、JSON 与解码器另计）。同一配置中的 `baseLayerLimitBytes` 规定基础模型单节点压缩几何的上限，道路为 `2,000,000` 字节，地形为 `3,000,000` 字节。
+模型体积不设阈值：全量、`--base-only` 与增量入口都不检查首屏体积、单节点压缩几何或近景文件大小，只在清单与更新报告中记录实际字节数。
 
 ### 导出约束
 
 - **双档与量化**：普通建筑两档共用主体、屋顶、入口和主要立面（近景加细部）；墙脚改动可能改变区块量化包围盒，须核对所在区块两档的实际解码几何。地形与普通道路共用位置量化范围（见 `blender/terrain_precision.py`、`road_export.py`、`terrain_export.py`、`build_campus.py`）；单改地形可用 `terrain_export.py --source=候选.blend --target=候选/base.glb`。
-- **高精度地形分区**：[terrain-export-regions.json](../data/terrain-export-regions.json) 可指定局部高精度范围；分区直接用完整源面，接缝吸附外围解码坐标且误差须小于 `0.1` 毫米（不重叠图元仍属同一地形节点；配置为空时退回单图元）。新增分区须回归旧区域、外围与预算。
-- **去重、共面与边界**：顶点去重仅合并全部属性逐字节相同的载荷，保留 UV 接缝与硬边，仅移除严格零面积面；地形与道路近共面重三角化保留外边界、材质边界与空隙，最大平面误差 `0.2` 毫米（由 `test_vertex_dedup.py`、`test_road_planar.py` 保护）。`college_chunk_budget.py` 在压缩重构中保留合法重合面（由 `test_college_chunk_budget.py` 保护）；`preserve_glb_geometry.py` 支持可选的无损渐进式 JPEG 体积优化（`progressive_jpegs`）；地形导出支持无损编码路径（`terrain_budget.py`、`terrain_connectivity.cpp`）。`gltf_bounds.compact_glb_float_bounds` 仅缩短可无损还原 Float32 位模式的边界 JSON（见 `test_gltf_bounds.py`）。
+- **高精度地形分区**：[terrain-export-regions.json](../data/terrain-export-regions.json) 可指定局部高精度范围；分区直接用完整源面，接缝吸附外围解码坐标且误差须小于 `0.1` 毫米（不重叠图元仍属同一地形节点；配置为空时退回单图元）。新增分区须回归旧区域与外围。
+- **去重、共面与边界**：顶点去重仅合并全部属性逐字节相同的载荷，保留 UV 接缝与硬边，仅移除严格零面积面；地形与道路近共面重三角化保留外边界、材质边界与空隙，最大平面误差 `0.2` 毫米（由 `test_vertex_dedup.py`、`test_road_planar.py` 保护）。`college_chunk_budget.py` 的重编码只处理无贴图的简单饰面，近档保留标识与贴图材质（由 `test_college_chunk_budget.py` 保护）；`preserve_glb_geometry.compact_buffer_views(optimize_jpegs=…)` 仍在地形导出中调用（`terrain_export.py`）；前场草皮贴合使用无损编码路径（`terrain_budget.py`、`terrain_connectivity.cpp`）。`gltf_bounds.compact_glb_float_bounds` 仅缩短可无损还原 Float32 位模式的边界 JSON（见 `test_gltf_bounds.py`）。
 - **专项资源**：新东园门完整与增量构建共用 `blender/detail_export.py` 以保留薄面板纹理坐标精度，`test_new_east_export.py` 检验基础、近景与增量产物中其余节点保留；英文字形由 `scripts/build_gate_latin_font.py` 生成（OFL 随字体保存，不依赖系统字体）。篮球基础档简化篮圈、省去镂空篮网并与近景保持相同精度，`models.json` 的 `sports` 在加载失败或流畅档时回退基础球场。西门校名使用 [西门可编辑资源](../blender/assets/west-gate.blend) 中的成形字网格。
 
 ### 增量入口
@@ -200,7 +200,7 @@ blender --background --python-exit-code 1 --python blender/validate_materials_en
 
 ### 发布与恢复
 
-道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码、哈希或预算检查失败则只保留候选和日志；道路与球场等增量入口另通过 `check_blend_growth` 限制 `gxu-campus.blend` 相对基线增长不超过 8 MiB）。
+道路、篮球、新东园门与邻楼入口共用 [incremental_update.py](../blender/incremental_update.py)：复制已发布资产与源文件 → 构建校验 → 按目标节点拼入并成套替换安装（保留无关载荷、访问器、材质、纹理与属性；任一解码或哈希检查失败则只保留候选和日志；道路与球场等增量入口另通过 `check_blend_growth` 限制 `gxu-campus.blend` 相对基线增长不超过 8 MiB）。
 
 - **发布锁**：复制与发布期间通过 `work/.incremental-publish.lock`（macOS/Linux `flock`）加锁，构建与校验时释放，**不要手动删除该锁文件**。等待者取得锁后以及备份、逐文件替换与整批完成时均复核哈希；仍须避免无锁工具并行写资产。
 - **回滚与恢复**：替换前逐项记录状态，收到 `SIGINT` 时按实际哈希逐文件回滚；若替换后已被外部改动则保留并报冲突。确认原文件恢复、新增文件清除后才删备份；否则原始备份与 `recovery.json` 留在报错指定的 `work/gxu-publish-*` 目录并阻拦后续复制和发布。遇到异常遗留记录时，须先停掉其他写入者，按恢复目录中的哈希与备份手动还原一致资产集，再将该目录移出工作区归档，不可直接删除记录绕过检查。

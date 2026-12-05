@@ -1588,16 +1588,6 @@ def export(name, groups):
         from gltf_bounds import compact_glb_float_bounds
 
         compact_glb_float_bounds(path)
-    if name in ('base.glb', 'chunk-n2-n3.glb', 'chunk-p0-n3.glb') and not globals().get(
-        '_RETAIN_BASE_BUILDING_CHUNKS'
-    ):
-        from college_chunk_budget import optimize_export
-
-        optimize_export(path)
-    if name == 'base.glb' and 'roads' in groups and groups['roads'].f:
-        from road_budget import fit_road_budget
-
-        fit_road_budget(path)
     if name.startswith('basketball-bank-'):
         from basketball_export import extract_bank
 
@@ -1608,33 +1598,6 @@ def export(name, groups):
         bpy.data.meshes.remove(mesh)
     print('Export', name, round(path.stat().st_size / 1e6, 2), 'MB', flush=True)
     return path.stat().st_size
-
-
-def check_initial_budget():
-    from tempfile import TemporaryDirectory
-
-    from initial_model_budget import check_initial_model_budget, load_model_budget
-    from preserve_glb_geometry import compact_buffer_views
-
-    base_path = MODELS / 'base.glb'
-    trees_bytes = (MODELS / 'trees.glb').stat().st_size
-    total = base_path.stat().st_size + trees_bytes
-    if total <= load_model_budget()['hardLimitBytes']:
-        check_initial_model_budget(total)
-        return
-
-    # Reuse the exporter's lossless JPEG Huffman optimizer before rejecting a
-    # full build. The original GLB stays available if the result still exceeds
-    # the limit. Refresh the manifest already constructed by the full exporter.
-    with TemporaryDirectory(dir=MODELS) as directory:
-        candidate = Path(directory) / 'base.glb'
-        candidate.write_bytes(base_path.read_bytes())
-        compact_buffer_views(candidate, optimize_jpegs=True, progressive_jpegs=True)
-        raw = candidate.read_bytes()
-        check_initial_model_budget(len(raw) + trees_bytes)
-        candidate.replace(base_path)
-    sizes['base.glb'] = len(raw)
-    manifest['base'].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 
 
 from yucai_plaza.build import add_to_base
@@ -1651,7 +1614,6 @@ for bank in basketball['banks']:
 from basketball_export import manifest_entries
 
 if BASE_ONLY:
-    check_initial_budget()
     from vegetation_priorities import priority_positions
 
     manifest['treePriorityPositions'] = priority_positions(
@@ -1782,7 +1744,6 @@ for entry in (
     entry['sha256'] = hashlib.sha256(raw).hexdigest()
     if 'featureIds' in entry:
         entry['geometryBytes'] = geometry_bytes(raw)
-check_initial_budget()
 (DATA / 'models.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 bpy.data.collections.remove(EXPORT)
 bpy.ops.wm.save_as_mainfile(

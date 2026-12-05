@@ -14,7 +14,6 @@ sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from mathutils.kdtree import KDTree
 
 from building_models import building_mesh
-from college_chunk_budget import optimize_export
 from detail_export import export_detail, geometry_bytes
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
@@ -27,7 +26,6 @@ from incremental_update import (
     run_checked,
     snapshot,
 )
-from initial_model_budget import check_initial_model_budget
 from new_east_neighbours import BUILDING_IDS, EAST_25, WEST_SHOPS, ensure_materials
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 from terrain_elevation import make_elevation
@@ -106,7 +104,6 @@ def main():
             data = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(data)
-        optimize_export(far_path)
         replacement = splice_nodes(replacement, far_path.read_bytes(), {key})
         raw = near_path.read_bytes()
         zone.update(
@@ -141,9 +138,6 @@ def main():
     )
     manifest['base'].update(
         bytes=len(replacement), sha256=hashlib.sha256(replacement).hexdigest()
-    )
-    budget = check_initial_model_budget(
-        manifest['base']['bytes'] + manifest['trees']['bytes']
     )
     (target / 'public/data/models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
@@ -203,7 +197,7 @@ def main():
         'retainedBaseNodes': retained,
         'updatedBuildings': sorted(BUILDING_IDS),
         'verifiedChunkBuildings': sum(len(zone['featureIds']) for zone in zones),
-        **budget,
+        'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     }
     (target / 'work/neighbours-update.json').write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + '\n'

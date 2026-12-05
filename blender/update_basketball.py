@@ -18,7 +18,6 @@ from basketball import bank_paving, court_model
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
 from incremental_update import check_blend_growth
-from initial_model_budget import check_initial_model_budget
 from liangfeng_bed import AUXILIARY_LAYERS
 
 previous_blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
@@ -158,7 +157,6 @@ print('Basketball updated in editable source and base GLB', flush=True)
 
 blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
 check_blend_growth(previous_blend_bytes, blend_bytes)
-check_initial_model_budget(manifest['base']['bytes'] + manifest['trees']['bytes'])
 a, ab = unpack(previous_base)
 c, cb = unpack((ROOT / 'public/models/base.glb').read_bytes())
 

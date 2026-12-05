@@ -1,7 +1,6 @@
 """Regress retained published resources and failure-before-publication behavior."""
 
 import copy
-import json
 import sys
 import tempfile
 import types
@@ -17,7 +16,6 @@ from incremental_update import (
     publish,
     snapshot,
     staged_update,
-    validate_candidate,
 )
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
@@ -113,16 +111,6 @@ class PublicationTests(unittest.TestCase):
             set(changed), {'public/models/base.glb', 'public/data/models.json'}
         )
         self.assertEqual(snapshot(self.root), snapshot(self.candidate))
-
-    def test_budget_failure_keeps_formal_assets(self):
-        limit = json.loads((ROOT / 'data/initial-model-budget.json').read_text())[
-            'hardLimitBytes'
-        ]
-        (self.candidate / 'public/models/base.glb').write_bytes(b'x' * (limit + 1))
-        (self.candidate / 'public/models/trees.glb').write_bytes(b'')
-        with self.assertRaisesRegex(RuntimeError, 'Initial model budget exceeded'):
-            validate_candidate(self.root, self.candidate, 'blender', 'roads')
-        self.assertEqual(snapshot(self.root), self.before)
 
     def test_concurrent_edit_is_not_overwritten(self):
         (self.root / 'public/models/base.glb').write_bytes(b'user edit')

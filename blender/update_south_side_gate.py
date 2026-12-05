@@ -27,7 +27,6 @@ from incremental_update import (
     run_checked,
     snapshot,
 )
-from initial_model_budget import check_initial_model_budget
 from low_planting_contract import load_prepared
 from terrain_elevation import make_elevation
 from vegetation_layout import tree_rotation, tree_scale
@@ -360,9 +359,6 @@ def main():
     for asset in [manifest['base'], entry]:
         raw = (target / 'public' / asset['url']).read_bytes()
         asset.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    budget = check_initial_model_budget(
-        manifest['base']['bytes'] + manifest['trees']['bytes']
-    )
     (target / 'public/data/models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
     )
@@ -431,7 +427,7 @@ def main():
         'lowPlanting': planting_check,
         'vegetation': tree_check,
         'elevation': record['elevation'],
-        **budget,
+        'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     }
     (target / 'work/south-side-update.json').write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + '\n'

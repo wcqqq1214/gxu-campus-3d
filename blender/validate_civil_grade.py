@@ -13,7 +13,6 @@ from mathutils.bvhtree import BVHTree
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from civil_forecourt_grade import height, load_grade
-from initial_model_budget import check_initial_model_budget
 from validation_inputs import baseline_root
 
 TARGET = next(
@@ -149,9 +148,6 @@ try:
         assert errors[-1] < 0.05, ('export height error', x, y, errors[-1])
         assert hit[0].z - soil[0].z > 0.045, ('export road/terrain intersection', x, y)
     report['exportMaximumError'] = max(errors)
-    files = ['base.glb', 'trees.glb']
-    total = sum((TARGET / 'public/models' / n).stat().st_size for n in files)
-    report.update(check_initial_model_budget(total))
     manifest = json.loads((TARGET / 'public/data/models.json').read_text())
     for name, key in [('base.glb', 'base'), ('trees.glb', 'trees')]:
         data = (TARGET / 'public/models' / name).read_bytes()

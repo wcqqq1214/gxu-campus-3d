@@ -24,7 +24,6 @@ from incremental_update import (
     run_checked,
     snapshot,
 )
-from initial_model_budget import check_initial_model_budget
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
 
@@ -127,9 +126,6 @@ def main():
     ]:
         raw = (target / 'public' / asset['url']).read_bytes()
         asset.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    budget = check_initial_model_budget(
-        manifest['base']['bytes'] + manifest['trees']['bytes']
-    )
     (target / 'public/data/models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
     )
@@ -186,7 +182,7 @@ def main():
         'passed': True,
         'changedFiles': changed,
         'retainedSourceObjects': len(unchanged),
-        **budget,
+        'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     }
     (target / 'work/new-east-update.json').write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + '\n'

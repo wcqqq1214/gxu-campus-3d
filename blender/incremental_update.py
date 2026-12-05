@@ -82,13 +82,6 @@ def run_checked(command, candidate, name):
 
 
 def validate_candidate(root, candidate, blender, kind):
-    from initial_model_budget import check_initial_model_budget
-
-    total = sum(
-        (candidate / 'public/models' / n).stat().st_size
-        for n in ('base.glb', 'trees.glb')
-    )
-    check_initial_model_budget(total)
     checks = [
         (
             'source-retention',
