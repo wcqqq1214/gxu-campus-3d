@@ -36,7 +36,9 @@ class ComputerCollegeGeometry(unittest.TestCase):
             for x in json.loads((ROOT / 'public/data/buildings.json').read_text())
             if x['id'] == l['osmId']
         )
-        soil = make_elevation(json.loads((ROOT / 'public/data/terrain.json').read_text()))
+        soil = make_elevation(
+            json.loads((ROOT / 'public/data/terrain.json').read_text())
+        )
         c = {
             k: i
             for i, k in enumerate(

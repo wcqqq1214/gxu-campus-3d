@@ -64,9 +64,23 @@ PANEL_STYLE = {
 PANEL_TOP_GAP = 0.4
 PANEL_SIDE_GAP = 0.4
 # 东翼题字：字宽、字高、字距按与层高、幕墙宽度的比例估算；整体比幕墙中心偏东 1.5 m。
-SIGN = {'width': 2.0, 'height': 1.2, 'pitch': 3.9, 'lift': 0.3, 'depth': 0.35, 'offset': 1.5}
+SIGN = {
+    'width': 2.0,
+    'height': 1.2,
+    'pitch': 3.9,
+    'lift': 0.3,
+    'depth': 0.35,
+    'offset': 1.5,
+}
 # 斜角挑出的竖排红字“资源与冶金学院”：两面都有字，从西南、东南两侧都能读。
-TOWER_SIGN = {'bottom': 8.2, 'top': 17.7, 'size': 1.05, 'margin': 0.35, 'reach': 1.95, 'inset': 0.35}
+TOWER_SIGN = {
+    'bottom': 8.2,
+    'top': 17.7,
+    'size': 1.05,
+    'margin': 0.35,
+    'reach': 1.95,
+    'inset': 0.35,
+}
 
 
 def grid(edge, length):
@@ -76,7 +90,9 @@ def grid(edge, length):
         end = length if end is None else end
         width = (end - start) / count
         for i in range(count):
-            kind = 'glazing' if i in glazing else 'lattice' if i in lattice else 'window'
+            kind = (
+                'glazing' if i in glazing else 'lattice' if i in lattice else 'window'
+            )
             bays.append((start + i * width, start + (i + 1) * width, kind, size))
     return bays
 
@@ -165,7 +181,8 @@ def calibrate(b):
         }
         if 'panels' in rule:
             rule['panels'] = [
-                {**panel, **panel_extent(facade, panel['id'])} for panel in rule['panels']
+                {**panel, **panel_extent(facade, panel['id'])}
+                for panel in rule['panels']
             ]
         facades.append({**facade, 'rule': rule})
     return {**b, 'form': {**b['form'], 'facades': facades}}
@@ -193,9 +210,7 @@ def sign_glyphs():
 
     Each glyph is a list of triangles in a unit box: (across, down) in 0..1.
     """
-    data = json.loads(
-        (Path(__file__).parent / 'fonts/physics-name.json').read_text()
-    )
+    data = json.loads((Path(__file__).parent / 'fonts/physics-name.json').read_text())
     points = data['points']
     advance = data['width'] / len(data['text'])
     cells = {}
@@ -264,7 +279,10 @@ def layout(facade, entry=None):
     for s in sorted({round(value, 6) for bay in bays for value in bay[:2]}):
         if (gap and gap[0] - 0.3 < s < gap[1] + 0.3) or under_panel(s):
             continue
-        if (edge, 'end' if s > length - 0.01 else 'start' if s < 0.01 else '') in NO_PIER:
+        if (
+            edge,
+            'end' if s > length - 0.01 else 'start' if s < 0.01 else '',
+        ) in NO_PIER:
             continue
         piers.append((s - 0.4, s + 0.4, -0.5, canopy - STRIP_THICKNESS))
     for index, (s0, s1, kind, size) in enumerate(bays):
@@ -283,7 +301,9 @@ def layout(facade, entry=None):
                 centre = canopy + SILL_ABOVE_CANOPY + size[1] / 2
             else:
                 centre = level * fh + SILL + size[1] / 2
-            if level == 0 and ((gap and gap[0] - 1.0 < s < gap[1] + 1.0) or under_panel(s)):
+            if level == 0 and (
+                (gap and gap[0] - 1.0 < s < gap[1] + 1.0) or under_panel(s)
+            ):
                 continue
             if panel_replaces_window(facade, s / length, size[0], centre, size[1]):
                 continue
@@ -360,13 +380,26 @@ def fronts(b, z, C, detail):
                 return
             x, y = point((s0 + s1) / 2 / length, (d0 + d1) / 2)
             m.box(
-                x, y, z + (lo + hi) / 2, s1 - s0, d1 - d0, hi - lo, mat, theta, bottom=bottom
+                x,
+                y,
+                z + (lo + hi) / 2,
+                s1 - s0,
+                d1 - d0,
+                hi - lo,
+                mat,
+                theta,
+                bottom=bottom,
             )
 
         def quad(s0, s1, lo, hi, depth, mat):
             """One outward-facing face in façade coordinates."""
             a, c = point(s0 / length, depth), point(s1 / length, depth)
-            corners = [(a[0], a[1], z + lo), (c[0], c[1], z + lo), (c[0], c[1], z + hi), (a[0], a[1], z + hi)]
+            corners = [
+                (a[0], a[1], z + lo),
+                (c[0], c[1], z + lo),
+                (c[0], c[1], z + hi),
+                (a[0], a[1], z + hi),
+            ]
             if u[1] * n[0] - u[0] * n[1] < 0:
                 corners.reverse()
             m.face(corners, mat)
@@ -377,11 +410,32 @@ def fronts(b, z, C, detail):
             if not detail:
                 quad(s - ww / 2, s + ww / 2, lo, hi, 0.07, C['wuzhiWindow'])
                 return
-            quad(s - ww / 2 - FRAME, s + ww / 2 + FRAME, lo - FRAME, hi + FRAME, 0.05, C['white'])
-            quad(s - ww / 2, s + ww / 2, lo, hi, 0.10, C['wuzhiGrille' if grille else 'wuzhiWindow'])
+            quad(
+                s - ww / 2 - FRAME,
+                s + ww / 2 + FRAME,
+                lo - FRAME,
+                hi + FRAME,
+                0.05,
+                C['white'],
+            )
+            quad(
+                s - ww / 2,
+                s + ww / 2,
+                lo,
+                hi,
+                0.10,
+                C['wuzhiGrille' if grille else 'wuzhiWindow'],
+            )
             for ds in (-ww * 0.19, ww * 0.19):
                 quad(s + ds - 0.03, s + ds + 0.03, lo, hi, 0.16, C['white'])
-            quad(s - ww / 2, s + ww / 2, centre + wh * 0.22 - 0.03, centre + wh * 0.22 + 0.03, 0.16, C['white'])
+            quad(
+                s - ww / 2,
+                s + ww / 2,
+                centre + wh * 0.22 - 0.03,
+                centre + wh * 0.22 + 0.03,
+                0.16,
+                C['white'],
+            )
 
         def slant(a, b, width, mat):
             ds, dh = b[0] - a[0], b[1] - a[1]
@@ -421,13 +475,29 @@ def fronts(b, z, C, detail):
         def bands_and_cornice():
             for level in range(2, levels):
                 for s0, s1 in open_spans(-0.05, length + 0.05):
-                    strip(s0, s1, 0, 0.05, level * fh - 0.08, level * fh + 0.08, C['wuzhiBand'])
+                    strip(
+                        s0,
+                        s1,
+                        0,
+                        0.05,
+                        level * fh - 0.08,
+                        level * fh + 0.08,
+                        C['wuzhiBand'],
+                    )
             strip(-0.15, length + 0.15, -0.15, 0.65, top, top + 0.2, C['white'])
 
         def steps(s0, s1):
             strip(s0, s1, 0, 3.0, -0.15, 0.85, C['stone'])
             for k in range(1, 5):
-                strip(s0, s1, 3.0 + (k - 1) * 0.32, 3.0 + k * 0.32, -0.15, 0.85 - k * 0.17, C['stone'])
+                strip(
+                    s0,
+                    s1,
+                    3.0 + (k - 1) * 0.32,
+                    3.0 + k * 0.32,
+                    -0.15,
+                    0.85 - k * 0.17,
+                    C['stone'],
+                )
 
         def blade_sign():
             """资源与冶金学院 on a blade at the main south face corner, lettered on both sides."""
@@ -440,19 +510,30 @@ def fronts(b, z, C, detail):
             for side in (1, -1):
                 # The reader's right is away from the wall on the +u face and towards it on the −u face.
                 def across_to_depth(across):
-                    return d0 + margin + across * size if side > 0 else d1 - margin - across * size
+                    return (
+                        d0 + margin + across * size
+                        if side > 0
+                        else d1 - margin - across * size
+                    )
 
                 for index, glyph in enumerate(tower_glyphs()):
                     up = hi - margin - index * pitch
                     for tri in glyph:
                         corners = [
-                            (*point((s + side * 0.16) / length, across_to_depth(across)), z + up - down * size)
+                            (
+                                *point(
+                                    (s + side * 0.16) / length, across_to_depth(across)
+                                ),
+                                z + up - down * size,
+                            )
                             for across, down in tri
                         ]
                         a, c, e = corners
                         normal = (
-                            (c[1] - a[1]) * (e[2] - a[2]) - (c[2] - a[2]) * (e[1] - a[1]),
-                            (c[2] - a[2]) * (e[0] - a[0]) - (c[0] - a[0]) * (e[2] - a[2]),
+                            (c[1] - a[1]) * (e[2] - a[2])
+                            - (c[2] - a[2]) * (e[1] - a[1]),
+                            (c[2] - a[2]) * (e[0] - a[0])
+                            - (c[0] - a[0]) * (e[2] - a[2]),
                         )
                         if (normal[0] * u[0] + normal[1] * u[1]) * side < 0:
                             corners.reverse()
@@ -466,10 +547,21 @@ def fronts(b, z, C, detail):
             # canopy, a window above the canopy and one vertical strip of glass above that.
             mid = length / 2
             strip(-0.15, length + 0.15, 0, 0.14, -0.5, 1.3, C['wuzhiStone'])
-            strip(-0.15, length + 0.15, 0, 3.0, canopy - 0.4, slab_top, C['physicsTile'])
+            strip(
+                -0.15, length + 0.15, 0, 3.0, canopy - 0.4, slab_top, C['physicsTile']
+            )
             steps(0.8, length - 0.8)
             if detail:
-                strip(0.0, length, 0, 0.32, 1.3, canopy - 0.4, C['wuzhiPier'], bottom=False)
+                strip(
+                    0.0,
+                    length,
+                    0,
+                    0.32,
+                    1.3,
+                    canopy - 0.4,
+                    C['wuzhiPier'],
+                    bottom=False,
+                )
                 for s in (mid - 1.75, mid + 1.75):
                     strip(s - 0.17, s + 0.17, 0.32, 0.37, 1.7, 3.6, C['wuzhiPlaque'])
                 bands_and_cornice()
@@ -488,11 +580,35 @@ def fronts(b, z, C, detail):
             else [(-0.15, length + 0.15)]
         )
         for s0, s1 in canopy_spans:
-            strip(s0, s1, 0, CANOPY_DEPTH[edge], slab_top - STRIP_THICKNESS, slab_top, C['physicsTile'])
+            strip(
+                s0,
+                s1,
+                0,
+                CANOPY_DEPTH[edge],
+                slab_top - STRIP_THICKNESS,
+                slab_top,
+                C['physicsTile'],
+            )
             if detail:
-                strip(s0, s1, CANOPY_DEPTH[edge], CANOPY_DEPTH[edge] + 0.04, slab_top - 0.25, slab_top - 0.13, C['wuzhiBand'])
+                strip(
+                    s0,
+                    s1,
+                    CANOPY_DEPTH[edge],
+                    CANOPY_DEPTH[edge] + 0.04,
+                    slab_top - 0.25,
+                    slab_top - 0.13,
+                    C['wuzhiBand'],
+                )
         if entrance:
-            strip(entrance[0], entrance[1], 0, entrance[2], slab_top - entrance[3], slab_top, C['physicsTile'])
+            strip(
+                entrance[0],
+                entrance[1],
+                0,
+                entrance[2],
+                slab_top - entrance[3],
+                slab_top,
+                C['physicsTile'],
+            )
         if edge == 2:
             # The east wall's south end is a glazed lobby under the curtain wall.
             s0, s1 = glazing_span(edge, length)

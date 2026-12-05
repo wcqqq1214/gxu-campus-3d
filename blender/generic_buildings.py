@@ -967,8 +967,8 @@ def ordinary_building(b, z, C, detail):
 
         physics_roof = b['height']
         b = source_grid(b)
-    from student_water_tower import TOWER_ID, water_tower
     import wuzhi_building as wuzhi
+    from student_water_tower import TOWER_ID, water_tower
 
     if b['id'] == GATE and b['form']['levels'] == 1:
         return new_east_gatehouse(b, z, C, detail)
@@ -1169,9 +1169,11 @@ def ordinary_building(b, z, C, detail):
             continue
         if rule.get('windows') is False:
             continue
-        if b['id'] == wuzhi.ID and facade.get('ring', 0) == 0 and facade.get(
-            'edge', edge
-        ) in wuzhi.EDGES:
+        if (
+            b['id'] == wuzhi.ID
+            and facade.get('ring', 0) == 0
+            and facade.get('edge', edge) in wuzhi.EDGES
+        ):
             continue  # Rebuilt with the photographed stone, canopy and window grid.
         if 'windowGrid' in rule:
             add_grid_windows(windows, facade, z, C, detail)

@@ -69,7 +69,9 @@ def _inside(p, triangle):
 
 def _distance(p, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
-    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+    t = max(
+        0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))
+    )
     return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
 
 
@@ -79,10 +81,13 @@ def _reaches(a, b, triangle, half):
         return True
     if any(_inside(p, triangle) for p in (a, b)):
         return True
-    return min(
-        [_distance(v, a, b) for v in triangle]
-        + [_distance(p, *edge) for edge in edges for p in (a, b)]
-    ) <= half
+    return (
+        min(
+            [_distance(v, a, b) for v in triangle]
+            + [_distance(p, *edge) for edge in edges for p in (a, b)]
+        )
+        <= half
+    )
 
 
 def crosses_walk(points, walks):
@@ -172,9 +177,7 @@ def add_yucai_garden_paths(base, C, elevation):
     config = load_config()
     if not config['stonePaths']:
         return
-    tile_material(
-        C, 'yucaiGardenSlab', 'stone.jpg', (0.70, 0.69, 0.65), roughness=0.86
-    )
+    tile_material(C, 'yucaiGardenSlab', 'stone.jpg', (0.70, 0.69, 0.65), roughness=0.86)
     axes = way_axes({item['id'] for item in config['stonePaths']})
     mesh = Mesh()
     for index, item in enumerate(config['stonePaths']):

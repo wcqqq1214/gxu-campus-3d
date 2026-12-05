@@ -65,8 +65,7 @@ def finish(C, name, color, rough, metal=0.0):
         C[name] = material(
             name,
             tuple(
-                ((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92
-                for c in v
+                ((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92 for c in v
             ),
             rough,
             metal,
@@ -160,14 +159,32 @@ def international_residence(l, b, z, C, detail):
         """Open white frame over a balcony grid, about 4 m above the main roof."""
         put(roof, (t0 + t1) / 2, -0.45, FRAME - 0.6, t1 - t0, 0.85, 1.2, trim)
         for t in posts:
-            put(roof, t, -0.45, (base + FRAME - 1.2) / 2, 0.75, 0.75, FRAME - 1.2 - base, trim)
+            put(
+                roof,
+                t,
+                -0.45,
+                (base + FRAME - 1.2) / 2,
+                0.75,
+                0.75,
+                FRAME - 1.2 - base,
+                trim,
+            )
 
     def top_band(put, t0, t1):
         """The short wing's roof stands 2 m above the last balcony row."""
         put(balconies, (t0 + t1) / 2, 0.16, BODY + 1.0, t1 - t0, 0.36, 2.0, frame)
 
     def base_band(put, t0, t1):
-        put(balconies, (t0 + t1) / 2, 0.06, PODIUM + STOREY / 2, t1 - t0, 0.12, STOREY, fin)
+        put(
+            balconies,
+            (t0 + t1) / 2,
+            0.06,
+            PODIUM + STOREY / 2,
+            t1 - t0,
+            0.12,
+            STOREY,
+            fin,
+        )
 
     for part in e['parts']:
         h = part['height']
@@ -235,8 +252,26 @@ def international_residence(l, b, z, C, detail):
     east = face(WX1, SY1, 0, 1)
     north = face(WX1, BY1, -1, 0)
     for f in (4, 5):
-        east(glazing, (BY1 - SY1) / 2, 0.10, 1.65 + f * FLOOR, BY1 - SY1 - 0.4, 0.12, 2.6, glass)
-        north(glazing, (WX1 - SX0 + 0.25) / 2, 0.10, 1.65 + f * FLOOR, WX1 - SX0 - 0.15, 0.12, 2.6, glass)
+        east(
+            glazing,
+            (BY1 - SY1) / 2,
+            0.10,
+            1.65 + f * FLOOR,
+            BY1 - SY1 - 0.4,
+            0.12,
+            2.6,
+            glass,
+        )
+        north(
+            glazing,
+            (WX1 - SX0 + 0.25) / 2,
+            0.10,
+            1.65 + f * FLOOR,
+            WX1 - SX0 - 0.15,
+            0.12,
+            2.6,
+            glass,
+        )
 
     # South facade, measured from the south-west corner on the 2019 level
     # panoramas: white band 0-5.87, dark stair column 5.87-7.10, white pier
@@ -341,7 +376,9 @@ def international_residence(l, b, z, C, detail):
         if detail:
             for t in (1.1, 2.6):
                 W(glazing, t, 0.14, base(i) + 1.7, 0.07, 0.06, 2.4, trim)
-    glazing.box(SX0 + 0.12, SY1 - 0.12, z + (PODIUM + BODY) / 2, 0.3, 0.3, BODY - PODIUM, dark)
+    glazing.box(
+        SX0 + 0.12, SY1 - 0.12, z + (PODIUM + BODY) / 2, 0.3, 0.3, BODY - PODIUM, dark
+    )
     crown(W, 0.0, 15.0, [0.4, 7.5, 14.6])
 
     # Parapets stop 0.6 m above each roof slab; the open frames stand about

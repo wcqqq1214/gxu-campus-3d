@@ -69,11 +69,11 @@ ROOF_BOXES = (
 # cannot be registered to that frame well enough to place it, so the position
 # along the edge is an estimate with unknown error; see report.md.
 NAME_TEXT = '大学生活动中心'
-NAME_WIDTH = 19.5      # upper bound only; the glyph height binds, so the column is 18.18 m
+NAME_WIDTH = 19.5  # upper bound only; the glyph height binds, so the column is 18.18 m
 NAME_HEIGHT = 2.5
-NAME_BASE = 0.40      # glyph foot above the roof slab
-NAME_FRAME = 3.05     # frame top above the roof slab
-NAME_INSET = 0.45     # frame centre line behind the roof edge (railing at 0.25)
+NAME_BASE = 0.40  # glyph foot above the roof slab
+NAME_FRAME = 3.05  # frame top above the roof slab
+NAME_INSET = 0.45  # frame centre line behind the roof edge (railing at 0.25)
 NAME_FRAME_HALF = 1.20  # half a frame's width; the character pitch is about 2.66 m
 
 # The same word again, painted red on the first-floor band over the main
@@ -87,8 +87,8 @@ NAME_FRAME_HALF = 1.20  # half a frame's width; the character pitch is about 2.6
 # modelled.
 ENTRANCE_AT = (281.1, 22.6)
 ENTRANCE_HEIGHT = 0.70 * BAND
-ENTRANCE_WIDTH = 4.5    # upper bound only; the height binds, so the word is 4.07 m
-ENTRANCE_FACE = 0.155   # the band face is 0.135 proud of the outline; keep a hair clear
+ENTRANCE_WIDTH = 4.5  # upper bound only; the height binds, so the word is 4.07 m
+ENTRANCE_FACE = 0.155  # the band face is 0.135 proud of the outline; keep a hair clear
 
 
 def registered(e, n):
@@ -112,7 +112,9 @@ def roof_caps():
         if cap <= 0:
             continue
         x, y = registered(raw_e, raw_n)
-        out.append((label, x - w / 2 - cap, y - d / 2 - cap, x + w / 2 + cap, y + d / 2 + cap))
+        out.append(
+            (label, x - w / 2 - cap, y - d / 2 - cap, x + w / 2 + cap, y + d / 2 + cap)
+        )
     return out
 
 
@@ -144,7 +146,10 @@ def arc_nearest(ring, table, point):
         length2 = dx * dx + dy * dy
         t = 0.0
         if length2:
-            t = max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2))
+            t = max(
+                0.0,
+                min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2),
+            )
         d = math.hypot(point[0] - (a[0] + dx * t), point[1] - (a[1] + dy * t))
         if best is None or d < best:
             best, at = d, s0 + (s1 - s0) * t
@@ -209,8 +214,10 @@ def name_glyphs(C, detail, width=NAME_WIDTH, height=NAME_HEIGHT):
     inner = [r for r in runs if r[1] > x0 + step and r[2] < x1 - step]
     cuts = sorted(sorted(inner, reverse=True)[: len(NAME_TEXT) - 1], key=lambda r: r[1])
     if len(cuts) != len(NAME_TEXT) - 1:
-        raise ValueError('red lettering: %d gaps between characters, %d needed'
-                         % (len(cuts), len(NAME_TEXT) - 1))
+        raise ValueError(
+            'red lettering: %d gaps between characters, %d needed'
+            % (len(cuts), len(NAME_TEXT) - 1)
+        )
     edges = [x0] + [c for cut in cuts for c in cut[1:]] + [x1]
     middle = (x0 + x1) / 2
     out = []
@@ -222,7 +229,10 @@ def name_glyphs(C, detail, width=NAME_WIDTH, height=NAME_HEIGHT):
             if not lo <= (min(xs) + max(xs)) / 2 < hi:
                 continue
             glyph.face(
-                [(text.v[k][0] - (lo + hi) / 2, text.v[k][1], text.v[k][2]) for k in face],
+                [
+                    (text.v[k][0] - (lo + hi) / 2, text.v[k][1], text.v[k][2])
+                    for k in face
+                ],
                 mat,
             )
         out.append((glyph, (lo + hi) / 2 - middle))
@@ -401,7 +411,8 @@ def student_center(l, b, z, C, detail=True):
     # Use a single curve per level so adjacent panes share their end posts.
     lower = [p if p[0] >= 256.2 else q for p, q in zip(outer, insets[0.70])]
     second = [
-        w if p[0] < 256.2 else e for p, w, e in zip(outer, insets[0.70], insets[SETBACK])
+        w if p[0] < 256.2 else e
+        for p, w, e in zip(outer, insets[0.70], insets[SETBACK])
     ]
     balcony = inset(outer, 0.22)
     for u, (a, c) in enumerate(zip(outer, outer[1:] + outer[:1])):
@@ -509,14 +520,32 @@ def student_center(l, b, z, C, detail=True):
         if cap:
             roof.box(x, y, top + h + 0.06, w + 2 * cap, d + 2 * cap, 0.12, C['white'])
         for side in (-1, 1):
-            roof.box(x, y + side * (d / 2 + 0.02), top + h / 2, w - 0.7, 0.06, h - 0.8, C['dark'])
+            roof.box(
+                x,
+                y + side * (d / 2 + 0.02),
+                top + h / 2,
+                w - 0.7,
+                0.06,
+                h - 0.8,
+                C['dark'],
+            )
         if w > 5:
             for i in (-1, 0, 1):
                 for j in (-1, 1):
-                    roof.cylinder(x + i * 2.0, y + j * 1.2, top + h + 0.13, 0.7, 0.06, C['dark'], 12)
+                    roof.cylinder(
+                        x + i * 2.0,
+                        y + j * 1.2,
+                        top + h + 0.13,
+                        0.7,
+                        0.06,
+                        C['dark'],
+                        12,
+                    )
         else:
             for i in (-1, 0, 1):
-                roof.cylinder(x + i * 1.15, y - 0.08, top + h + 0.03, 0.3, 0.06, C['dark'], 12)
+                roof.cylinder(
+                    x + i * 1.15, y - 0.08, top + h + 0.03, 0.3, 0.06, C['dark'], 12
+                )
     # Plain white box north of the small cooling unit, then the dark blue-grey
     # deck west of the central block and the planted strip south of it.  The
     # deck's only evidence is the ortho tone, which cannot tell a raised deck
@@ -551,7 +580,9 @@ def student_center(l, b, z, C, detail=True):
                     C['libraryInk'],
                 )
             if detail:
-                roof.line((xx, yy, top + 0.55), (xx + 4.9, yy, top + 0.55), 0.035, C['metal'])
+                roof.line(
+                    (xx, yy, top + 0.55), (xx + 4.9, yy, top + 0.55), 0.035, C['metal']
+                )
     # The red roof name: one frame per character, laid along the roof edge.
     glyphs = name_glyphs(C, detail)
     for (glyph, _off), (x, y, angle, west, east) in zip(
@@ -560,7 +591,9 @@ def student_center(l, b, z, C, detail=True):
         tx, ty = math.cos(angle), math.sin(angle)
         roof.extend(placed(glyph, x, y, top + NAME_BASE + NAME_HEIGHT / 2, angle))
         for px, py in (west, east):
-            roof.box(px, py, top + NAME_FRAME / 2, 0.09, 0.09, NAME_FRAME, C['metal'], angle)
+            roof.box(
+                px, py, top + NAME_FRAME / 2, 0.09, 0.09, NAME_FRAME, C['metal'], angle
+            )
             roof.line(
                 (px, py, top + NAME_FRAME - 0.45),
                 (px - 1.2 * ty, py + 1.2 * tx, top),

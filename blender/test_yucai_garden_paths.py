@@ -25,10 +25,13 @@ def offset_from(point, a, b):
 
 
 def signed_area(corners):
-    return sum(
-        corners[i][0] * corners[i - 1][1] - corners[i - 1][0] * corners[i][1]
-        for i in range(len(corners))
-    ) / 2
+    return (
+        sum(
+            corners[i][0] * corners[i - 1][1] - corners[i - 1][0] * corners[i][1]
+            for i in range(len(corners))
+        )
+        / 2
+    )
 
 
 def side(a, b, p):
@@ -62,7 +65,9 @@ class GardenWalks(unittest.TestCase):
     def test_corridor_keeps_its_width_around_every_bend(self):
         axis = way_axes({'way/842774982'})['way/842774982']
         left, right = corridor(axis, WIDTH)
-        for a, b, l0, l1, r0, r1 in zip(axis, axis[1:], left, left[1:], right, right[1:]):
+        for a, b, l0, l1, r0, r1 in zip(
+            axis, axis[1:], left, left[1:], right, right[1:]
+        ):
             for point in (l0, l1):
                 self.assertAlmostEqual(offset_from(point, a, b), WIDTH / 2, places=6)
             for point in (r0, r1):
@@ -75,9 +80,7 @@ class GardenWalks(unittest.TestCase):
         courses = sum(max(1, round(length / SLAB)) for length in lengths)
         self.assertEqual(len(mesh.f), courses * 2)
         corridor_area = sum(lengths) * WIDTH
-        slabs = sum(
-            abs(signed_area([mesh.v[i] for i in face])) for face in mesh.f
-        )
+        slabs = sum(abs(signed_area([mesh.v[i] for i in face])) for face in mesh.f)
         # Every slab is inset by half a joint on all four sides.
         self.assertLess(slabs, corridor_area)
         self.assertGreater(slabs, corridor_area * (1 - 4 * JOINT / WIDTH))

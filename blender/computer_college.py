@@ -73,9 +73,7 @@ def pier(mesh, x, y, w, d, bottom, top, finish):
     soil = ground_levels()
     foot = min(
         bottom,
-        min(
-            soil(x + sx * w / 2, y + sy * d / 2) for sx in (-1, 1) for sy in (-1, 1)
-        )
+        min(soil(x + sx * w / 2, y + sy * d / 2) for sx in (-1, 1) for sy in (-1, 1))
         - 0.18,
     )
     mesh.box(x, y, (foot + top) / 2, w, d, top - foot, finish)
@@ -208,7 +206,9 @@ def computer_college(landmark, b, z, C, detail):
     gx0, gx1 = GALLERY_X
     g0, g1 = GALLERY
     mid = (gx0 + gx1) / 2
-    m.box(mid, north + 0.05, z + (g0 + g1) / 2, gx1 - gx0, 0.10, g1 - g0, C['huicuiFrame'])
+    m.box(
+        mid, north + 0.05, z + (g0 + g1) / 2, gx1 - gx0, 0.10, g1 - g0, C['huicuiFrame']
+    )
     for x in (gx0, gx1, *WALL_COLUMNS[:5]):
         m.box(x, north + 0.35, z + (g0 + g1) / 2, 0.40, 0.70, g1 - g0, C['gateStone'])
     m.box(mid, north + 0.74, z + g0 + 0.525, gx1 - gx0, 0.12, 1.05, C['gateTrim'])
@@ -242,7 +242,9 @@ def computer_college(landmark, b, z, C, detail):
     mid = (by0 + by1) / 2
     m.box(east(mid) + 0.04, mid, z + 17.4, 0.08, by1 - by0, 29.6, C['huicuiFrame'])
     for h in STOREYS[1:]:
-        m.box(east(mid) + 0.20, mid, z + h - 1.375, 0.40, by1 - by0, 1.05, C['gateTrim'])
+        m.box(
+            east(mid) + 0.20, mid, z + h - 1.375, 0.40, by1 - by0, 1.05, C['gateTrim']
+        )
     # Canopy top sits 5 cm below the lowest balcony parapet (z + 6.75).
     m.box(east(mid) + 0.95, mid, z + 6.55, 1.90, by1 - by0, 0.30, C['gateStone'])
     ky0, ky1 = north - 16.8, by0
@@ -342,7 +344,15 @@ def computer_college(landmark, b, z, C, detail):
         y = ly1 - j * bay + (0.25 if j == 7 else 0.0)
         pier(m, east(y) + 0.22, y, 0.44, 0.50, z - 0.5, z + 29.2, C['gateTrim'])
     r0 = STOREYS[-1] - 1.3
-    m.box(east(mid) + 0.05, mid, z + (r0 + g1) / 2, 0.10, ly1 - ly0, g1 - r0, C['huicuiFrame'])
+    m.box(
+        east(mid) + 0.05,
+        mid,
+        z + (r0 + g1) / 2,
+        0.10,
+        ly1 - ly0,
+        g1 - r0,
+        C['huicuiFrame'],
+    )
     m.box(east(mid) + 0.40, mid, z + 6.95, 0.80, ly1 - ly0, 0.30, C['gateTrim'])
     for level, h in enumerate(STOREYS):
         for j in range(7):
@@ -362,7 +372,15 @@ def computer_college(landmark, b, z, C, detail):
     pier(m, east(sy) + 0.15, sy, 0.30, 2.2, z - 0.5, z + 32.4, C['pink'])
     for i in range(26):
         m.box(east(sy) + 0.35, sy, z + 3.0 + i * BAND_STEP, 0.10, 2.2, 0.09, C['red'])
-    m.box(east(mid) + 1.2, (ky1 + north - 42.5) / 2, z + 32.7, 3.6, 31.0, 0.6, C['gateTrim'])
+    m.box(
+        east(mid) + 1.2,
+        (ky1 + north - 42.5) / 2,
+        z + 32.7,
+        3.6,
+        31.0,
+        0.6,
+        C['gateTrim'],
+    )
     # Preserve side and return windows on the mapped polygon (the old cuboid
     # obscured the adjacent institute and filled the southwest setback). The
     # south and west returns are hidden in every reference and stay generic.

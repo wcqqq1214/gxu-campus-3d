@@ -29,9 +29,7 @@ def _data():
 
 
 def _signed_area(poly):
-    return (
-        sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2
-    )
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2
 
 
 def _clip(poly, convex):
@@ -39,7 +37,10 @@ def _clip(poly, convex):
     out = poly
     for i in range(len(convex)):
         ax, ay = convex[i]
-        ex, ey = convex[(i + 1) % len(convex)][0] - ax, convex[(i + 1) % len(convex)][1] - ay
+        ex, ey = (
+            convex[(i + 1) % len(convex)][0] - ax,
+            convex[(i + 1) % len(convex)][1] - ay,
+        )
         if not out:
             break
         src, out = out, []
@@ -117,7 +118,9 @@ class _Surface:
                     continue
                 xs = [p[0] for p in piece]
                 ys = [p[1] for p in piece]
-                self.triangles.append((tri, piece, (min(xs), min(ys), max(xs), max(ys))))
+                self.triangles.append(
+                    (tri, piece, (min(xs), min(ys), max(xs), max(ys)))
+                )
 
     def lay(self, mesh, poly, material):
         if _signed_area(poly) < 0:
@@ -173,16 +176,19 @@ def _feature_polygons(feature):
         ]
     if kind == 'polygon':
         points = [Vector(p) for p in feature['points']]
-        return [
-            [tuple(points[i]) for i in tri] for tri in tessellate_polygon([points])
-        ]
+        return [[tuple(points[i]) for i in tri] for tri in tessellate_polygon([points])]
     if kind == 'patch':
         center, (w, d), angle = feature['at'], feature['size'], feature.get('angle', 0)
         c, s = math.cos(angle), math.sin(angle)
         return [
             [
                 (center[0] + u * c - v * s, center[1] + u * s + v * c)
-                for u, v in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))
+                for u, v in (
+                    (-w / 2, -d / 2),
+                    (w / 2, -d / 2),
+                    (w / 2, d / 2),
+                    (-w / 2, d / 2),
+                )
             ]
         ]
     raise ValueError(kind)

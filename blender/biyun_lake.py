@@ -97,7 +97,7 @@ def correct_water_level(surfaces):
             surface['vertices'] = ring
             surface['triangles'] = _triangulate(ring)
             return
-    raise ValueError(f"Missing lake surface {config['waterId']}")
+    raise ValueError(f'Missing lake surface {config["waterId"]}')
 
 
 def _facing(mesh, coords, material, normal):
@@ -174,9 +174,7 @@ def ring_posts(ring, spacing):
     mitres, lengths = _ring(ring)
     total = sum(lengths)
     count = max(1, round(total / spacing))
-    return [
-        _point_at(ring, mitres, lengths, total * k / count) for k in range(count)
-    ]
+    return [_point_at(ring, mitres, lengths, total * k / count) for k in range(count)]
 
 
 def lamp_sites(posts, cap_width, offset, stride):
@@ -318,7 +316,15 @@ def balustrade(points, spec, stone):
         dx, dy = after[0] - before[0], after[1] - before[1]
         length = math.hypot(dx, dy)
         ux, uy = (dx / length * half, dy / length * half) if length else (half, 0.0)
-        _bar(mesh, (x - ux, y - uy), (x + ux, y + uy), spec['post'], z, z + spec['height'], stone)
+        _bar(
+            mesh,
+            (x - ux, y - uy),
+            (x + ux, y + uy),
+            spec['post'],
+            z,
+            z + spec['height'],
+            stone,
+        )
         cap = spec['cap'] / 2
         cx, cy = ux / half * cap, uy / half * cap
         _bar(
@@ -455,7 +461,9 @@ def canopy(x, y, z, radius, height, membrane, pole):
         mid = math.pi * (i + j) / sides
         outward = (math.cos(mid), math.sin(mid), 1.2)
         _facing(mesh, [rim[i], rim[j], apex], membrane, outward)
-        _facing(mesh, [rim[j], rim[i], apex], membrane, (-outward[0], -outward[1], -1.2))
+        _facing(
+            mesh, [rim[j], rim[i], apex], membrane, (-outward[0], -outward[1], -1.2)
+        )
     stem = [
         (
             x + 0.09 * math.cos(2 * math.pi * i / 6),
@@ -485,7 +493,7 @@ def add_biyun_lake(base, C, surfaces):
     level = water['waterLevel']
     promenade = next((s for s in surfaces if s['id'] == config['promenadeId']), None)
     if promenade is None:
-        raise ValueError(f"Missing promenade surface {config['promenadeId']}")
+        raise ValueError(f'Missing promenade surface {config["promenadeId"]}')
     spec = config['revetment']
     ground = _ground_reader(base['terrain'])
     paving = _ground_reader(base['roads'])
@@ -537,7 +545,9 @@ def add_biyun_lake(base, C, surfaces):
     stride = max(1, round(config['lamps']['spacing'] / config['balustrade']['spacing']))
     lit = [
         (lx, ly, max(ground(lx, ly), paving(lx, ly)))
-        for lx, ly in lamp_sites(ring, spec['capWidth'], config['lamps']['offset'], stride)
+        for lx, ly in lamp_sites(
+            ring, spec['capWidth'], config['lamps']['offset'], stride
+        )
         if _distance_to(promenade['vertices'], lx, ly) <= config['lamps']['reach']
     ]
     lit = [
@@ -548,14 +558,22 @@ def add_biyun_lake(base, C, surfaces):
     mesh = Mesh()
     mesh.add_part('01_驳岸与压顶', revetment(rows, stone))
     mesh.add_part('02_石栏杆', balustrade(edge, config['balustrade'], stone))
-    mesh.add_part('03_石墩与铁链', bollards(platform, config['bollards'], stone, C['dark']))
+    mesh.add_part(
+        '03_石墩与铁链', bollards(platform, config['bollards'], stone, C['dark'])
+    )
     mesh.add_part('04_庭院灯', lamps(lit, config['lamps'], C['metal'], C['white']))
     for index, item in enumerate(config['canopies']):
         x, y = item['xy']
         mesh.add_part(
             f'0{5 + index}_膜结构',
             canopy(
-                x, y, ground(x, y), item['radius'], item['height'], C['white'], C['metal']
+                x,
+                y,
+                ground(x, y),
+                item['radius'],
+                item['height'],
+                C['white'],
+                C['metal'],
             ),
         )
     base[NODE] = mesh

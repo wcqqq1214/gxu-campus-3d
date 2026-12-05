@@ -100,7 +100,9 @@ def training_block(z, C):
         (x1, (y0 + y1) / 2, 0.3, y1 - y0),
     ]:
         block.box(x, y, z + EAVE + h / 2, w, d, h, wall)
-    block.box((x0 + x1) / 2, (y0 + y1) / 2, z + BLOCK_TOP + 0.1, x1 - x0, y1 - y0, 0.2, flat)
+    block.box(
+        (x0 + x1) / 2, (y0 + y1) / 2, z + BLOCK_TOP + 0.1, x1 - x0, y1 - y0, 0.2, flat
+    )
     return block
 
 

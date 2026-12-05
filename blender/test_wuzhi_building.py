@@ -5,7 +5,14 @@ import unittest
 from pathlib import Path
 
 from facade_bands import frame
-from wuzhi_building import CANOPY, EDGES, edge_panels, layout, sign_triangles, window_rect
+from wuzhi_building import (
+    CANOPY,
+    EDGES,
+    edge_panels,
+    layout,
+    sign_triangles,
+    window_rect,
+)
 
 CATALOG = json.loads(
     (Path(__file__).resolve().parent.parent / 'public/data/buildings.json').read_text(
@@ -66,7 +73,9 @@ class WuzhiFacadeTest(unittest.TestCase):
         right = (-n[1], n[0])
         order = sorted(
             centres,
-            key=lambda char: sum(x * right[0] + y * right[1] for x, y in centres[char])
-            / len(centres[char]),
+            key=lambda char: (
+                sum(x * right[0] + y * right[1] for x, y in centres[char])
+                / len(centres[char])
+            ),
         )
         self.assertEqual((''.join(order), inward), ('物理学院', 0))

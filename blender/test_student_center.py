@@ -24,7 +24,8 @@ from student_center import (
 def _cap_overlap(a, b):
     """Plan overlap of two (label, x0, y0, x1, y1) cap rectangles."""
     return (
-        min(a[3], b[3]) - max(a[1], b[1]) > 1e-6 and min(a[4], b[4]) - max(a[2], b[2]) > 1e-6
+        min(a[3], b[3]) - max(a[1], b[1]) > 1e-6
+        and min(a[4], b[4]) - max(a[2], b[2]) > 1e-6
     )
 
 

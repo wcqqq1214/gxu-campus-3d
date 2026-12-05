@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from geometry import Mesh, material  # noqa: E402
 from library_site_paving import (  # noqa: E402
     FINISHES as DECAL_FINISHES,
+)
+from library_site_paving import (
     LIFT,
     _data,
     _feature_polygons,
@@ -30,9 +32,7 @@ FINISHES = (
 
 class LibrarySitePavingTests(unittest.TestCase):
     def build(self, detail, colors=None):
-        colors = colors or {
-            name: material(name, (0.5, 0.5, 0.5)) for name in FINISHES
-        }
+        colors = colors or {name: material(name, (0.5, 0.5, 0.5)) for name in FINISHES}
         return site_paving(DATUM, colors, detail), colors
 
     def test_every_feature_lands_on_its_paving_area(self):
@@ -97,9 +97,9 @@ class LibrarySitePavingTests(unittest.TestCase):
     def test_decals_never_share_a_finish_with_a_paving_base(self):
         data = _data()
         bases = {
-            data.get('surface', {}).get(area['id'], {}).get(
-                'finish', 'libraryCourtPaving'
-            )
+            data.get('surface', {})
+            .get(area['id'], {})
+            .get('finish', 'libraryCourtPaving')
             for area in data['areas']
         }
         decals = {DECAL_FINISHES[f['finish']] for f in data['features']}

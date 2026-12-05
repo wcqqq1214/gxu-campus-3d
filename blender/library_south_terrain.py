@@ -175,7 +175,12 @@ def target(x, y, z, table, tops):
 
 def cut_cells(poly):
     x0, y0, x1, y1 = BOUNDS
-    for axis, cut, high in ((0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False)):
+    for axis, cut, high in (
+        (0, x0, True),
+        (0, x1, False),
+        (1, y0, True),
+        (1, y1, False),
+    ):
         low, upper = _split(poly, axis, cut)
         poly, outside = (upper, low) if high else (low, upper)
         if len(outside) >= 3:
@@ -231,7 +236,10 @@ def refine(terrain, table, tops):
             for j in range(1, len(piece) - 1):
                 corners = (0, j, j + 1)
                 a, b, c = (vertices[k] for k in corners)
-                ab, ac = ([b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)])
+                ab, ac = (
+                    [b[k] - a[k] for k in range(3)],
+                    [c[k] - a[k] for k in range(3)],
+                )
                 cross = (
                     ab[1] * ac[2] - ab[2] * ac[1],
                     ab[2] * ac[0] - ab[0] * ac[2],

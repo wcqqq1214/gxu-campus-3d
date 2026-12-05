@@ -56,7 +56,12 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         for x in range(140, 300, 20):
             for y in range(-640, -500, 20):
                 terrain.face(
-                    [(x, y, 0.5), (x + 20, y, 0.5), (x + 20, y + 20, 0.5), (x, y + 20, 0.5)],
+                    [
+                        (x, y, 0.5),
+                        (x + 20, y, 0.5),
+                        (x + 20, y + 20, 0.5),
+                        (x, y + 20, 0.5),
+                    ],
                     COLORS['grass'],
                 )
         base = {
@@ -92,7 +97,12 @@ class LibrarySouthTerrainTests(unittest.TestCase):
                     self.assertLessEqual(z, WALK - 0.2 + 1e-6)
 
     def test_terrace_is_level_between_the_wall_and_the_forecourt(self):
-        for x, level in ((180.0, TERRACE), (200.0, TERRACE), (230.0, TERRACE), (250.0, 2.90)):
+        for x, level in (
+            (180.0, TERRACE),
+            (200.0, TERRACE),
+            (230.0, TERRACE),
+            (250.0, 2.90),
+        ):
             for d in (OUTER + 3.5, OUTER + 6.0):
                 z = surface_height(self.terrain, *at(x, d))
                 self.assertAlmostEqual(z, level - 0.06, delta=1e-6)
@@ -122,9 +132,7 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             # The face looks at the road: its normal points at the centreline.
             (cx, cy), _ = frame(a[0])
             normal = (b[1] - a[1], a[0] - b[0])
-            self.assertGreater(
-                normal[0] * (cx - a[0]) + normal[1] * (cy - a[1]), 0.0
-            )
+            self.assertGreater(normal[0] * (cx - a[0]) + normal[1] * (cy - a[1]), 0.0)
 
     def test_ribbon_rests_on_the_lawn_behind_the_wall(self):
         self.assertGreater(len(self.ribbon), 0)

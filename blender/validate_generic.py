@@ -23,8 +23,8 @@ from campus_offices import IDS as OFFICE_IDS
 from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
 from college_facades import BUILDERS as COLLEGE_FACADES
-from engineering_training import BUILDING_ID as TRAINING_ID
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
+from engineering_training import BUILDING_ID as TRAINING_ID
 from generic_buildings import COLLEGE_MODELS, compact_form_source
 from geometry import MATERIALS
 from humanities_facades import GATE, MANAGEMENT, SHAW, YULIN
