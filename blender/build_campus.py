@@ -1376,8 +1376,11 @@ base['terrain'].v = list(
 sync_tree_contacts(previous_surface)
 
 from library_south_road import apply as grade_library_south_road
+from library_south_terrain import apply as grade_library_south_terrain
 
 grade_library_south_road(base, C)
+grade_library_south_terrain(base, C)
+previous_surface = sync_tree_contacts(previous_surface)
 
 
 for k, m in base.items():

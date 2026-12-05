@@ -1,0 +1,314 @@
+"""Terrace, retaining wall and south bank beside the library-side road.
+
+Street view of 2019-03-05 (panoids 09007200121903051019354099B, ...19382899B,
+...19440219B): the forecourt lies 1.2-1.5 m above the north sidewalk behind a
+grey retaining wall that starts at the sidewalk's outer edge, and the south
+side is a grass bank that rises away from the road and flattens east of the
+entrance. The released terrain instead carries a ditch north of the road and
+a 2 m drop on the south.
+
+The terrain is refined to 1 m cells inside BOUNDS and regraded: beside the
+pavement it stays below the paved edge, north of the wall it rises to the
+terrace and on the south to the bank. A wall and a short grass ribbon hide
+the cells at the wall; sunken footpaths are lifted onto the terrace.
+"""
+
+import math
+from bisect import bisect_right
+from copy import copy
+
+from geometry import Mesh
+from library_south_road import (
+    LIFT,
+    local_tree,
+    paved_edge,
+    profile,
+    smooth,
+    surface_height,
+)
+from refine_roads_west import _bands, _source_uv, _split
+from site_geometry import mesh_triangles
+
+BOUNDS = (150.0, -636.0, 298.0, -505.0)
+STEP = 1.0
+# North of the road, cells within this distance of the paved edge stay below
+# it where the lawn stands above the kerb. One cell diagonal further the
+# terrain is at the terrace, and the wall hides the step between the two.
+# The south bank has no step to hide.
+LOW = 1.5
+TERRACE = 3.50
+WALL = 1.5
+RISE = 2.0
+FADE = 45.0
+SKIRT = 3.2
+# Library-side limit of the lawn. It lies four metres inside the south edge
+# of the forecourt, the west court paving and the east walk-in, so the lawn is
+# level up to those edges and fades out beneath them. East of the forecourt it
+# turns north-east, away from the paving that ramps down to the south.
+LIBRARY_EDGE = (
+    (160.0, -530.0),
+    (183.0, -526.5),
+    (184.5, -532.0),
+    (198.5, -532.0),
+    (199.6, -542.9),
+    (213.7, -539.8),
+    (226.0, -537.1),
+    (236.0, -532.3),
+    (240.0, -530.4),
+    (244.4, -526.4),
+    (248.7, -522.4),
+    (252.0, -519.0),
+    (262.0, -512.0),
+)
+# Level of the lawn: the forecourt level in the west, falling east of E232 to
+# the released ground beside the forecourt's east end, which is lower.
+LIBRARY_LEVEL = ((232.0, TERRACE), (240.0, 2.90))
+PAVEMENT = ('asphalt', 'pavingRed', 'path', 'curb', 'roadYellow')
+
+
+def _interp(points, x):
+    """Linear interpolation through (x, y) points, clamped at both ends."""
+    if x <= points[0][0]:
+        return points[0][1]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x <= x1:
+            return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
+    return points[-1][1]
+
+
+def locate(x, y):
+    """Station easting and signed offset (north positive) of a point.
+
+    The foot of the perpendicular picks the segment. Past the bend the
+    previous segment's extension runs closer to the south side than the
+    point's own segment, and the nearest centreline point would be the
+    wrong one: 8.5 m from the road there reads as 5.7 m.
+    """
+    sections, xs = profile()
+    index = bisect_right(xs, x)
+    best = None
+    for i in range(max(0, index - 12), min(len(xs) - 1, index + 11)):
+        a, b = sections[i : i + 2]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length2 = dx * dx + dy * dy
+        t = ((x - a[0]) * dx + (y - a[1]) * dy) / length2
+        s = max(0.0, min(1.0, t))
+        px, py = a[0] + s * dx, a[1] + s * dy
+        key = (not 0.0 <= t <= 1.0, math.hypot(x - px, y - py))
+        if best is None or key < best[0]:
+            best = key, px, (dx * (y - py) - dy * (x - px)) / math.sqrt(length2)
+    return best[1], best[2]
+
+
+def edge_table(approach, road, colors):
+    """Outer paved offset and its height per side at every second station."""
+    pavement = {colors[k] for k in PAVEMENT}
+    tops = [local_tree(m, pavement) for m in (approach, road)]
+    table = {-1: [], 1: []}
+    for k in range(155, 292, 2):
+        for side in (-1, 1):
+            outer, edge, _ = paved_edge(tops, k, side)
+            table[side].append((float(k), outer, edge))
+    return table, tops
+
+
+def paved(table, side, station):
+    rows = table[side]
+    i = max(0, min(len(rows) - 2, int((station - rows[0][0]) // 2)))
+    (k0, o0, e0), (k1, o1, e1) = rows[i], rows[i + 1]
+    t = max(0.0, min(1.0, (station - k0) / (k1 - k0)))
+    return o0 + t * (o1 - o0), e0 + t * (e1 - e0)
+
+
+def terrace_level(edge, x):
+    """Lawn level beside the paved edge; x is the world easting."""
+    return min(TERRACE, edge + WALL, _interp(LIBRARY_LEVEL, x))
+
+
+def lawn_weight(x, y):
+    """Share of the terrace a point north of the wall receives."""
+    return (
+        smooth((x - 151.0) / 6.0)
+        * smooth((266.0 - x) / 6.0)
+        * smooth((_interp(LIBRARY_EDGE, x) - y + 4.0) / 4.0)
+    )
+
+
+def seat(x, y, z, edge, tops, dist):
+    """Terrain under the pavement: 0.3 m below it beside the edge, deeper in untouched.
+
+    The released ground drops metres below the road, and a cell that reaches
+    the kerb from there would show as a cliff beside the pavement.
+    """
+    if dist < -2.0:
+        return min(z, edge - 0.3)
+    top = surface_height(tops, x, y)
+    return top - 0.3 if top is not None else min(z, edge - 0.3)
+
+
+def target(x, y, z, table, tops):
+    """Regraded terrain height at a point."""
+    station, d = locate(x, y)
+    side = 1 if d >= 0 else -1
+    outer, edge = paved(table, side, station)
+    if d > 0:
+        lawn = (terrace_level(edge, x) - 0.06) * lawn_weight(x, y)
+        # Cells within reach of the kerb stay below the pavement. Where the
+        # lawn stands above the kerb the wall hides the step between the two,
+        # so the higher the lawn the further the cells reach.
+        low = LOW * smooth((lawn - edge + 0.06) / 0.3)
+        if d <= outer + low:
+            return seat(x, y, z, edge, tops, outer - d)
+        return max(z, lawn)
+    dist = -d - outer
+    if dist <= 0.0:
+        return seat(x, y, z, edge, tops, dist)
+    # The bank is steep beside the bridge and nearly level at the entrance. It
+    # starts 0.3 m below the paved edge and climbs from there, so no cell steps
+    # up beside the kerb; cells that straddle the edge stay below the pavement.
+    crest = 12.0 + 8.0 * smooth((station - 180.0) / 45.0)
+    rise = RISE - (RISE - 0.3) * smooth((station - 180.0) / 45.0)
+    weight = smooth((x - 151.0) / 6.0) * smooth((298.0 - x) / 10.0)
+    weight *= smooth((crest + FADE - dist) / FADE)
+    return max(z, (edge - 0.3 + (rise + 0.3) * min(1.0, dist / crest)) * weight)
+
+
+def cut_cells(poly):
+    x0, y0, x1, y1 = BOUNDS
+    for axis, cut, high in ((0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False)):
+        low, upper = _split(poly, axis, cut)
+        poly, outside = (upper, low) if high else (low, upper)
+        if len(outside) >= 3:
+            yield outside, False
+        if len(poly) < 3:
+            return
+    xs = [i * STEP for i in range(math.ceil(x0 / STEP), math.floor(x1 / STEP) + 1)]
+    ys = [i * STEP for i in range(math.ceil(y0 / STEP), math.floor(y1 / STEP) + 1)]
+    for row in _bands(poly, 1, ys):
+        for piece in _bands(row, 0, xs):
+            yield piece, True
+
+
+def local_faces(mesh):
+    x0, y0, x1, y1 = BOUNDS
+    local, selected = Mesh(), set()
+    for i, face in enumerate(mesh.f):
+        points = [mesh.v[j] for j in face]
+        if (
+            max(p[0] for p in points) <= x0
+            or min(p[0] for p in points) >= x1
+            or max(p[1] for p in points) <= y0
+            or min(p[1] for p in points) >= y1
+        ):
+            continue
+        local.face(points, mesh.m[i], _source_uv(mesh, i, points, True))
+        selected.add(i)
+    if not selected:
+        raise ValueError('Missing library south terrain')
+    return local, selected
+
+
+def refine(terrain, table, tops):
+    local, selected = local_faces(terrain)
+    triangles = mesh_triangles(local)
+    result = copy(terrain)
+    result.v = list(terrain.v)
+    result.f, result.m, result.face_uvs = [], [], {}
+    for i, face in enumerate(terrain.f):
+        if i not in selected:
+            if i in terrain.face_uvs:
+                result.face_uvs[len(result.f)] = terrain.face_uvs[i]
+            result.f.append(face)
+            result.m.append(terrain.m[i])
+    for triangle, source_index in triangles:
+        uv = local.face_uvs[source_index]
+        poly = [(*local.v[j], *uv[local.f[source_index].index(j)]) for j in triangle]
+        for piece, active in cut_cells(poly):
+            vertices = [
+                (x, y, target(x, y, z, table, tops) if active else z)
+                for x, y, z, *_ in piece
+            ]
+            for j in range(1, len(piece) - 1):
+                corners = (0, j, j + 1)
+                a, b, c = (vertices[k] for k in corners)
+                ab, ac = ([b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)])
+                cross = (
+                    ab[1] * ac[2] - ab[2] * ac[1],
+                    ab[2] * ac[0] - ab[0] * ac[2],
+                    ab[0] * ac[1] - ab[1] * ac[0],
+                )
+                if sum(v * v for v in cross) < 1e-16:
+                    continue
+                result.face(
+                    [vertices[k] for k in corners],
+                    local.m[source_index],
+                    [piece[k][3:] for k in corners],
+                )
+    return result
+
+
+def lift_paths(approach, road, colors, table):
+    """Footpaths inside the terrace rise onto it instead of being buried."""
+    for mesh in (approach, road):
+        for face, finish in zip(mesh.f, mesh.m):
+            if finish != colors['path']:
+                continue
+            for i in face:
+                x, y, z = mesh.v[i]
+                station, d = locate(x, y)
+                outer, edge = paved(table, 1, station)
+                weight = lawn_weight(x, y)
+                if d <= outer + LOW or weight <= 0.0:
+                    continue
+                top = (terrace_level(edge, x) - 0.06) * weight + LIFT
+                if z < top:
+                    mesh.v[i] = (x, y, top)
+
+
+def wall(approach, road, colors, table, terrain):
+    """Retaining wall at the sidewalk's outer edge and the grass behind it."""
+    pavement = {colors[k] for k in PAVEMENT}
+    tops = [local_tree(m, pavement) for m in (approach, road)]
+    ground = [local_tree(terrain)]
+    mesh = Mesh()
+    last = None
+    for k in range(153, 266, 2):
+        outer, edge, xy = paved_edge(tops, k, 1)
+        # The wall stands at xy(outer), not at the station. Its level and its
+        # share of the terrace follow the easting of the wall point itself,
+        # which is up to 3 m west of the station on this ENE road.
+        wx, wy = xy(outer)
+        top = (terrace_level(edge, wx) - 0.06) * lawn_weight(wx, wy) + 0.06
+        # Where the terrace has faded below the kerb there is nothing to hold.
+        if top < edge - 0.05:
+            row = None
+        else:
+            # The ribbon's far edge rests on the lawn. A fixed drop would hang
+            # over the terrace where it fades in the west and sink under it
+            # where the lawn falls away to the east.
+            far = xy(outer + SKIRT)
+            lawn = surface_height(ground, *far)
+            ribbon = top - 0.04 if lawn is None else lawn - 0.02
+            row = [
+                (*xy(outer), edge - 0.02),
+                (*xy(outer), top),
+                (*far, ribbon),
+            ]
+        if row is not None and last is not None:
+            if last[1][2] >= last[0][2] + 0.05 and top >= edge + 0.05:
+                mesh.face([last[0], row[0], row[1], last[1]], colors['bridgeConcrete'])
+            mesh.face([last[1], row[1], row[2], last[2]], colors['grass'])
+        last = row
+    return mesh
+
+
+def apply(base, colors):
+    approach = base['infra-approach-bocui-bridge']
+    road = base['roads']
+    table, tops = edge_table(approach, road, colors)
+    base['terrain'] = refine(base['terrain'], table, tops)
+    lift_paths(approach, road, colors, table)
+    approach.add_part(
+        '图书馆南路 · 图书馆侧挡墙与台地',
+        wall(approach, road, colors, table, base['terrain']),
+    )

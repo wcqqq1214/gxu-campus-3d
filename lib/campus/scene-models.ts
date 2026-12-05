@@ -136,9 +136,18 @@ export function createModelPipeline({
           palette.surface(m);
           contextStyle.apply(m);
           if (
-            ['sportWhite', 'roadWhite', 'roadYellow', 'tactile'].includes(
-              m.name,
-            )
+            [
+              'sportWhite',
+              'roadWhite',
+              'roadYellow',
+              'tactile',
+              'kerbTactile',
+              'libraryPavingJoint',
+              'libraryPavingKerb',
+              'libraryPavingIron',
+              'libraryPavingConcrete',
+              'libraryForecourtPaving',
+            ].includes(m.name)
           ) {
             // Paint is a decal surface: bias its depth at oblique/distant views
             // as well as retaining geometric separation through Draco export.

@@ -482,7 +482,7 @@ def library(l, b, z, C, detail):
         letter.rotate_z(xx, 38.65, math.pi)
         north_sign.extend(letter)
     m.add_part('12_北向立体馆名', north_sign)
-    m.add_part('19_馆周实景铺装', site_paving(z, C))
+    m.add_part('19_馆周实景铺装', site_paving(z, C, detail))
     m.add_part(
         '20_中庭石板与开放阅览廊',
         library_court(

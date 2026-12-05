@@ -352,7 +352,10 @@ def forecourt_section(x, edge_y, edge_z, z):
     toe = -45.3 + 0.14 * east
     opening = min(1.0, max(0.0, (x - 23.8) / 4.2))
     yard = max(z - east * 0.055, edge_z + 0.025)
-    lip = min(yard - 0.065, edge_z + 0.54)
+    # The planter is level: the lawn south of the forecourt now reaches the
+    # foot of this wall, so a strip that sloped down to the old ground level
+    # would be buried.
+    lip = yard - 0.065
     depths = (0, 0.13, 0.63, 0.75, 0.945, 0.945, 1)
     solid = (yard, yard, yard - 0.045, yard - 0.065, lip, edge_z + 0.035, edge_z)
     return [
