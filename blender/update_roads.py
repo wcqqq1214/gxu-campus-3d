@@ -47,7 +47,7 @@ generated = path.read_bytes()
 names = set(mesh_nodes_by_name(unpack(previous)[0])) | set(
     mesh_nodes_by_name(unpack(generated)[0])
 )
-selected = {'roads', 'terrain', 'green', *AUXILIARY_LAYERS} | {
+selected = {'roads', 'terrain', 'green', 'water', *AUXILIARY_LAYERS} | {
     k
     for k in names
     if k.startswith(
@@ -78,18 +78,31 @@ manifest['base'].update(bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest()
     json.dumps(manifest, ensure_ascii=False, indent=2)
 )
 roads = namespace['base']['roads']
+
+
+def base_texture(mat):
+    """File behind the Base Color image node, if the material has one."""
+    shader = mat.node_tree.nodes['Principled BSDF']
+    for link in shader.inputs['Base Color'].links:
+        node = link.from_node
+        if node.type == 'TEX_IMAGE' and node.image is not None:
+            return node.image.filepath
+    return None
+
+
 records = [
     (
         m.name,
         tuple(m.diffuse_color),
         m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value,
         m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value,
+        base_texture(m),
     )
     for m in MATERIALS
 ]
 bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
 materials = []
-for name, color, rough, metal in records:
+for name, color, rough, metal, texture in records:
     mat = bpy.data.materials.get(name)
     if mat is None:
         # Unused generated palette entries are not retained in a saved blend.
@@ -100,6 +113,11 @@ for name, color, rough, metal in records:
         bs.inputs['Base Color'].default_value = color
         bs.inputs['Roughness'].default_value = rough
         bs.inputs['Metallic'].default_value = metal
+        if texture is not None:
+            tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+            tex.image = bpy.data.images.load(texture, check_existing=True)
+            tex.image.pack()
+            mat.node_tree.links.new(tex.outputs['Color'], bs.inputs['Base Color'])
     materials.append(mat)
 MATERIALS[:] = materials
 from paving_geometry import sync_source_pavings
@@ -130,6 +148,12 @@ obj = roads.object(
 from huicui import compact_source
 
 compact_source(obj)
+old = bpy.data.objects['water']
+group = old.users_collection[0]
+data = old.data
+bpy.data.objects.remove(old, do_unlink=True)
+bpy.data.meshes.remove(data)
+namespace['base']['water'].object('water', group, {'layer': 'water'})
 for key, mesh in [
     (k, v) for k, v in namespace['base'].items() if k.startswith('infra-approach-')
 ]:

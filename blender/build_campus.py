@@ -20,6 +20,7 @@ if BASE_ONLY:
 import campus_hospital
 import office_garden
 import student_residences
+from biyun_lake import add_biyun_lake, correct_water_level
 from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
@@ -28,6 +29,7 @@ from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh, material
 from hospital_ground import hospital_ground
 from huicui import compact_source
+from huixue_west_lawn import add_huixue_west_lawn
 from infrastructure import approaches, bridge, lake_bridge, road_chunk
 from landmarks import landmark
 from sports import athletics
@@ -47,6 +49,13 @@ from west_sport_courts import (
 )
 from west_sport_courts import court_model as west_court_model
 from west_sport_roads import grade_sport_roads, west_road_grades
+from yucai_garden_paths import (
+    WALK_STEP,
+    add_yucai_garden_paths,
+    crosses_walk,
+    replaced_surface_ids,
+    walks,
+)
 
 DATA = ROOT / 'public/data'
 MODELS = ROOT / 'public/models'
@@ -396,6 +405,7 @@ for name, color, rough, metal in [
     ('bridgeEdge', '#c7c9bd', 0.86, 0),
     ('bridgeJoint', '#525b59', 0.95, 0),
     ('drainStone', '#bfc0b3', 0.94, 0),
+    ('kerbTactile', '#b8b7ac', 0.94, 0),
 ]:
     C[name] = material(name, rgb(color), rough, metal)
 for name, color in [
@@ -632,11 +642,15 @@ west_basketball = next(
 )
 west_banks = load_banks(surfaces, west_basketball)
 west_court_ids = {f'way/{i}' for _, ids in BANKS for i in ids}
+garden_path_ids = replaced_surface_ids()
+garden_walks = walks()
+correct_water_level(surfaces)
 for si, original in enumerate(surfaces):
     if (
         original.get('suppressed')
         or original['id'] in north_replaced
         or original['id'] in west_court_ids
+        or original['id'] in garden_path_ids
     ):
         continue
     s = original
@@ -686,11 +700,16 @@ for si, original in enumerate(surfaces):
 
     def drape(points, depth=0):
         # Long OSM edges must be tessellated to follow the DEM, especially roads and shores.
+        limit = 28
+        if kind == 'green' and crosses_walk(points, garden_walks):
+            # The garden slabs sit only 0.10 m above the draped lawn, so the lawn
+            # under them has to follow the DEM much more closely.
+            limit = WALK_STEP
         if (
             kind != 'water'
             and depth < 7
             and max(math.dist(a, b) for a, b in zip(points, points[1:] + points[:1]))
-            > 28
+            > limit
         ):
             a, b, c = points
             ab = tuple((a[k] + b[k]) / 2 for k in range(2))
@@ -869,6 +888,8 @@ for chunk in infrastructure['chunks']:
                 'precision': 'OSM 位置；路幅、细部及配置按参考资料估算',
             },
         )
+# After the lake bridges, so the balustrade and the lamps can stop at their decks.
+add_biyun_lake(base, C, surfaces)
 for b in infrastructure['bridges']:
     base['infra-approach-' + b['id']] = approaches(b, C)
 from bridge_joins import bridge_join_mesh
@@ -1339,6 +1360,8 @@ from yucai_sidewalks import add_yucai_sidewalks
 add_west_market_sidewalk(base, C)
 add_yucai_sidewalks(base, C)
 add_mainwalks(base, C)
+add_huixue_west_lawn(base, C, elevation)
+add_yucai_garden_paths(base, C, elevation)
 from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
 from liangfeng_channel import WATER as LIANGFENG_WATER
 from liangfeng_lake_bridge import apply as add_liangfeng_lake_bridge

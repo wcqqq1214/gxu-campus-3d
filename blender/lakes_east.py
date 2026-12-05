@@ -21,11 +21,13 @@ LVRONG = 'way/685589479'
 BIYUN = 'way/760093710'
 ZIJING = 'relation/11382821'
 ISLAND_PATH = 'way/834160221'
-# Indexed rings / bridge ends below are tied to this OSM snapshot.
+# Indexed rings / bridge ends below are tied to this OSM snapshot. Biyun's is
+# the snapshot after data/biyun-lake.json trims its shore to the road corridor;
+# the peninsula indexed at [13:34] is untouched by that trim.
 REVISIONS = {
     YUEYA: '6d314eb03dd93efc6d8179645ffd4eeb9f21ab9ffc0b85bb4c619632296dd570',
     LVRONG: 'f3179be08e887bf0dd4f5f9347dab6d484aabe58ad84271d97b498814beb2e4a',
-    BIYUN: 'fc7b4afcd358485571665fe3305306a54ca10273a0b9936d162585060f9787b0',
+    BIYUN: 'd08a208b91c38963a924feb76ff833f5dd5de549eda160961224f3952c2b0657',
     ZIJING: 'd5c2a15e4bdddd78ba607c4eb38e7d65a1990c07505fc783e17506c91a1fdb0d',
     ISLAND_PATH: '4fa1559ba118ba4e08b4296675c32413ad113bfe9bb536d2af261ca083456371',
 }

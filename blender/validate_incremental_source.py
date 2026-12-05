@@ -48,7 +48,11 @@ def updated(obj):
     if obj.get('siteId') or obj.get('pavingId'):
         return True
     if mode == 'roads':
-        return name.startswith('infra-approach-') or obj.get('landmark') in bridges
+        return (
+            name.startswith('infra-approach-')
+            or obj.get('landmark') in bridges
+            or name == 'water'
+        )
     return name == '其他运动场地' or bool(
         obj.get('basketballCourt') or obj.get('basketballBank')
     )
