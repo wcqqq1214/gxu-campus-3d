@@ -317,7 +317,9 @@ def main():
         for far in [True, False]:
             addition = Mesh()
             for b in changed_members:
-                mesh = building_mesh(b, terrain(*b['center']), colors, not far)
+                # The catalogued datum is the one the published scene was built
+                # with. Raw terrain at the centre differs on graded pads.
+                mesh = building_mesh(b, b['elevation'], colors, not far)
                 if not mesh.f:
                     raise ValueError(f'Empty building mesh: {b["id"]}')
                 obstacles.append((b['id'], 'base' if far else 'near', mesh))
@@ -412,7 +414,7 @@ def main():
         l = places[key]
         fid = l.get('osmId') or key
         b = buildings.get(fid)
-        z = terrain(*(b or l)['center'])
+        z = (b or l).get('elevation')
         old = objects.get(fid)
         editable_props = dict(old.items()) if old else {}
         editable_props.pop('chunk', None)
