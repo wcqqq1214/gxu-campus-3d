@@ -12,18 +12,24 @@ from mathutils.bvhtree import BVHTree
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from biyun_lake import (  # noqa: E402
-    _pierces,
+    _clip_segment,
+    _under_deck,
     balustrade,
+    correct_bridge_water_levels,
     correct_water_level,
     lamp_sites,
     load_config,
+    restore_shore_band,
     revetment,
     ring_posts,
+    split_at_shore,
     split_posts,
     stations,
     trimmed_ring,
+    verge,
 )
-from geometry import material  # noqa: E402
+from geometry import Mesh, material  # noqa: E402
+from site_geometry import inside  # noqa: E402
 
 SQUARE = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
 CENTRE = (5.0, 5.0)
@@ -197,24 +203,112 @@ class BiyunLake(unittest.TestCase):
                         f'shore {point[:2]} is {hit[3]} m from a carriageway',
                     )
 
-    def test_parts_break_through_a_deck_only_between_their_heights(self):
-        self.assertTrue(_pierces([4.56], 3.6, 4.61))
-        self.assertFalse(_pierces([5.2], 3.6, 4.61))
-        self.assertFalse(_pierces([3.5], 3.6, 4.61))
-        self.assertFalse(_pierces([], 3.6, 4.61))
+    def test_parts_stop_under_a_deck(self):
+        self.assertTrue(_under_deck([4.56], 3.6))
+        self.assertTrue(_under_deck([5.2], 3.6))
+        self.assertFalse(_under_deck([3.5], 3.6))
+        self.assertFalse(_under_deck([], 3.6))
         # A kerb or a marking above the deck does not hide the deck under it.
-        self.assertTrue(_pierces([5.2, 4.6], 3.6, 4.61))
+        self.assertTrue(_under_deck([5.2, 4.6], 3.6))
 
     def test_platform_posts_are_separated_from_the_balustrade(self):
         config = load_config()
-        platform = config['platform']
-        posts = [
-            (platform['xy'][0] + 5.0, platform['xy'][1], 3.6),
-            (platform['xy'][0] + 40.0, platform['xy'][1], 3.6),
-        ]
-        near, edge = split_posts(posts, platform)
+        posts = [(470.0, -155.0, 3.6), (440.0, -155.0, 3.6)]
+        near, edge = split_posts(posts, config['platform'])
         self.assertEqual([p[0] for p in near], [posts[0][0]])
         self.assertEqual([p[0] for p in edge], [posts[1][0]])
+
+    def test_shore_band_returns_to_the_lake_datum(self):
+        ring = [(400.0, -100.0), (460.0, -100.0), (460.0, -140.0), (400.0, -140.0)]
+        band = {'level': 3.08, 'reach': 22.0, 'window': [380.0, -160.0, 480.0, -80.0]}
+        building = [(388.0, -122.0), (392.0, -122.0), (392.0, -118.0), (388.0, -118.0)]
+        terrain = Mesh()
+        terrain.v = [
+            (380.0, -120.0, 1.09),  # land a neighbouring lake dug out
+            (390.0, -120.0, 1.09),  # the same, under a building's own footing
+            (430.0, -110.0, 3.55),  # lake bed a building raised above the level
+            (430.0, -110.0, 2.9),  # lake bed below the level
+            (380.0, -120.0, 3.6),  # land already above the level
+            (300.0, -120.0, 1.09),  # outside the window
+        ]
+        restore_shore_band(terrain, ring, band, [building])
+        self.assertEqual([v[2] for v in terrain.v], [3.08, 1.09, 3.08, 2.9, 3.6, 1.09])
+
+    def test_clip_keeps_a_ring_edge_that_only_crosses_an_edge_line(self):
+        face = [(275.657, -0.006), (275.657, -19.618), (295.355, -0.006)]
+        clipped = _clip_segment((216.826, 25.103), (288.893, -8.405), face)
+        self.assertIsNotNone(clipped)
+        start, end = clipped
+        middle = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)
+        self.assertTrue(inside(middle, face))
+
+    def test_shore_split_puts_the_lake_side_on_the_band(self):
+        grass = material('test-biyun-split', (0.3, 0.5, 0.3))
+        ring = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+        terrain = Mesh()
+        for i in range(3):
+            for j in range(3):
+                x, y = -6.0 + i * 8.0, -6.0 + j * 8.0
+                terrain.face(
+                    [
+                        (x, y, 3.6),
+                        (x + 8.0, y, 3.6),
+                        (x + 8.0, y + 8.0, 3.6),
+                        (x, y + 8.0, 3.6),
+                    ],
+                    grass,
+                )
+        split_at_shore(terrain, ring, 3.08)
+        self.assertGreater(len(terrain.f), 9)
+        area = 0.0
+        for face in terrain.f:
+            points = [terrain.v[k] for k in face]
+            centre = (
+                sum(p[0] for p in points) / len(points),
+                sum(p[1] for p in points) / len(points),
+            )
+            heights = {round(p[2], 3) for p in points}
+            self.assertEqual(heights, {3.08} if inside(centre, ring) else {3.6})
+            for a, b in zip(points, points[1:] + points[:1]):
+                area += a[0] * b[1] - b[0] * a[1]
+        self.assertAlmostEqual(abs(area) / 2, 9 * 64.0, places=6)
+
+    def test_verge_stops_at_a_road_and_banks_down_to_the_ground(self):
+        grass = material('test-biyun-grass', (0.3, 0.5, 0.3))
+        rows = [
+            (
+                (x, y, 2.85),
+                (x, y, 3.6),
+                (x + nx * 0.45, y + ny * 0.45, 3.6),
+                (x + nx * 0.45, y + ny * 0.45, 2.8),
+                nx,
+                ny,
+            )
+            for (x, y), (nx, ny) in stations(SQUARE, 5.0)
+        ]
+        mesh = verge(
+            rows,
+            {'width': 3.0, 'fall': 2.0},
+            lambda x, y: 3.08,
+            lambda x, y, crest: x > 12.5,
+            grass,
+        )
+        self.assertAlmostEqual(min(v[0] for v in mesh.v), -5.45)
+        # The run ends on the road edge, not a step short of it.
+        self.assertAlmostEqual(max(v[0] for v in mesh.v), 12.5, delta=0.02)
+        self.assertEqual({round(v[2], 3) for v in mesh.v}, {3.08, 3.6})
+
+    def test_crossings_follow_the_corrected_water_level(self):
+        config = load_config()
+        infrastructure = {
+            'lakeBridges': [
+                {'osmId': 'way/822812181', 'waterLevel': 4.08},
+                {'osmId': 'way/760193721', 'waterLevel': 1.54},
+            ]
+        }
+        correct_bridge_water_levels(infrastructure)
+        levels = [b['waterLevel'] for b in infrastructure['lakeBridges']]
+        self.assertEqual(levels, [config['waterLevel'], 1.54])
 
     def test_balustrade_rails_stop_at_the_platform_gap(self):
         config = load_config()
