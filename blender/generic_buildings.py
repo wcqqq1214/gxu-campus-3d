@@ -590,7 +590,7 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
     for facade in form.get('facades', []):
         if 'attachedGallery' in facade:
             add_attached_gallery(body, facade, z, wall, C)
-        if 'panels' in facade['rule']:
+        if 'panels' in facade['rule'] and not facade['rule'].get('panelsInFronts'):
             panel_colors = C
             if b['id'] == YULIN and any(
                 p['type'] == 'round-window-wall' for p in facade['rule']['panels']
@@ -970,6 +970,7 @@ def ordinary_building(b, z, C, detail):
     import wuzhi_building as wuzhi
     from student_water_tower import TOWER_ID, water_tower
 
+    wuzhi_source = b
     if b['id'] == GATE and b['form']['levels'] == 1:
         return new_east_gatehouse(b, z, C, detail)
     if b['id'] in WEST_DORMS:
@@ -1461,7 +1462,7 @@ def ordinary_building(b, z, C, detail):
                     )
     m.add_part('未核立面沿用原窗格' if college else '04_立面窗格', windows)
     if b['id'] == wuzhi.ID:
-        m.add_part('05_物理资治楼立面', wuzhi.fronts(b, z, C, detail))
+        m.add_part('05_物理资治楼立面', wuzhi.fronts(wuzhi_source, z, C, detail))
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
     if b['id'] == PHYSICS:

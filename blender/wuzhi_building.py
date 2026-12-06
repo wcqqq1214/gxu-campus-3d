@@ -179,6 +179,9 @@ def calibrate(b):
             for key, value in facade['rule'].items()
             if key not in ('wallFinish', 'horizontalLedges')
         }
+        if facade.get('ring', 0) == 0 and facade.get('edge') in EDGES:
+            # shared_form() keeps the extents for entrances but fronts() owns the faces.
+            rule['panelsInFronts'] = True
         if 'panels' in rule:
             rule['panels'] = [
                 {**panel, **panel_extent(facade, panel['id'])}

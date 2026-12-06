@@ -2,9 +2,12 @@
 
 import json
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from facade_bands import frame
+from generic_buildings import ordinary_building
+from geometry import material
 from wuzhi_building import (
     CANOPY,
     EDGES,
@@ -20,6 +23,30 @@ CATALOG = json.loads(
     )
 )
 BUILDING = next(b for b in CATALOG if b['id'] == 'relation/11564998')
+COLORS = {
+    name: material(name, (0.5, 0.5, 0.5))
+    for name in (
+        'stone',
+        'pink',
+        'white',
+        'glass',
+        'dark',
+        'shadeGlass',
+        'paleRoof',
+        'red',
+        'blueRoof',
+        'metal',
+    )
+}
+
+
+def duplicate_face_count(mesh):
+    """Extra faces with exactly the same corners and material, ignoring winding."""
+    faces = Counter(
+        (tuple(sorted(mesh.v[i] for i in face)), mat)
+        for face, mat in zip(mesh.f, mesh.m)
+    )
+    return sum(count - 1 for count in faces.values() if count > 1)
 
 
 def rebuilt_facades():
@@ -37,6 +64,15 @@ def rebuilt_facades():
 
 
 class WuzhiFacadeTest(unittest.TestCase):
+    def test_complete_building_has_no_duplicate_panel_faces(self):
+        # Generic and specialized panels produced 270 near and 2 far duplicates.
+        for detail in (True, False):
+            with self.subTest(detail=detail):
+                mesh = ordinary_building(
+                    BUILDING, BUILDING['elevation'], COLORS, detail
+                )
+                self.assertEqual(duplicate_face_count(mesh), 0)
+
     def test_piers_do_not_cover_windows(self):
         overlaps = []
         for facade, entry in rebuilt_facades():
