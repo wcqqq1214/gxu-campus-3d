@@ -41,18 +41,20 @@ def updated(obj):
         from new_east_neighbours import BUILDING_IDS
 
         return obj.get('featureId') in BUILDING_IDS
-    if name in {'roads', 'terrain', 'green', *AUXILIARY_LAYERS} or name.startswith(
+    if name in {
+        'roads',
+        'terrain',
+        'green',
+        'water',
+        *AUXILIARY_LAYERS,
+    } or name.startswith(
         ('树木示意-', 'site-', 'shore-', 'paving-', 'vegetation-low-')
     ):
         return True
     if obj.get('siteId') or obj.get('pavingId'):
         return True
     if mode == 'roads':
-        return (
-            name.startswith('infra-approach-')
-            or obj.get('landmark') in bridges
-            or name == 'water'
-        )
+        return name.startswith('infra-approach-') or obj.get('landmark') in bridges
     return name == '其他运动场地' or bool(
         obj.get('basketballCourt') or obj.get('basketballBank')
     )

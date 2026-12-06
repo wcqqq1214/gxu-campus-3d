@@ -16,6 +16,7 @@ if not globals().get('_INCREMENTAL_CANDIDATE'):
     raise SystemExit(0)
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
+from incremental_materials import material_records, restore_materials
 from incremental_update import check_blend_growth
 from liangfeng_bed import AUXILIARY_LAYERS
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
@@ -80,46 +81,9 @@ manifest['base'].update(bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest()
 roads = namespace['base']['roads']
 
 
-def base_texture(mat):
-    """File behind the Base Color image node, if the material has one."""
-    shader = mat.node_tree.nodes['Principled BSDF']
-    for link in shader.inputs['Base Color'].links:
-        node = link.from_node
-        if node.type == 'TEX_IMAGE' and node.image is not None:
-            return node.image.filepath
-    return None
-
-
-records = [
-    (
-        m.name,
-        tuple(m.diffuse_color),
-        m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value,
-        m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value,
-        base_texture(m),
-    )
-    for m in MATERIALS
-]
+records = material_records(MATERIALS)
 bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
-materials = []
-for name, color, rough, metal, texture in records:
-    mat = bpy.data.materials.get(name)
-    if mat is None:
-        # Unused generated palette entries are not retained in a saved blend.
-        mat = bpy.data.materials.new(name)
-        mat.use_nodes = True
-        mat.diffuse_color = color
-        bs = mat.node_tree.nodes['Principled BSDF']
-        bs.inputs['Base Color'].default_value = color
-        bs.inputs['Roughness'].default_value = rough
-        bs.inputs['Metallic'].default_value = metal
-        if texture is not None:
-            tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
-            tex.image = bpy.data.images.load(texture, check_existing=True)
-            tex.image.pack()
-            mat.node_tree.links.new(tex.outputs['Color'], bs.inputs['Base Color'])
-    materials.append(mat)
-MATERIALS[:] = materials
+MATERIALS[:] = restore_materials(records)
 from paving_geometry import sync_source_pavings
 
 sync_source_pavings(namespace['base'])
@@ -132,6 +96,14 @@ sync_source_shores(namespace['base'], include_terrain=True)
 from low_planting import sync_source_low_planting
 
 sync_source_low_planting(namespace['base'])
+old = bpy.data.objects['terrain']
+terrain_collection = old.users_collection[0]
+terrain_data = old.data
+bpy.data.objects.remove(old, do_unlink=True)
+bpy.data.meshes.remove(terrain_data)
+namespace['base']['terrain'].object(
+    'terrain', terrain_collection, {'layer': 'terrain'}
+)
 old = bpy.data.objects['roads']
 collection = old.users_collection[0]
 data = old.data

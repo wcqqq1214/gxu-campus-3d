@@ -17,6 +17,7 @@ if not globals().get('_INCREMENTAL_CANDIDATE'):
 from basketball import bank_paving, court_model
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
+from incremental_materials import material_records, restore_materials
 from incremental_update import check_blend_growth
 from liangfeng_bed import AUXILIARY_LAYERS
 
@@ -41,7 +42,7 @@ generated = path.read_bytes()
 names = set(mesh_nodes_by_name(unpack(previous_base)[0])) | set(
     mesh_nodes_by_name(unpack(generated)[0])
 )
-selected = {'terrain', 'roads', 'sports', 'green', *AUXILIARY_LAYERS} | {
+selected = {'terrain', 'roads', 'sports', 'green', 'water', *AUXILIARY_LAYERS} | {
     k
     for k in names
     if k.startswith(
@@ -56,40 +57,27 @@ manifest['base'].update(bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest()
 (ROOT / 'public/data/models.json').write_text(
     json.dumps(manifest, ensure_ascii=False, indent=2)
 )
-records = [
-    (
-        m.name,
-        tuple(m.diffuse_color),
-        m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value,
-        m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value,
-    )
-    for m in MATERIALS
-]
+records = material_records(MATERIALS)
 bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
-materials = []
-for name, color, rough, metal in records:
-    mat = bpy.data.materials.get(name)
-    if mat is None:
-        mat = bpy.data.materials.new(name)
-        mat.use_nodes = True
-        mat.diffuse_color = color
-        bs = mat.node_tree.nodes.get('Principled BSDF')
-        bs.inputs['Base Color'].default_value = color
-        bs.inputs['Roughness'].default_value = rough
-        bs.inputs['Metallic'].default_value = metal
-    materials.append(mat)
-MATERIALS[:] = materials
+MATERIALS[:] = restore_materials(records)
 collection = bpy.data.objects['terrain'].users_collection[0]
 for key, oldname, layer in [
     ('terrain', 'terrain', 'terrain'),
     ('roads', 'roads', 'roads'),
+    ('water', 'water', 'water'),
     ('sports', '其他运动场地', 'sports'),
 ]:
     old = bpy.data.objects[oldname]
     mesh = old.data
     bpy.data.objects.remove(old, do_unlink=True)
     bpy.data.meshes.remove(mesh)
-    ns['base'][key].object(oldname, collection, {'layer': layer})
+    source = ns['base'][key].object(oldname, collection, {'layer': layer})
+    if key in ('roads', 'sports'):
+        # Generated sheets repeat each corner per face; welding keeps the
+        # editable source inside the bounded growth contract.
+        from huicui import compact_source
+
+        compact_source(source)
 for old in list(bpy.data.objects):
     if old.get('basketballCourt') or old.get('basketballBank'):
         mesh = old.data

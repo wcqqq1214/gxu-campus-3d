@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from incremental_glb import validate_retained
 from incremental_update import snapshot
+from liangfeng_bed import AUXILIARY_LAYERS
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -57,11 +58,49 @@ for kind in args.kinds:
         raise RuntimeError('Integration test modified published assets')
     if result.returncode:
         raise RuntimeError(f'{kind} failed: {output / (kind + ".log")}')
+    if kind in {'roads', 'basketball'}:
+        with (output / (kind + '-source.log')).open('w') as log:
+            result = subprocess.run(
+                [
+                    os.environ.get('BLENDER_BIN', 'blender'),
+                    '-b',
+                    '--factory-startup',
+                    '--disable-autoexec',
+                    '--python-exit-code',
+                    '1',
+                    '--python',
+                    str(ROOT / 'blender/validate_incremental_candidate.py'),
+                    '--',
+                    f'--check-root={candidate}',
+                ],
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        if result.returncode:
+            raise RuntimeError(
+                f'{kind} source validation failed: {output / (kind + "-source.log")}'
+            )
+        with (output / (kind + '-glb.log')).open('w') as log:
+            result = subprocess.run(
+                [
+                    os.environ.get('NODE_BIN', 'node'),
+                    str(ROOT / 'scripts/check-incremental-water.mjs'),
+                    str(candidate),
+                ],
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        if result.returncode:
+            raise RuntimeError(
+                f'{kind} GLB validation failed: {output / (kind + "-glb.log")}'
+            )
     updated = (candidate / 'public/models/base.glb').read_bytes()
     names = set(mesh_nodes_by_name(unpack(old)[0])) | set(
         mesh_nodes_by_name(unpack(updated)[0])
     )
-    selected = {'roads', 'terrain', 'green'} | {
+    selected = {'roads', 'terrain', 'green', 'water', *AUXILIARY_LAYERS} | {
         n
         for n in names
         if n.startswith(('site-', 'shore-', 'paving-', 'vegetation-low-'))
