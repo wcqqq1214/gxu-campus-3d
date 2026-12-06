@@ -26,6 +26,7 @@ from library_south_road import (
     smooth,
     surface_height,
 )
+from library_south_steps import FENCE, RUN, STAIR, fence, flight, floor
 from refine_roads_west import _bands, _source_uv, _split
 from site_geometry import mesh_triangles
 
@@ -146,13 +147,17 @@ def seat(x, y, z, edge, tops, dist):
     return top - 0.3 if top is not None else min(z, edge - 0.3)
 
 
-def target(x, y, z, table, tops):
+def target(x, y, z, table, tops, lines):
     """Regraded terrain height at a point."""
     station, d = locate(x, y)
     side = 1 if d >= 0 else -1
     outer, edge = paved(table, side, station)
     if d > 0:
         lawn = (terrace_level(edge, x) - 0.06) * lawn_weight(x, y)
+        # The flight cuts into the terrace; its treads cover the ground below.
+        cut, v = _cut((x, y), lines)
+        if cut < 0.0:
+            return min(z, floor(v, edge, lawn))
         # Cells within reach of the kerb stay below the pavement. Where the
         # lawn stands above the kerb the wall hides the step between the two,
         # so the higher the lawn the further the cells reach.
@@ -173,7 +178,41 @@ def target(x, y, z, table, tops):
     return max(z, (edge - 0.3 + (rise + 0.3) * min(1.0, dist / crest)) * weight)
 
 
-def cut_cells(poly):
+def notch_lines(tops):
+    """The two wall rows the flight runs between."""
+    return [paved_edge(tops, k, 1) for k in STAIR]
+
+
+def _flight_frame(p, lines):
+    """Distance from the wall line and signed distances to the two cheeks."""
+    (west_outer, _, west_xy), (east_outer, _, east_xy) = lines
+    ax, ay = west_xy(west_outer)
+    bx, by = west_xy(west_outer + 1.0)
+    length = math.hypot(bx - ax, by - ay)
+    dirx, diry = (bx - ax) / length, (by - ay) / length
+    px, py = p[0] - ax, p[1] - ay
+    ex, ey = east_xy(east_outer)
+    fx, fy = east_xy(east_outer + 1.0)
+    east_length = math.hypot(fx - ex, fy - ey)
+    return (
+        px * dirx + py * diry,
+        dirx * py - diry * px,
+        (fx - ex) / east_length * (p[1] - ey) - (fy - ey) / east_length * (p[0] - ex),
+    )
+
+
+def _cut(p, lines):
+    """Field of the flight's cut and the distance from the wall line."""
+    v, west, east = _flight_frame(p, lines)
+    return max(-v, v - RUN, west, -east), v
+
+
+def notch_field(p, lines):
+    """Field that is negative inside the cut the flight makes in the terrace."""
+    return _cut(p, lines)[0]
+
+
+def cut_cells(poly, field=None):
     x0, y0, x1, y1 = BOUNDS
     for axis, cut, high in (
         (0, x0, True),
@@ -191,7 +230,15 @@ def cut_cells(poly):
     ys = [i * STEP for i in range(math.ceil(y0 / STEP), math.floor(y1 / STEP) + 1)]
     for row in _bands(poly, 1, ys):
         for piece in _bands(row, 0, xs):
-            yield piece, True
+            if field is None:
+                yield piece, True
+                continue
+            # A cell that straddles the cut would interpolate the terrace into
+            # the flight, so the pieces are separated along its boundary.
+            inside, outside = _field_split(piece, field)
+            for part in (inside, outside):
+                if len(part) >= 3 and _area(part) >= 1e-10:
+                    yield part, True
 
 
 def local_faces(mesh):
@@ -213,7 +260,7 @@ def local_faces(mesh):
     return local, selected
 
 
-def refine(terrain, table, tops):
+def refine(terrain, table, tops, lines):
     local, selected = local_faces(terrain)
     triangles = mesh_triangles(local)
     result = copy(terrain)
@@ -228,9 +275,9 @@ def refine(terrain, table, tops):
     for triangle, source_index in triangles:
         uv = local.face_uvs[source_index]
         poly = [(*local.v[j], *uv[local.f[source_index].index(j)]) for j in triangle]
-        for piece, active in cut_cells(poly):
+        for piece, active in cut_cells(poly, lambda p: notch_field(p, lines)):
             vertices = [
-                (x, y, target(x, y, z, table, tops) if active else z)
+                (x, y, target(x, y, z, table, tops, lines) if active else z)
                 for x, y, z, *_ in piece
             ]
             for j in range(1, len(piece) - 1):
@@ -292,8 +339,17 @@ def _field_split(poly, field):
     return low, high
 
 
-def _path_pieces(poly, table):
+def _path_pieces(poly, table, lines):
     """Partition a path triangle at the terrace lift boundaries."""
+    for piece, active in _lift_pieces(poly, table):
+        # The flight replaces the terrace path inside its cut.
+        inside, outside = _field_split(piece, lambda p: notch_field(p, lines))
+        if len(outside) >= 3 and _area(outside) >= 1e-10:
+            yield outside, active
+
+
+def _lift_pieces(poly, table):
+    """Pieces of a path triangle before the flight's cut is removed."""
     cuts = {151.0, 157.0, 260.0, 266.0, *(x for x, _ in LIBRARY_EDGE)}
     cuts.update(range(152, 157))
     cuts.update(range(261, 266))
@@ -327,9 +383,7 @@ def _path_pieces(poly, table):
         # Separate the smooth fade from the full terrace as well as its zero
         # support. A long triangle otherwise interpolates a partially weighted
         # source vertex into the level lawn even after the outer-edge cut.
-        full, fade = _field_split(
-            south, lambda p: p[1] - _interp(LIBRARY_EDGE, p[0])
-        )
+        full, fade = _field_split(south, lambda p: p[1] - _interp(LIBRARY_EDGE, p[0]))
         for region in (full, fade):
             if len(region) < 3 or _area(region) < 1e-10:
                 continue
@@ -343,7 +397,7 @@ def _path_pieces(poly, table):
                 yield far, True
 
 
-def _refit_paths(mesh, path, table):
+def _refit_paths(mesh, path, table, lines):
     local, selected = Mesh(), set()
     north = max(y for _, y in LIBRARY_EDGE) + 4.0
     for i, face in enumerate(mesh.f):
@@ -387,7 +441,7 @@ def _refit_paths(mesh, path, table):
         source = local.f[source_index]
         uv = local.face_uvs[source_index]
         poly = [(*local.v[j], *uv[source.index(j)]) for j in ids]
-        for piece, active in _path_pieces(poly, table):
+        for piece, active in _path_pieces(poly, table, lines):
             vertices = []
             for x, y, z, *_ in piece:
                 if active:
@@ -399,9 +453,7 @@ def _refit_paths(mesh, path, table):
             for j in range(1, len(piece) - 1):
                 corners = (0, j, j + 1)
                 a, b, c = (vertices[k] for k in corners)
-                area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (
-                    c[0] - a[0]
-                )
+                area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
                 if abs(area) < 1e-10:
                     continue
                 rest.face(
@@ -414,19 +466,15 @@ def _refit_paths(mesh, path, table):
     mesh.face_uvs, mesh.parts = rest.face_uvs, rest.parts
 
 
-def lift_paths(approach, road, colors, table):
+def lift_paths(approach, road, colors, table, lines):
     """Footpaths inside the terrace rise onto it instead of being buried."""
     for mesh in (approach, road):
-        _refit_paths(mesh, colors['path'], table)
+        _refit_paths(mesh, colors['path'], table, lines)
 
 
-def wall(approach, road, colors, table, terrain):
-    """Retaining wall at the sidewalk's outer edge and the grass behind it."""
-    pavement = {colors[k] for k in PAVEMENT}
-    tops = [local_tree(m, pavement) for m in (approach, road)]
-    ground = [local_tree(terrain)]
-    mesh = Mesh()
-    last = None
+def wall_rows(tops, ground):
+    """Wall rows: paved edge, lawn and wall top with their locators."""
+    rows = []
     for k in range(153, 266, 2):
         outer, edge, xy = paved_edge(tops, k, 1)
         # The wall stands at xy(outer), not at the station. Its level and its
@@ -436,24 +484,65 @@ def wall(approach, road, colors, table, terrain):
         top = (terrace_level(edge, wx) - 0.06) * lawn_weight(wx, wy) + 0.06
         # Where the terrace has faded below the kerb there is nothing to hold.
         if top < edge - 0.05:
-            row = None
-        else:
-            # The ribbon's far edge rests on the lawn. A fixed drop would hang
-            # over the terrace where it fades in the west and sink under it
-            # where the lawn falls away to the east.
-            far = xy(outer + SKIRT)
-            lawn = surface_height(ground, *far)
-            ribbon = top - 0.04 if lawn is None else lawn - 0.02
-            row = [
-                (*xy(outer), edge - 0.02),
-                (*xy(outer), top),
-                (*far, ribbon),
-            ]
-        if row is not None and last is not None:
-            if last[1][2] >= last[0][2] + 0.05 and top >= edge + 0.05:
-                mesh.face([last[0], row[0], row[1], last[1]], colors['bridgeConcrete'])
-            mesh.face([last[1], row[1], row[2], last[2]], colors['grass'])
-        last = row
+            rows.append(None)
+            continue
+        # The ribbon's far edge rests on the lawn. A fixed drop would hang
+        # over the terrace where it fades in the west and sink under it
+        # where the lawn falls away to the east.
+        far = xy(outer + SKIRT)
+        lawn = surface_height(ground, *far)
+        ribbon = top - 0.04 if lawn is None else lawn - 0.02
+        rows.append(
+            {
+                'station': float(k),
+                'outer': outer,
+                'edge': edge,
+                'xy': xy,
+                'far': far,
+                'lawn': top - 0.06,
+                'top': top,
+                'ribbon': ribbon,
+                'skirt': SKIRT,
+            }
+        )
+    return rows
+
+
+def _between(rows, span):
+    """Rows whose stations fall inside a station span."""
+    return [r for r in rows if r is not None and span[0] <= r['station'] <= span[1]]
+
+
+def wall(rows, colors):
+    """Retaining wall at the sidewalk's outer edge and the grass behind it."""
+    mesh = Mesh()
+    last = None
+    for row in rows:
+        if row is None:
+            last = None
+            continue
+        points = [
+            (*row['xy'](row['outer']), row['edge'] - 0.02),
+            (*row['xy'](row['outer']), row['top']),
+            (*row['far'], row['ribbon']),
+        ]
+        # The flight interrupts the wall between its two end rows.
+        cut = (
+            last is not None
+            and STAIR[0] <= last['station']
+            and row['station'] <= STAIR[1]
+        )
+        if last is not None and not cut:
+            if last['top'] >= last['edge'] + 0.03 and row['top'] >= row['edge'] + 0.05:
+                mesh.face(
+                    [last['points'][0], points[0], points[1], last['points'][1]],
+                    colors['bridgeConcrete'],
+                )
+            mesh.face(
+                [last['points'][1], points[1], points[2], last['points'][2]],
+                colors['grass'],
+            )
+        last = dict(row, points=points)
     return mesh
 
 
@@ -461,9 +550,20 @@ def apply(base, colors):
     approach = base['infra-approach-bocui-bridge']
     road = base['roads']
     table, tops = edge_table(approach, road, colors)
-    base['terrain'] = refine(base['terrain'], table, tops)
-    lift_paths(approach, road, colors, table)
+    lines = notch_lines(tops)
+    base['terrain'] = refine(base['terrain'], table, tops, lines)
+    lift_paths(approach, road, colors, table, lines)
+    rows = wall_rows(tops, [local_tree(base['terrain'])])
+    ground = [local_tree(base['terrain'])]
+    approach.add_part('图书馆南路 · 图书馆侧挡墙与台地', wall(rows, colors))
     approach.add_part(
-        '图书馆南路 · 图书馆侧挡墙与台地',
-        wall(approach, road, colors, table, base['terrain']),
+        '图书馆南路 · 图书馆侧台阶', flight(_between(rows, STAIR), colors)
+    )
+    approach.add_part(
+        '图书馆南路 · 台地砖柱铁艺围墙',
+        fence(
+            _between(rows, (FENCE['stations'][0] - 2.0, FENCE['stations'][1] + 2.0)),
+            colors,
+            ground,
+        ),
     )

@@ -13,7 +13,8 @@ from library_south_road import (  # noqa: E402
     stations,
     surface_height,
 )
-from library_south_terrain import SKIRT, TERRACE, apply  # noqa: E402
+from library_south_steps import FENCE, RISERS, RUN, STAIR, TREAD  # noqa: E402
+from library_south_terrain import SKIRT, TERRACE, apply, locate  # noqa: E402
 
 COLORS = {
     'asphalt': 0,
@@ -23,11 +24,17 @@ COLORS = {
     'roadYellow': 4,
     'grass': 5,
     'bridgeConcrete': 6,
+    'wallStone': 7,
+    'fenceIron': 8,
 }
 ROAD = 2.7
 WALK = 2.85
 CARRIAGEWAY = 5.0
 OUTER = 8.5
+WALL_PART = '图书馆南路 · 图书馆侧挡墙与台地'
+FLIGHT_PART = '图书馆南路 · 图书馆侧台阶'
+FENCE_PART = '图书馆南路 · 台地砖柱铁艺围墙'
+LAWN = TERRACE - 0.06
 
 
 def strip(mesh, x0, x1, low, high, z, finish):
@@ -44,6 +51,27 @@ def at(x, d):
     return cx - ty * d, cy + tx * d
 
 
+def normal(face):
+    a, b, c = face[0], face[1], face[2]
+    vector = (
+        (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+        (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+    )
+    length = sum(v * v for v in vector) ** 0.5
+    return tuple(v / length for v in vector) if length else vector
+
+
+def area(face):
+    a, b, c = face[0], face[1], face[2]
+    vector = (
+        (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+        (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+    )
+    return 0.5 * sum(v * v for v in vector) ** 0.5
+
+
 class LibrarySouthTerrainTests(unittest.TestCase):
     def setUp(self):
         approach, road, terrain = Mesh(), Mesh(), Mesh()
@@ -53,14 +81,14 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         strip(road, 150.0, 293.0, -CARRIAGEWAY, CARRIAGEWAY, ROAD, COLORS['asphalt'])
         # A sunken footpath inside the future terrace.
         strip(approach, 180.0, 230.0, OUTER + 3.0, OUTER + 4.5, 1.0, COLORS['path'])
+        # A footpath that crosses the cut the flight makes in the terrace.
+        strip(approach, 168.5, 169.5, OUTER + 0.5, OUTER + 6.0, 1.0, COLORS['path'])
         # This consumer path crosses the near edge of the terrace. Give it an
         # explicit projection so clipping must interpolate UVs as well as Z.
         crossing_start = len(road.f)
         strip(road, 195.0, 196.0, OUTER + 0.5, OUTER + 3.5, 1.0, COLORS['path'])
         for i in range(crossing_start, len(road.f)):
-            road.face_uvs[i] = [
-                (road.v[j][0] / 4, road.v[j][1] / 4) for j in road.f[i]
-            ]
+            road.face_uvs[i] = [(road.v[j][0] / 4, road.v[j][1] / 4) for j in road.f[i]]
         nonpath = []
         for mesh in (approach, road):
             nonpath.append(
@@ -101,17 +129,24 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             if finish == COLORS['path']
             for i in face
         ]
-        start = approach.parts[-1][1]
-        self.wall = [
-            [approach.v[i] for i in face]
-            for face, finish in zip(approach.f, approach.m)
-            if finish == COLORS['bridgeConcrete'] and min(face) >= start
-        ]
-        self.ribbon = [
-            [approach.v[i] for i in face]
-            for face, finish in zip(approach.f, approach.m)
-            if finish == COLORS['grass'] and min(face) >= start
-        ]
+        self.wall = self.part(WALL_PART, COLORS['bridgeConcrete'])
+        self.ribbon = self.part(WALL_PART, COLORS['grass'])
+        self.flight = self.part(FLIGHT_PART)
+        self.cheeks = self.part(FLIGHT_PART, COLORS['bridgeConcrete'])
+        self.fence = self.part(FENCE_PART)
+
+    def part(self, name, finish=None):
+        for label, start, end in self.approach.parts:
+            if label != name:
+                continue
+            return [
+                [self.approach.v[j] for j in face]
+                for i, face in enumerate(self.approach.f)
+                if start <= min(face)
+                and max(face) < end
+                and (finish is None or self.approach.m[i] == finish)
+            ]
+        return []
 
     def test_terrain_stays_below_the_pavement(self):
         for x in (160.0, 200.0, 240.0, 280.0):
@@ -155,8 +190,98 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             self.assertEqual(b[:2], c[:2])
             # The face looks at the road: its normal points at the centreline.
             (cx, cy), _ = frame(a[0])
-            normal = (b[1] - a[1], a[0] - b[0])
-            self.assertGreater(normal[0] * (cx - a[0]) + normal[1] * (cy - a[1]), 0.0)
+            normal_xy = (b[1] - a[1], a[0] - b[0])
+            self.assertGreater(
+                normal_xy[0] * (cx - a[0]) + normal_xy[1] * (cy - a[1]), 0.0
+            )
+
+    def test_wall_stops_at_the_flight(self):
+        for face in self.wall + self.ribbon:
+            spans = [locate(p[0], p[1])[0] for p in face]
+            self.assertFalse(
+                all(STAIR[0] - 1e-6 <= s <= STAIR[1] + 1e-6 for s in spans),
+                f'wall face crosses the flight at {spans}',
+            )
+
+    def test_flight_rises_from_the_sidewalk_to_the_lawn(self):
+        treads = [f for f in self.flight if abs(normal(f)[2]) > 0.99]
+        # The flight is built between the wall rows, one band of treads each.
+        self.assertEqual(len(treads) % (RISERS - 1), 0)
+        heights = sorted({round(f[0][2], 4) for f in treads})
+        self.assertEqual(len(heights), RISERS - 1)
+        rise = (LAWN - (WALK - 0.02)) / RISERS
+        self.assertAlmostEqual(heights[0], WALK - 0.02 + rise, delta=1e-3)
+        self.assertAlmostEqual(heights[-1], LAWN - rise, delta=1e-3)
+        # The flight starts at the wall line and ends where the cut ends.
+        offsets = [locate(p[0], p[1])[1] for p in treads[0] + treads[-1]]
+        low = min(offsets)
+        self.assertAlmostEqual(low, OUTER, delta=0.3)
+        self.assertAlmostEqual(max(offsets), low + RUN, delta=0.3)
+        self.assertAlmostEqual(RUN, (RISERS - 1) * TREAD, delta=1e-9)
+
+    def test_cheek_walls_close_the_cut(self):
+        # Each cheek fills the wedge between the wall top and the stepped
+        # profile of the flight; anything less leaves a gap beside the treads.
+        base = WALK - 0.02
+        rise = (LAWN - base) / RISERS
+        wedge = TREAD * sum(
+            TERRACE - (base + (i + 1) * rise) for i in range(RISERS - 1)
+        )
+        self.assertGreater(len(self.cheeks), 0)
+        self.assertAlmostEqual(
+            sum(area(face) for face in self.cheeks), 2 * wedge, delta=1e-3
+        )
+
+    def test_terrain_stays_below_the_flight(self):
+        # Nothing in the cut may poke through the treads, risers or stringers.
+        stone = self.part(FLIGHT_PART, COLORS['wallStone'])
+        self.assertGreater(len(stone), 0)
+        lowest = None
+        for face in stone:
+            centre = tuple(sum(p[i] for p in face) / len(face) for i in range(3))
+            samples = [centre] + [
+                tuple(centre[i] + (p[i] - centre[i]) / 2 for i in range(3))
+                for p in face
+            ]
+            for point in samples:
+                ground = surface_height(self.terrain, point[0], point[1])
+                if ground is None:
+                    continue
+                self.assertLessEqual(ground, point[2] - 0.05, f'ground over {point}')
+                lowest = ground if lowest is None else min(lowest, ground)
+        # The cut really is dug out, not merely level with the lawn.
+        self.assertLess(lowest, LAWN - 0.5)
+
+    def test_path_inside_the_flight_is_removed(self):
+        for mesh in (self.approach, self.road):
+            for i, face in enumerate(mesh.f):
+                if mesh.m[i] != COLORS['path']:
+                    continue
+                points = [mesh.v[j] for j in face]
+                self.assertFalse(
+                    all(
+                        STAIR[0] < locate(p[0], p[1])[0] < STAIR[1]
+                        and OUTER < locate(p[0], p[1])[1] < OUTER + RUN
+                        for p in points
+                    ),
+                    f'path face inside the flight at {points[0]}',
+                )
+
+    def test_fence_stands_on_the_terrace_west_of_the_flight(self):
+        spans = [locate(p[0], p[1])[0] for face in self.fence for p in face]
+        half = float(FENCE['pillar'])
+        self.assertGreaterEqual(min(spans), FENCE['stations'][0] - half)
+        self.assertLessEqual(max(spans), STAIR[0])
+        for face in self.fence:
+            for point in face:
+                ground = surface_height(self.terrain, point[0], point[1])
+                if ground is not None:
+                    # Beams span the slope between pillars, so they may sit
+                    # slightly into the lawn; nothing may float above it.
+                    self.assertGreaterEqual(point[2], ground - 0.3)
+                    self.assertLessEqual(point[2], ground + 3.2)
+        # The pillars carry the fence above the lawn, not below the kerb.
+        self.assertGreater(max(p[2] for face in self.fence for p in face), WALK + 1.0)
 
     def test_ribbon_rests_on_the_lawn_behind_the_wall(self):
         self.assertGreater(len(self.ribbon), 0)
@@ -174,7 +299,7 @@ class LibrarySouthTerrainTests(unittest.TestCase):
     def test_sunken_path_is_lifted_onto_the_terrace(self):
         self.assertGreater(len(self.path), 0)
         for point in self.path:
-            self.assertAlmostEqual(point[2], TERRACE - 0.06 + LIFT, delta=1e-6)
+            self.assertAlmostEqual(point[2], LAWN + LIFT, delta=1e-6)
 
     def test_path_crossing_the_terrace_edge_is_not_buried(self):
         x, y = at(195.5, OUTER + 2.5)
@@ -182,7 +307,7 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         soil = surface_height(self.terrain, x, y)
         self.assertIsNotNone(path)
         self.assertIsNotNone(soil)
-        self.assertAlmostEqual(path, TERRACE - 0.06 + LIFT, delta=1e-6)
+        self.assertAlmostEqual(path, LAWN + LIFT, delta=1e-6)
         self.assertGreaterEqual(path, soil + LIFT - 1e-6)
 
         # Cutting the raised side must not lift the near-side remnant.

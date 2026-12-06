@@ -1,0 +1,50 @@
+{
+  "featureId": "relation/11564702",
+  "reviewedAt": "2026-12-07",
+  "localCRS": "以 WGS84 108.2882,22.84715 为原点；东、北米。",
+  "sources": [
+    {
+      "id": "library-south-steps-315",
+      "type": "panorama",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051019354099B",
+      "cameraEN": [173.41, -567.83],
+      "url": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051019354099B&heading=315&pitch=0&fovy=66&width=1000&height=660&quality=93",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051019354099B",
+      "use": "图书馆侧挡墙、台阶全貌与坡顶砖柱铁艺围墙"
+    },
+    {
+      "id": "library-south-steps-340",
+      "type": "panorama",
+      "capturedAt": "2019-03-05",
+      "stationId": "09007200121903051019354099B",
+      "cameraEN": [173.41, -567.83],
+      "url": "https://mapsv0.bdimg.com/?qt=pr3d&panoid=09007200121903051019354099B&heading=340&pitch=0&fovy=66&width=1000&height=660&quality=93",
+      "metadataUrl": "https://mapsv0.bdimg.com/?qt=sdata&sid=09007200121903051019354099B",
+      "use": "台阶正面、两侧挡墙与坡顶围墙近景"
+    }
+  ],
+  "steps": {
+    "stations": [165.0, 173.0],
+    "risers": 12,
+    "tread": 0.34,
+    "basis": "两幅 2019-03-05 街景中，台阶底边落在站号 09007200121903051019354099B 的西北侧，底边两端按人行道标高反投影到道路中线为 E164.2–E172.3（heading 315）与 E165.3–E172.1（heading 340）。模型取与挡墙行重合的 E165–E173。级数按照片判读为 10–14 级，取 12 级；踏面深 0.34 m 为估算，11 个踏面共 3.74 m，恰好接到模型台地园路的内缘。",
+    "limits": "台阶底边标高取人行道标高；反投影结果随相机高（2.32 m）与铺地是否水平而变。模型挡墙位于人行道外缘（距中线约 8.2 m），照片中挡墙脚距中线约 14–24 m，台阶因此沿用模型的挡墙位置，未按实测偏移外移。"
+  },
+  "fence": {
+    "stations": [159.0, 164.0],
+    "pillars": [159.0, 161.5, 164.0],
+    "setback": 2.5,
+    "pillar": 0.7,
+    "pillarHeight": 1.8,
+    "cap": 0.86,
+    "plinth": 0.5,
+    "plinthThickness": 0.24,
+    "rail": 1.15,
+    "railThickness": 0.035,
+    "picketSpacing": 0.26,
+    "basis": "台阶西侧坡顶可见砖柱铁艺围墙：方柱带压顶、柱间深色铁艺栏杆、柱下红砖矮墙。两幅街景中柱宽约 12 px、柱距约 55 px，按柱宽 0.7 m 估算柱距约 3 m；柱高与矮墙高为估算。围墙自台阶西侧挡墙向西延伸，西端在照片外；模型台地自 E159 起才有挡墙，围墙取 E159–E165。",
+    "limits": "模型台地在挡墙后为平地，没有照片中的草坡；围墙按距挡墙 2.5 m 立在台地上，位置为估算。围墙东端止于台阶西侧挡墙。"
+  },
+  "limits": "台阶与围墙的平面位置、级数、踏面与围墙尺寸均为照片估算，未做测量。照片未确认深色露骨料带的位置，未建。"
+}
