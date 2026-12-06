@@ -20,7 +20,7 @@ if BASE_ONLY:
 import campus_hospital
 import office_garden
 import student_residences
-from biyun_lake import add_biyun_lake, correct_water_level
+from biyun_lake import add_biyun_lake, correct_bridge_water_levels, correct_water_level
 from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
@@ -390,6 +390,7 @@ bridge_by_id = {b['id']: b for b in infrastructure['bridges']}
 for join in campus_roads['bridgeJoins']:
     bridge_by_id[join['bridgeId']]['joinTrim'] = join['trim']
 lake_by_id = {b['id']: b for b in infrastructure['lakeBridges']}
+correct_bridge_water_levels(infrastructure)
 for name, color, rough, metal in [
     ('asphalt', '#626664', 0.97, 0),
     ('pavingRed', '#b97865', 0.93, 0),

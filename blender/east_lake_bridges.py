@@ -124,8 +124,15 @@ def deck_section(profile, xy, bearing, sign, z):
     )
 
 
-def culvert_wall(mesh, left, right, half, floor, top, center, radius, material, C):
-    """Two perforated wall faces and a continuous open bore, in deck coordinates."""
+def culvert_wall(
+    mesh, left, right, half, floor, level, top, center, radius, material, C
+):
+    """Two perforated wall faces and a continuous open bore, in deck coordinates.
+
+    The bore sits on the water level, so it straddles the surface instead of
+    hanging above it when the lake datum is corrected.
+    """
+    bore = level + radius * 0.3
     mouth = []
     for i in range(24):
         a = math.pi / 4 + math.tau * i / 24
@@ -138,9 +145,9 @@ def culvert_wall(mesh, left, right, half, floor, top, center, radius, material, 
                 (x, floor + (roof - floor) * (1 + dz / scale) / 2),
                 (
                     center + (radius + 0.10) * dx,
-                    top(center) - 0.91 + (radius + 0.10) * dz,
+                    bore + (radius + 0.10) * dz,
                 ),
-                (center + radius * dx, top(center) - 0.91 + radius * dz),
+                (center + radius * dx, bore + radius * dz),
             )
         )
     for p, q in zip(mouth, mouth[1:] + mouth[:1]):
@@ -289,6 +296,7 @@ def refined_bridge(b, C, detail, crossings=None):
         )
     wall = C['materialsRetainingStone'] if major and detail else C['wallStone']
     floor = b['waterLevel'] - 1.7
+    level = b['waterLevel']
     thickness = 0.32
     for x, u in zip(stations, stations[1:]):
         strip(x, u, -road_half, road_half, 0, surface)
@@ -348,7 +356,7 @@ def refined_bridge(b, C, detail, crossings=None):
         for x, u in zip(points, points[1:]):
             if (x, u) in cuts:
                 i = cuts.index((x, u))
-                culvert_wall(mesh, x, u, half, floor, top, *openings[i], wall, C)
+                culvert_wall(mesh, x, u, half, floor, level, top, *openings[i], wall, C)
                 continue
             for side in (-1, 1):
                 y = side * half
