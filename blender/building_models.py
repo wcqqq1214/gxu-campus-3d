@@ -1,6 +1,7 @@
 """Shared geometry dispatch for campus building chunks and their incremental updates."""
 
 import campus_offices
+import civil_west_block
 import east_graduate_residence
 import east_north_buildings
 import expert_house
@@ -20,6 +21,7 @@ SURVEYED = {
     fid: module.build
     for module in (
         west_lawn_neighbours,
+        civil_west_block,
         library_east_pair,
         stand_neighbour_detail,
         teaching_classrooms,
