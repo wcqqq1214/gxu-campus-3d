@@ -1,4 +1,5 @@
-"""Update campus roads, bridge transition aprons, end railings and the lawn tree mask."""
+"""Update campus roads, bridge transition aprons, end railings, the lawn tree mask
+and the lake crossings that follow the corrected Biyun datum."""
 
 import hashlib
 import json
@@ -56,6 +57,13 @@ selected = {'roads', 'terrain', 'green', 'water', *AUXILIARY_LAYERS} | {
     )
 }
 selected |= {'landmark-' + b['id'] for b in namespace['infrastructure']['bridges']}
+# The crossings listed in data/biyun-lake.json follow the corrected water level,
+# so their distant nodes, near models and manifest rows are republished here.
+lake_keys = {
+    'infra-lake-bridge-' + osm.split('/')[-1]
+    for osm in json.loads((ROOT / 'data/biyun-lake.json').read_text())['bridgeIds']
+} & names
+selected |= lake_keys
 path.write_bytes(splice_nodes(previous, generated, selected))
 validate_retained(previous, path.read_bytes(), selected)
 # Base-only also exports basketball banks; they are outside a road update.
@@ -64,6 +72,16 @@ for b in namespace['infrastructure']['bridges']:
     key = b['id']
     high[key] = namespace['bridge'](b, namespace['C'], True)
     namespace['export'](key + '.glb', {'landmark-' + key: high[key]})
+lake_near = {}
+for key in sorted(lake_keys):
+    chunk = next(c for c in namespace['infrastructure']['chunks'] if c['id'] == key)
+    lake_near[key] = namespace['lake_bridge'](
+        namespace['lake_by_id'][chunk['bridgeId']],
+        namespace['C'],
+        True,
+        namespace['lake_by_id'],
+    )
+    namespace['export'](key + '.glb', {key: lake_near[key]})
 manifest = json.loads((ROOT / 'public/data/models.json').read_text())
 for url, raw in old_banks.items():
     (ROOT / 'public' / url).write_bytes(raw)
@@ -71,6 +89,10 @@ if 'sports' in old_manifest:
     manifest['sports'] = old_manifest['sports']
 for entry in manifest['landmarks']:
     if entry['id'] in high:
+        raw = (ROOT / 'public' / entry['url']).read_bytes()
+        entry.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+for entry in manifest['infrastructure']:
+    if entry['id'] in lake_near:
         raw = (ROOT / 'public' / entry['url']).read_bytes()
         entry.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 blob = (ROOT / 'public/models/base.glb').read_bytes()
@@ -146,6 +168,15 @@ for key, mesh in high.items():
     bpy.data.objects.remove(old, do_unlink=True)
     bpy.data.meshes.remove(data)
     compact_source(mesh.object(name, group, props))
+for key, mesh in lake_near.items():
+    old = next(o for o in bpy.data.objects if key in o.name)
+    name = old.name
+    props = dict(old.items())
+    group = old.users_collection[0]
+    data = old.data
+    bpy.data.objects.remove(old, do_unlink=True)
+    bpy.data.meshes.remove(data)
+    compact_source(mesh.object(name, group, props))
 from mathutils.kdtree import KDTree
 
 trees = namespace['trees']
@@ -207,12 +238,13 @@ assert set(changed) <= selected, changed
 assert all(
     hashlib.sha256((ROOT / 'public/models' / n).read_bytes()).hexdigest() == h
     for n, h in before.items()
-    if n not in {'base.glb'} | {k + '.glb' for k in high}
+    if n
+    not in {'base.glb'} | {k + '.glb' for k in high} | {k + '.glb' for k in lake_near}
 )
 report = {
     'changedBaseNodes': changed,
     'retainedBaseNodes': len(retained),
-    'retainedNearAndTreeGlbs': len(before) - 1 - len(high),
+    'retainedNearAndTreeGlbs': len(before) - 1 - len(high) - len(lake_near),
     'trees': len(trees),
     'initialBytes': len(blob) + manifest['trees']['bytes'],
     'blendBaselineBytes': previous_blend_bytes,

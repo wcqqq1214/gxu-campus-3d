@@ -21,6 +21,10 @@ bridges = {
         'bridges'
     ]
 }
+lake_crossings = {
+    'infra-lake-bridge-' + osm.split('/')[-1]
+    for osm in json.loads((ROOT / 'data/biyun-lake.json').read_text())['bridgeIds']
+}
 
 
 def updated(obj):
@@ -54,7 +58,11 @@ def updated(obj):
     if obj.get('siteId') or obj.get('pavingId'):
         return True
     if mode == 'roads':
-        return name.startswith('infra-approach-') or obj.get('landmark') in bridges
+        return (
+            name.startswith('infra-approach-')
+            or obj.get('landmark') in bridges
+            or any(key in name for key in lake_crossings)
+        )
     return name == '其他运动场地' or bool(
         obj.get('basketballCourt') or obj.get('basketballBank')
     )
