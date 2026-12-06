@@ -222,14 +222,30 @@ def international_residence(l, b, z, C, detail):
             # higher; the fins under the south grid read dark red-brown.
             west = nx < -0.9
             south = ny < -0.9
-            top = 22.0 if west else 17.3
+            # The college's 22 m block ends at BY1; north of it the podium is
+            # only 13.2 m high, so its four-storey facade must not grow the
+            # college's two upper glazing rows or full-height fins.
+            supported_ln = (
+                min(ln, max(0.0, (BY1 - a[1]) / dy)) if west and dy else ln
+            )
             for f in range(6 if west else 4):
+                strip_ln = supported_ln if west and f >= 4 else ln
+                if strip_ln <= 0.4:
+                    continue
                 box_at(
-                    ln / 2, 0.10, 1.65 + f * FLOOR, ln - 0.4, 0.12, 2.6, glass, glazing
+                    strip_ln / 2,
+                    0.10,
+                    1.65 + f * FLOOR,
+                    strip_ln - 0.4,
+                    0.12,
+                    2.6,
+                    glass,
+                    glazing,
                 )
             count = max(1, int(ln / 2.8))
             for j in range(count):
                 t = (j + 0.5) * ln / count
+                top = 22.0 if west and t <= supported_ln else 17.3
                 box_at(
                     t, 0.65, 8.1, 0.28, 1.2, top - 8.1, fin if south else podium, fins
                 )
