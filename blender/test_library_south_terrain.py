@@ -1,5 +1,6 @@
 """The library-side terrace and bank must hold the pavement, wall and paths."""
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -13,7 +14,14 @@ from library_south_road import (  # noqa: E402
     stations,
     surface_height,
 )
-from library_south_steps import FENCE, RISERS, RUN, STAIR, TREAD  # noqa: E402
+from library_south_steps import (  # noqa: E402
+    NOSING,
+    RISERS,
+    RUN,
+    STAIR,
+    TREAD,
+    _outline,
+)
 from library_south_terrain import SKIRT, TERRACE, apply, locate  # noqa: E402
 
 COLORS = {
@@ -33,7 +41,6 @@ CARRIAGEWAY = 5.0
 OUTER = 8.5
 WALL_PART = '图书馆南路 · 图书馆侧挡墙与台地'
 FLIGHT_PART = '图书馆南路 · 图书馆侧台阶'
-FENCE_PART = '图书馆南路 · 台地砖柱铁艺围墙'
 LAWN = TERRACE - 0.06
 
 
@@ -70,6 +77,60 @@ def area(face):
         (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
     )
     return 0.5 * sum(v * v for v in vector) ** 0.5
+
+
+def plane_basis(face):
+    """Orthonormal 2D basis of the plane a face lies in."""
+    a, b, c = face[0], face[1], face[2]
+    u = tuple(b[i] - a[i] for i in range(3))
+    v = tuple(c[i] - a[i] for i in range(3))
+    length = math.sqrt(sum(x * x for x in u))
+    u = tuple(x / length for x in u)
+    dot = sum(x * y for x, y in zip(u, v))
+    v = tuple(y - dot * x for x, y in zip(u, v))
+    length = math.sqrt(sum(x * x for x in v))
+    return a, u, tuple(x / length for x in v)
+
+
+def to_plane(points, basis):
+    origin, u, v = basis
+    return [
+        (
+            sum((p[i] - origin[i]) * u[i] for i in range(3)),
+            sum((p[i] - origin[i]) * v[i] for i in range(3)),
+        )
+        for p in points
+    ]
+
+
+def clipped_area(subject, clip):
+    """Area of a 2D triangle clipped by another triangle."""
+    out = list(subject)
+    for i in range(3):
+        a, b = clip[i], clip[(i + 1) % 3]
+        edge = (b[0] - a[0], b[1] - a[1])
+        current, out = out, []
+        for j in range(len(current)):
+            p, q = current[j], current[(j + 1) % len(current)]
+            sp = edge[0] * (p[1] - a[1]) - edge[1] * (p[0] - a[0])
+            sq = edge[0] * (q[1] - a[1]) - edge[1] * (q[0] - a[0])
+            if sp >= 0:
+                out.append(p)
+            if sp * sq < 0:
+                t = sp / (sp - sq)
+                out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+        if len(out) < 3:
+            return 0.0
+    return (
+        abs(
+            sum(
+                out[i][0] * out[(i + 1) % len(out)][1]
+                - out[(i + 1) % len(out)][0] * out[i][1]
+                for i in range(len(out))
+            )
+        )
+        / 2
+    )
 
 
 class LibrarySouthTerrainTests(unittest.TestCase):
@@ -132,8 +193,8 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         self.wall = self.part(WALL_PART, COLORS['bridgeConcrete'])
         self.ribbon = self.part(WALL_PART, COLORS['grass'])
         self.flight = self.part(FLIGHT_PART)
-        self.cheeks = self.part(FLIGHT_PART, COLORS['bridgeConcrete'])
-        self.fence = self.part(FENCE_PART)
+        self.cheeks = self._cheeks()
+        self.kerbs = self.part(FLIGHT_PART, COLORS['curb'])
 
     def part(self, name, finish=None):
         for label, start, end in self.approach.parts:
@@ -147,6 +208,43 @@ class LibrarySouthTerrainTests(unittest.TestCase):
                 and (finish is None or self.approach.m[i] == finish)
             ]
         return []
+
+    def _cheeks(self):
+        """Concrete faces that stand in the plane of the two end rows."""
+        cheeks = []
+        for face in self.part(FLIGHT_PART, COLORS['bridgeConcrete']):
+            centre = tuple(sum(p[i] for p in face) / len(face) for i in range(3))
+            station = locate(centre[0], centre[1])[0]
+            if abs(station - STAIR[0]) < 0.6 or abs(station - STAIR[1]) < 0.6:
+                cheeks.append(face)
+        return cheeks
+
+    def test_cheek_triangles_never_overlap(self):
+        # A tessellation that leaves a hole also overlaps somewhere, so the
+        # cheeks must tile their plane without double cover.
+        for side in STAIR:
+            faces = [
+                face
+                for face in self.cheeks
+                if abs(
+                    locate(
+                        sum(p[0] for p in face) / len(face),
+                        sum(p[1] for p in face) / len(face),
+                    )[0]
+                    - side
+                )
+                < 0.6
+            ]
+            self.assertGreater(len(faces), 1)
+            basis = plane_basis(faces[0])
+            flat = [to_plane(face, basis) for face in faces]
+            for i, a in enumerate(flat):
+                for b in flat[i + 1 :]:
+                    self.assertLess(
+                        clipped_area(a, b),
+                        1e-6,
+                        f'cheek triangles overlap near E{side}',
+                    )
 
     def test_terrain_stays_below_the_pavement(self):
         for x in (160.0, 200.0, 240.0, 280.0):
@@ -204,7 +302,8 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             )
 
     def test_flight_rises_from_the_sidewalk_to_the_lawn(self):
-        treads = [f for f in self.flight if abs(normal(f)[2]) > 0.99]
+        stone = self.part(FLIGHT_PART, COLORS['wallStone'])
+        treads = [f for f in stone if normal(f)[2] > 0.99]
         # The flight is built between the wall rows, one band of treads each.
         self.assertEqual(len(treads) % (RISERS - 1), 0)
         heights = sorted({round(f[0][2], 4) for f in treads})
@@ -215,22 +314,42 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         # The flight starts at the wall line and ends where the cut ends.
         offsets = [locate(p[0], p[1])[1] for p in treads[0] + treads[-1]]
         low = min(offsets)
-        self.assertAlmostEqual(low, OUTER, delta=0.3)
-        self.assertAlmostEqual(max(offsets), low + RUN, delta=0.3)
+        # The first tread overhangs the wall line by the nosing.
+        self.assertAlmostEqual(low, OUTER - NOSING, delta=0.3)
+        self.assertAlmostEqual(max(offsets), low + RUN + NOSING, delta=0.3)
         self.assertAlmostEqual(RUN, (RISERS - 1) * TREAD, delta=1e-9)
 
     def test_cheek_walls_close_the_cut(self):
         # Each cheek fills the wedge between the wall top and the stepped
         # profile of the flight; anything less leaves a gap beside the treads.
-        base = WALK - 0.02
-        rise = (LAWN - base) / RISERS
-        wedge = TREAD * sum(
-            TERRACE - (base + (i + 1) * rise) for i in range(RISERS - 1)
+        outer = min(locate(p[0], p[1])[1] for face in self.wall for p in face)
+        row = {'outer': outer, 'edge': WALK, 'lawn': LAWN, 'top': TERRACE}
+        ring = _outline(row)
+        ring += [(outer + RUN, TERRACE), (outer, TERRACE)]
+        wedge = (
+            abs(
+                sum(
+                    a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])
+                )
+            )
+            / 2
         )
         self.assertGreater(len(self.cheeks), 0)
         self.assertAlmostEqual(
             sum(area(face) for face in self.cheeks), 2 * wedge, delta=1e-3
         )
+
+    def test_flight_carries_kerbs_and_copings(self):
+        # The kerbs run beside the treads and the copings cap the cheeks.
+        self.assertGreater(len(self.kerbs), 0)
+        stone = self.part(FLIGHT_PART, COLORS['wallStone'])
+        wall_offset = min(locate(p[0], p[1])[1] for face in self.wall for p in face)
+        stone_offset = min(locate(p[0], p[1])[1] for face in stone for p in face)
+        self.assertAlmostEqual(wall_offset - stone_offset, NOSING, delta=0.05)
+        # The kerbs never rise above the wall top they stand under.
+        for face in self.kerbs:
+            for point in face:
+                self.assertLessEqual(point[2], TERRACE + 0.2)
 
     def test_terrain_stays_below_the_flight(self):
         # Nothing in the cut may poke through the treads, risers or stringers.
@@ -266,22 +385,6 @@ class LibrarySouthTerrainTests(unittest.TestCase):
                     ),
                     f'path face inside the flight at {points[0]}',
                 )
-
-    def test_fence_stands_on_the_terrace_west_of_the_flight(self):
-        spans = [locate(p[0], p[1])[0] for face in self.fence for p in face]
-        half = float(FENCE['pillar'])
-        self.assertGreaterEqual(min(spans), FENCE['stations'][0] - half)
-        self.assertLessEqual(max(spans), STAIR[0])
-        for face in self.fence:
-            for point in face:
-                ground = surface_height(self.terrain, point[0], point[1])
-                if ground is not None:
-                    # Beams span the slope between pillars, so they may sit
-                    # slightly into the lawn; nothing may float above it.
-                    self.assertGreaterEqual(point[2], ground - 0.3)
-                    self.assertLessEqual(point[2], ground + 3.2)
-        # The pillars carry the fence above the lawn, not below the kerb.
-        self.assertGreater(max(p[2] for face in self.fence for p in face), WALK + 1.0)
 
     def test_ribbon_rests_on_the_lawn_behind_the_wall(self):
         self.assertGreater(len(self.ribbon), 0)

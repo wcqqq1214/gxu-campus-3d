@@ -26,7 +26,7 @@ from library_south_road import (
     smooth,
     surface_height,
 )
-from library_south_steps import FENCE, RUN, STAIR, fence, flight, floor
+from library_south_steps import RUN, STAIR, flight, floor
 from refine_roads_west import _bands, _source_uv, _split
 from site_geometry import mesh_triangles
 
@@ -554,16 +554,7 @@ def apply(base, colors):
     base['terrain'] = refine(base['terrain'], table, tops, lines)
     lift_paths(approach, road, colors, table, lines)
     rows = wall_rows(tops, [local_tree(base['terrain'])])
-    ground = [local_tree(base['terrain'])]
     approach.add_part('图书馆南路 · 图书馆侧挡墙与台地', wall(rows, colors))
     approach.add_part(
         '图书馆南路 · 图书馆侧台阶', flight(_between(rows, STAIR), colors)
-    )
-    approach.add_part(
-        '图书馆南路 · 台地砖柱铁艺围墙',
-        fence(
-            _between(rows, (FENCE['stations'][0] - 2.0, FENCE['stations'][1] + 2.0)),
-            colors,
-            ground,
-        ),
     )

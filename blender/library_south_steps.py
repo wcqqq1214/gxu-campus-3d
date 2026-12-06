@@ -1,11 +1,12 @@
-"""Steps through the library south retaining wall and the fence on its terrace.
+"""Steps through the library south retaining wall.
 
 Street view of 2019-03-05 (station 09007200121903051019354099B, headings 315 and
 340): a flight of about a dozen steps cuts through the retaining wall and lands
-on the terrace, and a brick-pillar iron fence stands on the crest west of the
-flight. The wall rows come from :mod:`library_south_terrain`; this module turns
-them into the flight, its cheek walls and the fence, and tells the terrain where
-the flight has cut into the terrace.
+on the terrace. The treads are light stone slabs that overhang their risers by a
+nosing, the risers are the wall's own concrete, and a light stone kerb runs up
+both edges of the flight. The wall rows come from :mod:`library_south_terrain`;
+this module turns them into the flight, its cheek walls and kerbs, and tells the
+terrain where the flight has cut into the terrace.
 """
 
 import json
@@ -13,8 +14,10 @@ import math
 from functools import cache
 from pathlib import Path
 
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+
 from geometry import Mesh
-from library_south_road import surface_height
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,13 +30,13 @@ def spec():
 
 
 STEPS = spec()['steps']
-FENCE = spec()['fence']
 STAIR = (float(STEPS['stations'][0]), float(STEPS['stations'][1]))
 RISERS = int(STEPS['risers'])
 TREAD = float(STEPS['tread'])
 RUN = (RISERS - 1) * TREAD
-SETBACK = float(FENCE['setback'])
-STRINGER = 0.18
+NOSING = float(STEPS['nosing'])
+KERB_WIDTH, KERB_HEIGHT = (float(v) for v in STEPS['kerb'])
+COPING_WIDTH, COPING_HEIGHT = (float(v) for v in STEPS['coping'])
 
 
 def floor(v, edge, top):
@@ -70,8 +73,31 @@ def _profile(row):
     ]
 
 
+def _outline(row):
+    """Stepped side profile of the flight, clipped at the wall line."""
+    points = [(row['outer'], row['edge'] - 0.02)]
+    for i, (offset, _, upper) in enumerate(_profile(row)):
+        if i == RISERS - 1:
+            points.append((offset, upper))
+            continue
+        points.append((offset, upper - NOSING))
+        points.append((offset - NOSING, upper - NOSING))
+        points.append((offset - NOSING, upper))
+        points.append((offset + TREAD, upper))
+    # The first nosing overhangs the wall line; the cheek stops at the wall.
+    return [p for p in points if p[0] >= row['outer'] - 1e-9]
+
+
+def _nosing_line(row, offset):
+    """Height of the line through the nosings at an offset from the wall."""
+    base = row['edge'] - 0.02
+    rise = (row['lawn'] - base) / RISERS
+    steps = (offset - (row['outer'] - NOSING)) / TREAD
+    return base + rise * (1.0 + steps)
+
+
 def flight(rows, colors):
-    """The flight, its cheek walls and the stone stringers beside it."""
+    """The flight, its cheek walls, kerbs and the coping on the cheeks."""
     mesh = Mesh()
     stone = colors['wallStone']
     concrete = colors['bridgeConcrete']
@@ -81,186 +107,144 @@ def flight(rows, colors):
         west['xy'](west['outer'] + 1.0)[0] - west['xy'](west['outer'])[0],
         west['xy'](west['outer'] + 1.0)[1] - west['xy'](west['outer'])[1],
     )
+    roadward = (-out[0], -out[1], 0.0)
     for a, b in zip(rows, rows[1:]):
         pa, pb = _profile(a), _profile(b)
         for i in range(RISERS):
+            oa, la, ua = pa[i]
+            ob, lb, ub = pb[i]
+            # The riser stands at the wall's line; the last one meets the lawn.
+            top = ua if i == RISERS - 1 else ua - NOSING
             _emit(
                 mesh,
                 [
-                    (*a['xy'](pa[i][0]), pa[i][1]),
-                    (*b['xy'](pb[i][0]), pb[i][1]),
-                    (*b['xy'](pb[i][0]), pb[i][2]),
-                    (*a['xy'](pa[i][0]), pa[i][2]),
+                    (*a['xy'](oa), la),
+                    (*b['xy'](ob), lb),
+                    (*b['xy'](ob), ub if i == RISERS - 1 else ub - NOSING),
+                    (*a['xy'](oa), top),
+                ],
+                concrete,
+                roadward,
+            )
+            if i == RISERS - 1:
+                continue
+            # The slab overhangs its riser: underside, nosing face and tread.
+            _emit(
+                mesh,
+                [
+                    (*a['xy'](oa - NOSING), ua - NOSING),
+                    (*b['xy'](ob - NOSING), ub - NOSING),
+                    (*b['xy'](ob), ub - NOSING),
+                    (*a['xy'](oa), ua - NOSING),
                 ],
                 stone,
-                (-out[0], -out[1], 0.0),
+                (0.0, 0.0, -1.0),
             )
-            if i + 1 < RISERS:
-                _emit(
-                    mesh,
-                    [
-                        (*a['xy'](pa[i][0]), pa[i][2]),
-                        (*b['xy'](pb[i][0]), pb[i][2]),
-                        (*b['xy'](pb[i + 1][0]), pb[i + 1][1]),
-                        (*a['xy'](pa[i + 1][0]), pa[i + 1][1]),
-                    ],
-                    stone,
-                    (0.0, 0.0, 1.0),
-                )
+            _emit(
+                mesh,
+                [
+                    (*a['xy'](oa - NOSING), ua - NOSING),
+                    (*b['xy'](ob - NOSING), ub - NOSING),
+                    (*b['xy'](ob - NOSING), ub),
+                    (*a['xy'](oa - NOSING), ua),
+                ],
+                stone,
+                roadward,
+            )
+            _emit(
+                mesh,
+                [
+                    (*a['xy'](oa - NOSING), ua),
+                    (*b['xy'](ob - NOSING), ub),
+                    (*b['xy'](ob + TREAD), ub),
+                    (*a['xy'](oa + TREAD), ua),
+                ],
+                stone,
+                (0.0, 0.0, 1.0),
+            )
     along = _unit(
         east['xy'](east['outer'])[0] - west['xy'](west['outer'])[0],
         east['xy'](east['outer'])[1] - west['xy'](west['outer'])[1],
     )
     for row, sign in ((west, 1.0), (east, -1.0)):
         inward = (along[0] * sign, along[1] * sign, 0.0)
-        # The cheek closes the cut along the stepped profile of the flight,
-        # not along its nosing line, so no gap opens beside the treads.
-        ring = [(row['outer'], row['edge'] - 0.02)]
-        for offset, lower, upper in _profile(row):
-            if (offset, lower) != ring[-1]:
-                ring.append((offset, lower))
-            ring.append((offset, upper))
+        # The cheek closes the cut along the stepped profile of the flight.
+        # The nosing notches make it non-convex, so it is triangulated in its
+        # own plane rather than fanned from one corner.
+        ring = _outline(row)
         ring += [(row['outer'] + RUN, row['top']), (row['outer'], row['top'])]
+        flat = [Vector((offset, z, 0.0)) for offset, z in ring]
         world = [(*row['xy'](offset), z) for offset, z in ring]
-        for j in range(1, len(world) - 1):
-            _emit(mesh, [world[-1], world[j], world[j + 1]], concrete, inward)
-        # The light stone band beside the flight lies on its nosing line.
-        low = (*row['xy'](row['outer']), row['edge'] + 0.02)
-        high = (*row['xy'](row['outer'] + RUN), row['lawn'] + 0.02)
-        _emit(
-            mesh,
-            [
-                low,
-                high,
-                (
-                    high[0] + inward[0] * STRINGER,
-                    high[1] + inward[1] * STRINGER,
-                    high[2],
-                ),
-                (
-                    low[0] + inward[0] * STRINGER,
-                    low[1] + inward[1] * STRINGER,
-                    low[2],
-                ),
-            ],
-            kerb,
-            (0.0, 0.0, 1.0),
-        )
-    return mesh
-
-
-def _fence_line(rows, station):
-    """Point on the fence line and the ribbon height there at a station."""
-    for a, b in zip(rows, rows[1:]):
-        if a['station'] <= station <= b['station']:
-            break
-    else:
-        raise ValueError(f'No wall row beside E{station}')
-    t = (station - a['station']) / (b['station'] - a['station'])
-
-    def at(row):
-        x, y = row['xy'](row['outer'] + SETBACK)
-        return x, y, row['top'] + (row['ribbon'] - row['top']) * SETBACK / row['skirt']
-
-    pa, pb = at(a), at(b)
-    return tuple(pa[i] + t * (pb[i] - pa[i]) for i in range(3))
-
-
-def _footing(x, y, z, ground, half):
-    """Seat a pillar on the highest ground inside its own footprint."""
-    heights = [
-        surface_height(ground, x + dx, y + dy)
-        for dx in (-half, 0.0, half)
-        for dy in (-half, 0.0, half)
-    ]
-    return max([z, *(h for h in heights if h is not None)])
-
-
-def _beam(mesh, a, b, low, high, thick, material):
-    """Sloped beam between two ground points, `low` to `high` above them."""
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.hypot(dx, dy)
-    nx, ny = -dy / length * thick / 2, dx / length * thick / 2
-
-    def corner(base, sign, h):
-        return (base[0] + sign * nx, base[1] + sign * ny, base[2] + h)
-
-    _emit(
-        mesh,
-        [
-            corner(a, -1, low),
-            corner(b, -1, low),
-            corner(b, -1, high),
-            corner(a, -1, high),
-        ],
-        material,
-        (nx, ny, 0.0),
-    )
-    _emit(
-        mesh,
-        [
-            corner(b, 1, low),
-            corner(a, 1, low),
-            corner(a, 1, high),
-            corner(b, 1, high),
-        ],
-        material,
-        (-nx, -ny, 0.0),
-    )
-    _emit(
-        mesh,
-        [
-            corner(a, -1, high),
-            corner(b, -1, high),
-            corner(b, 1, high),
-            corner(a, 1, high),
-        ],
-        material,
-        (0.0, 0.0, 1.0),
-    )
-
-
-def fence(rows, colors, ground):
-    """Brick pillars with iron railings on a brick plinth along the crest."""
-    mesh = Mesh()
-    pillar = colors['wallStone']
-    brick = colors['pavingRed']
-    iron = colors['fenceIron']
-    width = float(FENCE['pillar'])
-    cap = float(FENCE['cap'])
-    height = float(FENCE['pillarHeight'])
-    plinth = float(FENCE['plinth'])
-    thick = float(FENCE['plinthThickness'])
-    rail = float(FENCE['rail'])
-    bar = float(FENCE['railThickness'])
-    spacing = float(FENCE['picketSpacing'])
-    posts = []
-    for station in FENCE['pillars']:
-        x, y, z = _fence_line(rows, float(station))
-        posts.append((x, y, _footing(x, y, z, ground, width / 2)))
-    for x, y, z in posts:
-        mesh.box(x, y, z + (plinth + height) / 2, width, width, plinth + height, pillar)
-        mesh.box(x, y, z + plinth + height + 0.06, cap, cap, 0.12, pillar)
-    for a, b in zip(posts, posts[1:]):
-        length = math.hypot(b[0] - a[0], b[1] - a[1])
-        angle = math.atan2(b[1] - a[1], b[0] - a[0])
-        _beam(mesh, a, b, 0.0, plinth, thick, brick)
-        _beam(mesh, a, b, plinth + 0.12, plinth + 0.12 + bar, bar, iron)
-        _beam(mesh, a, b, plinth + rail - bar, plinth + rail, bar, iron)
-        count = max(1, int((length - width) / spacing))
-        for i in range(1, count):
-            t = i / count
-            x = a[0] + (b[0] - a[0]) * t
-            y = a[1] + (b[1] - a[1]) * t
-            z = a[2] + (b[2] - a[2]) * t
-            mesh.box(
-                x,
-                y,
-                z + plinth + 0.12 + (rail - 0.12) / 2,
-                bar,
-                bar,
-                rail - 0.12,
-                iron,
-                angle,
+        for a, b, c in tessellate_polygon([flat]):
+            _emit(mesh, [world[a], world[b], world[c]], concrete, inward)
+        # The kerb follows the nosing line; its inner face steps down to the
+        # treads so no gap opens beside them.
+        inner = (inward[0] * KERB_WIDTH, inward[1] * KERB_WIDTH)
+        profile = _profile(row)
+        for i in range(RISERS - 1):
+            o0, _, u0 = profile[i]
+            o1 = profile[i + 1][0]
+            front, back = o0 - NOSING, o1 - NOSING
+            top0 = _nosing_line(row, front) + KERB_HEIGHT
+            top1 = _nosing_line(row, back) + KERB_HEIGHT
+            base = [(*row['xy'](front), u0), (*row['xy'](back), u0)]
+            shift = [(p[0] + inner[0], p[1] + inner[1], p[2]) for p in base]
+            _emit(
+                mesh,
+                [
+                    shift[0],
+                    shift[1],
+                    (shift[1][0], shift[1][1], top1),
+                    (shift[0][0], shift[0][1], top0),
+                ],
+                kerb,
+                inward,
             )
+            _emit(
+                mesh,
+                [
+                    (base[0][0], base[0][1], top0),
+                    (base[1][0], base[1][1], top1),
+                    (shift[1][0], shift[1][1], top1),
+                    (shift[0][0], shift[0][1], top0),
+                ],
+                kerb,
+                (0.0, 0.0, 1.0),
+            )
+            _emit(
+                mesh,
+                [
+                    base[0],
+                    shift[0],
+                    (shift[0][0], shift[0][1], top0),
+                    (base[0][0], base[0][1], top0),
+                ],
+                kerb,
+                roadward,
+            )
+            if i == RISERS - 2:
+                _emit(
+                    mesh,
+                    [
+                        base[1],
+                        shift[1],
+                        (shift[1][0], shift[1][1], top1),
+                        (base[1][0], base[1][1], top1),
+                    ],
+                    kerb,
+                    (-roadward[0], -roadward[1], 0.0),
+                )
+        # The coping caps the cheek's level top edge.
+        start = row['xy'](row['outer'])
+        end = row['xy'](row['outer'] + RUN)
+        mesh.box(
+            (start[0] + end[0]) / 2,
+            (start[1] + end[1]) / 2,
+            row['top'] + COPING_HEIGHT / 2,
+            math.hypot(end[0] - start[0], end[1] - start[1]),
+            COPING_WIDTH,
+            COPING_HEIGHT,
+            kerb,
+            math.atan2(end[1] - start[1], end[0] - start[0]),
+        )
     return mesh
