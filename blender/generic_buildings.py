@@ -8,6 +8,13 @@ from attached_gallery import add_attached_gallery
 from attached_portico import add_attached_portico
 from chemical_college import BUILDING_ID as CHEMICAL_ID
 from chemical_college import chemical_college
+from civil_bld_refinements import IDS as CIVIL_BLD
+from civil_bld_refinements import (
+    civil_annex_front,
+    civil_bld_facades,
+    civil_design_institute,
+)
+from civil_bld_refinements import suppresses as civil_bld_suppresses
 from college_annexes import (
     ELECTRIC_CENTER,
     ENERGY,
@@ -962,6 +969,9 @@ def ordinary_building(b, z, C, detail):
         raise ValueError(
             f'{b["id"]}: run data:prepare before rebuilding ordinary buildings'
         )
+    if b['id'] in CIVIL_BLD:
+        # Photographed rules for the facades the catalogue still leaves generic.
+        b['form']['facades'] = civil_bld_facades(b['form']['facades'])
     if b['id'] == PHYSICS:
         from physics_east_front import fit_upper_storeys, source_grid
 
@@ -1167,6 +1177,8 @@ def ordinary_building(b, z, C, detail):
             and facade.get('part') == 'high-body'
             and facade.get('edge') in MATERIALS_REAR
         ):
+            continue
+        if b['id'] in CIVIL_BLD and civil_bld_suppresses(b, facade):
             continue
         if rule.get('windows') is False:
             continue
@@ -1465,6 +1477,10 @@ def ordinary_building(b, z, C, detail):
         m.add_part('05_物理资治楼立面', wuzhi.fronts(wuzhi_source, z, C, detail))
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
+    if b['id'] == CIVIL:
+        m.add_part('土木附楼挑檐、墩柱与圆窗', civil_annex_front(b, z, C, detail))
+    if b['id'] == CIVIL:
+        m.add_part('设计院北翼柱廊、入口与铭牌', civil_design_institute(b, z, C, detail))
     if b['id'] == PHYSICS:
         m.add_part('沿街深色窗墙与东门台阶', physics_fronts(b, z, C, detail))
         if detail:
