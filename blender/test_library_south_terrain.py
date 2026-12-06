@@ -53,6 +53,27 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         strip(road, 150.0, 293.0, -CARRIAGEWAY, CARRIAGEWAY, ROAD, COLORS['asphalt'])
         # A sunken footpath inside the future terrace.
         strip(approach, 180.0, 230.0, OUTER + 3.0, OUTER + 4.5, 1.0, COLORS['path'])
+        # This consumer path crosses the near edge of the terrace. Give it an
+        # explicit projection so clipping must interpolate UVs as well as Z.
+        crossing_start = len(road.f)
+        strip(road, 195.0, 196.0, OUTER + 0.5, OUTER + 3.5, 1.0, COLORS['path'])
+        for i in range(crossing_start, len(road.f)):
+            road.face_uvs[i] = [
+                (road.v[j][0] / 4, road.v[j][1] / 4) for j in road.f[i]
+            ]
+        nonpath = []
+        for mesh in (approach, road):
+            nonpath.append(
+                [
+                    (
+                        tuple(mesh.v[j] for j in face),
+                        mesh.m[i],
+                        mesh.face_uvs.get(i),
+                    )
+                    for i, face in enumerate(mesh.f)
+                    if mesh.m[i] != COLORS['path']
+                ]
+            )
         for x in range(140, 300, 20):
             for y in range(-640, -500, 20):
                 terrain.face(
@@ -70,7 +91,10 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             'terrain': terrain,
         }
         apply(base, COLORS)
+        self.approach, self.road = approach, road
+        self.nonpath = nonpath
         self.terrain = [local_tree(base['terrain'])]
+        self.crossing_path = [local_tree(road, {COLORS['path']})]
         self.path = [
             approach.v[i]
             for face, finish in zip(approach.f, approach.m)
@@ -151,6 +175,41 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         self.assertGreater(len(self.path), 0)
         for point in self.path:
             self.assertAlmostEqual(point[2], TERRACE - 0.06 + LIFT, delta=1e-6)
+
+    def test_path_crossing_the_terrace_edge_is_not_buried(self):
+        x, y = at(195.5, OUTER + 2.5)
+        path = surface_height(self.crossing_path, x, y)
+        soil = surface_height(self.terrain, x, y)
+        self.assertIsNotNone(path)
+        self.assertIsNotNone(soil)
+        self.assertAlmostEqual(path, TERRACE - 0.06 + LIFT, delta=1e-6)
+        self.assertGreaterEqual(path, soil + LIFT - 1e-6)
+
+        # Cutting the raised side must not lift the near-side remnant.
+        x, y = at(195.5, OUTER + 0.75)
+        self.assertAlmostEqual(
+            surface_height(self.crossing_path, x, y), 1.0, delta=1e-6
+        )
+
+    def test_path_refit_preserves_uvs_and_non_path_faces(self):
+        for i, face in enumerate(self.road.f):
+            if self.road.m[i] != COLORS['path']:
+                continue
+            for j, uv in zip(face, self.road.face_uvs[i]):
+                point = self.road.v[j]
+                self.assertEqual(uv, (point[0] / 4, point[1] / 4))
+
+        for mesh, expected in zip((self.approach, self.road), self.nonpath):
+            actual = [
+                (
+                    tuple(mesh.v[j] for j in face),
+                    mesh.m[i],
+                    mesh.face_uvs.get(i),
+                )
+                for i, face in enumerate(mesh.f)
+                if mesh.m[i] != COLORS['path']
+            ]
+            self.assertEqual(actual[: len(expected)], expected)
 
 
 if __name__ == '__main__':

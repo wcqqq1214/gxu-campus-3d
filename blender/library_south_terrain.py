@@ -14,7 +14,7 @@ the cells at the wall; sunken footpaths are lifted onto the terrace.
 """
 
 import math
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from copy import copy
 
 from geometry import Mesh
@@ -255,22 +255,169 @@ def refine(terrain, table, tops):
     return result
 
 
+def _area(poly):
+    return abs(
+        sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))
+    )
+
+
+def _field_split(poly, field):
+    """Split an attributed polygon at a scalar field's zero contour."""
+    low, high = [], []
+    values = [field(p) for p in poly]
+    for i, a in enumerate(poly):
+        j = (i + 1) % len(poly)
+        b = poly[j]
+        da, db = values[i], values[j]
+        if da <= 0.0:
+            low.append(a)
+        if da >= 0.0:
+            high.append(a)
+        if da * db >= 0.0:
+            continue
+        # The road offset is not linear along a long garden-path edge. Find
+        # the actual contour crossing, then interpolate source Z and UV there.
+        left, right = 0.0, 1.0
+        for _ in range(40):
+            t = (left + right) / 2
+            point = tuple(v + t * (w - v) for v, w in zip(a, b))
+            if (field(point) < 0.0) == (da < 0.0):
+                left = t
+            else:
+                right = t
+        t = (left + right) / 2
+        point = tuple(v + t * (w - v) for v, w in zip(a, b))
+        low.append(point)
+        high.append(point)
+    return low, high
+
+
+def _path_pieces(poly, table):
+    """Partition a path triangle at the terrace lift boundaries."""
+    cuts = {151.0, 157.0, 260.0, 266.0, *(x for x, _ in LIBRARY_EDGE)}
+    cuts.update(range(152, 157))
+    cuts.update(range(261, 266))
+    cuts = sorted(cuts)
+    bands = [poly]
+    for cut in cuts:
+        bands = [
+            piece
+            for band in bands
+            for piece in _split(band, 0, cut)
+            if len(piece) >= 3 and _area(piece) >= 1e-10
+        ]
+    for band in bands:
+        if max(p[0] for p in band) <= 151.0 or min(p[0] for p in band) >= 266.0:
+            yield band, False
+            continue
+        # Within an easting band this is a plane: y = LIBRARY_EDGE(x) + 4.
+        south, north = _field_split(
+            band, lambda p: p[1] - _interp(LIBRARY_EDGE, p[0]) - 4.0
+        )
+        if len(north) >= 3 and _area(north) >= 1e-10:
+            yield north, False
+        if len(south) < 3 or _area(south) < 1e-10:
+            continue
+
+        def outside_lawn(p):
+            station, d = locate(p[0], p[1])
+            outer, _ = paved(table, 1, station)
+            return d - outer - LOW
+
+        # Separate the smooth fade from the full terrace as well as its zero
+        # support. A long triangle otherwise interpolates a partially weighted
+        # source vertex into the level lawn even after the outer-edge cut.
+        full, fade = _field_split(
+            south, lambda p: p[1] - _interp(LIBRARY_EDGE, p[0])
+        )
+        for region in (full, fade):
+            if len(region) < 3 or _area(region) < 1e-10:
+                continue
+            near, far = _field_split(region, outside_lawn)
+            if len(near) >= 3 and _area(near) >= 1e-10:
+                yield near, False
+            if len(far) >= 3 and _area(far) >= 1e-10:
+                # The raised sheet includes its boundary vertices. Leaving
+                # those at the sunken source level would merely move the buried
+                # interior to the first triangle next to the cut.
+                yield far, True
+
+
+def _refit_paths(mesh, path, table):
+    local, selected = Mesh(), set()
+    north = max(y for _, y in LIBRARY_EDGE) + 4.0
+    for i, face in enumerate(mesh.f):
+        if mesh.m[i] != path:
+            continue
+        points = [mesh.v[j] for j in face]
+        if (
+            max(p[0] for p in points) <= 151.0
+            or min(p[0] for p in points) >= 266.0
+            or max(p[1] for p in points) <= BOUNDS[1]
+            or min(p[1] for p in points) >= north
+        ):
+            continue
+        local.face(points, path, _source_uv(mesh, i, points, False))
+        selected.add(i)
+    if not selected:
+        return
+
+    triangles = mesh_triangles(local)
+    rest = copy(mesh)
+    orphans = {j for i in selected for j in mesh.f[i]}
+    for i, face in enumerate(mesh.f):
+        if i not in selected:
+            orphans.difference_update(face)
+    removed = sorted(orphans)
+    rest.v = [v for i, v in enumerate(mesh.v) if i not in orphans]
+    rest.f, rest.m, rest.face_uvs = [], [], {}
+    for i, face in enumerate(mesh.f):
+        if i in selected:
+            continue
+        if i in mesh.face_uvs:
+            rest.face_uvs[len(rest.f)] = mesh.face_uvs[i]
+        rest.f.append(tuple(j - bisect_left(removed, j) for j in face))
+        rest.m.append(mesh.m[i])
+    rest.parts = [
+        (name, a - bisect_left(removed, a), b - bisect_left(removed, b))
+        for name, a, b in mesh.parts
+    ]
+
+    for ids, source_index in triangles:
+        source = local.f[source_index]
+        uv = local.face_uvs[source_index]
+        poly = [(*local.v[j], *uv[source.index(j)]) for j in ids]
+        for piece, active in _path_pieces(poly, table):
+            vertices = []
+            for x, y, z, *_ in piece:
+                if active:
+                    station, _ = locate(x, y)
+                    _, edge = paved(table, 1, station)
+                    top = (terrace_level(edge, x) - 0.06) * lawn_weight(x, y) + LIFT
+                    z = max(z, top)
+                vertices.append((x, y, z))
+            for j in range(1, len(piece) - 1):
+                corners = (0, j, j + 1)
+                a, b, c = (vertices[k] for k in corners)
+                area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (
+                    c[0] - a[0]
+                )
+                if abs(area) < 1e-10:
+                    continue
+                rest.face(
+                    [vertices[k] for k in corners],
+                    path,
+                    [piece[k][3:] for k in corners],
+                )
+
+    mesh.v, mesh.f, mesh.m = rest.v, rest.f, rest.m
+    mesh.face_uvs, mesh.parts = rest.face_uvs, rest.parts
+
+
 def lift_paths(approach, road, colors, table):
     """Footpaths inside the terrace rise onto it instead of being buried."""
     for mesh in (approach, road):
-        for face, finish in zip(mesh.f, mesh.m):
-            if finish != colors['path']:
-                continue
-            for i in face:
-                x, y, z = mesh.v[i]
-                station, d = locate(x, y)
-                outer, edge = paved(table, 1, station)
-                weight = lawn_weight(x, y)
-                if d <= outer + LOW or weight <= 0.0:
-                    continue
-                top = (terrace_level(edge, x) - 0.06) * weight + LIFT
-                if z < top:
-                    mesh.v[i] = (x, y, top)
+        _refit_paths(mesh, colors['path'], table)
 
 
 def wall(approach, road, colors, table, terrain):
