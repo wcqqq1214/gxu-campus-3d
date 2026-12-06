@@ -22,7 +22,15 @@ from library_south_steps import (  # noqa: E402
     TREAD,
     _outline,
 )
-from library_south_terrain import SKIRT, TERRACE, apply, locate  # noqa: E402
+from library_south_terrain import (  # noqa: E402
+    SKIRT,
+    TERRACE,
+    apply,
+    edge_table,
+    locate,
+    notch_field,
+    notch_footprint,
+)
 
 COLORS = {
     'asphalt': 0,
@@ -179,6 +187,7 @@ class LibrarySouthTerrainTests(unittest.TestCase):
             'roads': road,
             'terrain': terrain,
         }
+        self.footprint = notch_footprint(edge_table(approach, road, COLORS)[1])
         apply(base, COLORS)
         self.approach, self.road = approach, road
         self.nonpath = nonpath
@@ -319,6 +328,36 @@ class LibrarySouthTerrainTests(unittest.TestCase):
         self.assertAlmostEqual(max(offsets), low + RUN + NOSING, delta=0.3)
         self.assertAlmostEqual(RUN, (RISERS - 1) * TREAD, delta=1e-9)
 
+    def test_lawn_meets_the_flight_at_its_own_edges(self):
+        # The cut must follow the flight's footprint along its whole top
+        # riser: the lawn may not spill over the top tread, and the cut may
+        # not reach past the riser and pull the lawn down beside it.
+        stone = self.part(FLIGHT_PART, COLORS['wallStone'])
+        treads = [f for f in stone if normal(f)[2] > 0.99]
+        top = max(f[0][2] for f in treads)
+        bands = [f for f in treads if abs(f[0][2] - top) < 1e-6]
+        self.assertGreater(len(bands), 0)
+        for face in bands:
+            # The two corners of the top tread that lie on the last riser.
+            ranked = sorted(face, key=lambda p: locate(p[0], p[1])[1])
+            a, b = ranked[-2], ranked[-1]
+            for along in (0.2, 0.4, 0.6, 0.8):
+                mid = (a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along)
+                (cx, cy), (tx, ty) = frame(locate(mid[0], mid[1])[0])
+                for reach in (0.05, 0.15, 0.30, 0.45):
+                    inside = surface_height(
+                        self.terrain, mid[0] + ty * reach, mid[1] - tx * reach
+                    )
+                    self.assertLessEqual(
+                        inside, LAWN - 0.2, f'lawn over the tread at {mid}'
+                    )
+                    outside = surface_height(
+                        self.terrain, mid[0] - ty * reach, mid[1] + tx * reach
+                    )
+                    self.assertGreaterEqual(
+                        outside, LAWN - 0.02, f'cut past the riser at {mid}'
+                    )
+
     def test_cheek_walls_close_the_cut(self):
         # Each cheek fills the wedge between the wall top and the stepped
         # profile of the flight; anything less leaves a gap beside the treads.
@@ -352,15 +391,18 @@ class LibrarySouthTerrainTests(unittest.TestCase):
                 self.assertLessEqual(point[2], TERRACE + 0.2)
 
     def test_terrain_stays_below_the_flight(self):
-        # Nothing in the cut may poke through the treads, risers or stringers.
+        # Nothing in the cut may poke through the treads or the nosings.
         stone = self.part(FLIGHT_PART, COLORS['wallStone'])
         self.assertGreater(len(stone), 0)
         lowest = None
         for face in stone:
             centre = tuple(sum(p[i] for p in face) / len(face) for i in range(3))
+            # Sample towards the road side only: the far edge of the top tread
+            # is the lawn's own boundary, where the lawn stands one riser up.
+            near = sorted(face, key=lambda p: locate(p[0], p[1])[1])[:2]
             samples = [centre] + [
                 tuple(centre[i] + (p[i] - centre[i]) / 2 for i in range(3))
-                for p in face
+                for p in near
             ]
             for point in samples:
                 ground = surface_height(self.terrain, point[0], point[1])
@@ -378,11 +420,7 @@ class LibrarySouthTerrainTests(unittest.TestCase):
                     continue
                 points = [mesh.v[j] for j in face]
                 self.assertFalse(
-                    all(
-                        STAIR[0] < locate(p[0], p[1])[0] < STAIR[1]
-                        and OUTER < locate(p[0], p[1])[1] < OUTER + RUN
-                        for p in points
-                    ),
+                    all(notch_field(p, self.footprint) < -1e-6 for p in points),
                     f'path face inside the flight at {points[0]}',
                 )
 
