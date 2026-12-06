@@ -11,11 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from civil_forecourt_grade import (
     building_datum,
+    east_weight,
     grade_forecourt,
-    height,
     load_grade,
-    weight,
+    preserve_context_pads,
 )
+from civil_forecourt_grade import ground as graded_ground
 from geometry import Mesh
 
 
@@ -40,13 +41,16 @@ class CivilGradeTests(unittest.TestCase):
 
         for y in (-844, -872):
             hs = []
-            for i in range(95):
+            # Stop at the grid station west of the kerb line. The east terrace
+            # steps at e=-454.5 inside the next 2 m cell, which only the lane
+            # module cuts, so samples there would interpolate across the step.
+            for i in range(93):
                 x = -502 + i * 0.5
                 if y == -872 and x < -460:
                     continue
                 ground = at(gt, x, y)
                 road = at(rt, x, y)
-                self.assertAlmostEqual(ground.z, height(x, y, p), delta=0.012)
+                self.assertAlmostEqual(ground.z, graded_ground(x, y, p), delta=0.012)
                 self.assertAlmostEqual(road.z - ground.z, 0.12, delta=0.002)
                 hs.append(road.z)
             self.assertLess(max(abs(b - a) for a, b in zip(hs, hs[1:])), 0.025)
@@ -55,7 +59,7 @@ class CivilGradeTests(unittest.TestCase):
         original = BVHTree.FromPolygons(g.v, g.f)
         for x, y in [
             (-518, -890),
-            (-340, -855),
+            (-340, -730),
             (-480, -900),
             (-480, -710),
             (-500, -877.55),
@@ -130,20 +134,32 @@ class CivilGradeTests(unittest.TestCase):
             a, b, c, d = pad['bounds']
             x = (a + c) / 2
             y = (b + d) / 2
-            self.assertAlmostEqual(weight(x, y, p), 1)
-            self.assertAlmostEqual(height(x, y, p), pad['datum'] - 0.02)
+            self.assertAlmostEqual(graded_ground(x, y, p), pad['datum'] - 0.02)
             self.assertEqual(
                 building_datum({'id': pad['buildingId']}, 12, p), pad['datum']
             )
         self.assertEqual(building_datum({'id': 'unrelated'}, 12, p), 12)
         # The former four-metre east cliff is now part of a continuous low field.
         for y in (-850, -842, -812):
-            z = [height(-455 + i * 0.25, y, p) for i in range(20)]
+            z = [graded_ground(-453 + i * 0.25, y, p) for i in range(20)]
             self.assertLess(max(z) - min(z), 0.15)
             self.assertTrue(
-                all(weight(-455 + i * 0.25, y, p) > 0.99 for i in range(20))
+                all(east_weight(-453 + i * 0.25, y, p) > 0.99 for i in range(20))
             )
         self.assertGreaterEqual(p['northTie']['end'] - p['northTie']['start'], 80)
+
+    def test_late_regrading_restores_context_floor_pads(self):
+        p = load_grade(ROOT)
+        mesh = Mesh()
+        for pad in p['contextPads']:
+            a, b, c, d = pad['bounds']
+            x, y = (a + c) / 2, (b + d) / 2
+            mesh.v.append((x, y, 12.0))
+            mesh.v.append((a - pad['feather'] - 1, y, 12.0))
+        preserve_context_pads(mesh, p)
+        for i, pad in enumerate(p['contextPads']):
+            self.assertAlmostEqual(mesh.v[2 * i][2], pad['datum'] - 0.02)
+            self.assertEqual(mesh.v[2 * i + 1][2], 12.0)
 
 
 if __name__ == '__main__':

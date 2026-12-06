@@ -4,6 +4,9 @@ The DEM is too coarse to describe this forecourt. Split the existing footprint
 at a shared XY grid and apply the same bounded grade to soil and road finishes.
 Do not add a second road overlay. Explicit context pads correct neighboring
 coarse-DEM floor datums along with the ground; entrance/stair shapes are retained.
+East of the trunk carriageway the same coarse DEM raised a level terrace about
+2.4 m: `eastGrade` ties that side to the surveyed kerb line of the trunk road
+and blends it back into the DEM outside the photographed block.
 """
 
 import json
@@ -12,6 +15,11 @@ import math
 from geometry import Mesh
 from shore_geometry import bounds, conform_edges, overlaps, triangles_into
 from site_geometry import mesh_triangles, split_convex
+
+
+def smooth(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
 
 
 def load_grade(root):
@@ -50,6 +58,27 @@ def load_grade(root):
             or region['feather'] <= 0
         ):
             raise ValueError('Invalid preserved ground boundary')
+    area = p.get('gradeBounds', p['extent'])
+    g = p.get('eastGrade')
+    if (
+        not all(math.isfinite(v) for v in area)
+        or not (area[0] <= a and c <= area[2] and area[1] <= b and d <= area[3])
+    ):
+        raise ValueError('Invalid grading area')
+    if g:
+        a0, b0, c0, d0 = g['bounds']
+        fx, fy0, fy1 = g['flat']
+        knots = g['profile']
+        if (
+            not all(math.isfinite(v) for v in (*g['bounds'], *g['flat'], g['soil']))
+            or not (a < a0 < fx < c0 <= area[2] and b <= b0 < fy0 < fy1 < d0 <= d)
+            or len(knots) < 2
+            or any(not math.isfinite(v) for knot in knots for v in knot)
+            or any(q[0] <= r[0] for r, q in zip(knots, knots[1:]))
+            or knots[0][0] > fy0
+            or knots[-1][0] < fy1
+        ):
+            raise ValueError('Invalid east terrace grade')
     for pad in p.get('contextPads', []):
         x0, y0, x1, y1 = pad['bounds']
         if (
@@ -59,9 +88,18 @@ def load_grade(root):
             or x0 >= x1
             or y0 >= y1
             or pad['feather'] <= 0
-            or not (x <= x0 < x1 <= z and y <= y0 < y1 <= w)
         ):
-            raise ValueError('Context floor pad must lie inside the grading core')
+            raise ValueError('Invalid context floor pad')
+        if not (
+            (x <= x0 < x1 <= z and y <= y0 < y1 <= w)
+            or (
+                g
+                and a0 <= x0 < x1 <= c0
+                and b0 <= y0 < y1 <= d0
+                and x1 + pad['feather'] <= area[2]
+            )
+        ):
+            raise ValueError('Context floor pad must lie inside the core or terrace')
     for pad in p.get('edgePads', []):
         x0, y0, x1, y1 = pad['bounds']
         if (
@@ -86,10 +124,6 @@ def weight(x, y, p):
     a, b, c, d = p['extent']
     lo, front, hi, back = p['core']
 
-    def smooth(t):
-        t = max(0.0, min(1.0, t))
-        return t * t * (3 - 2 * t)
-
     value = (
         smooth((x - a) / (lo - a))
         * smooth((c - x) / (c - hi))
@@ -103,15 +137,22 @@ def weight(x, y, p):
     return value
 
 
-def height(x, y, p):
-    z = p['groundHeight'] + sum(
+def _plane(x, y, p):
+    return p['groundHeight'] + sum(
         (q - o) * g for q, o, g in zip((x, y), p['origin'], p['gradient'])
     )
+
+
+def _tied(z, y, p):
     if tie := p.get('northTie'):
         t = max(0.0, min(1.0, (y - tie['start']) / (tie['end'] - tie['start'])))
         t = t * t * (3 - 2 * t)
         z = z * (1 - t) + tie['height'] * t
-    for pad in p.get('edgePads', []) + p.get('contextPads', []):
+    return z
+
+
+def _padded(z, x, y, pads):
+    for pad in pads:
         a, b, c, d = pad['bounds']
         t = min(
             1.0, math.hypot(max(a - x, 0, x - c), max(b - y, 0, y - d)) / pad['feather']
@@ -119,6 +160,55 @@ def height(x, y, p):
         t = t * t * (3 - 2 * t)
         z = z * t + (pad['datum'] - 0.02) * (1 - t)
     return z
+
+
+def preserve_context_pads(mesh, p):
+    """Reapply building floor pads after a later local terrain regrading pass."""
+    pads = p.get('contextPads', [])
+    mesh.v = [(x, y, _padded(z, x, y, pads)) for x, y, z in mesh.v]
+    return mesh
+
+
+def height(x, y, p):
+    return _padded(_tied(_plane(x, y, p), y, p), x, y, p.get('edgePads', []))
+
+
+def trunk_height(y, g):
+    """Trunk carriageway height along the kerb line, from its survey knots."""
+    knots = g['profile']
+    for (a, u), (b, v) in zip(knots, knots[1:]):
+        if a <= y <= b:
+            return u + (v - u) * (y - a) / (b - a)
+    return knots[0][1] if y < knots[0][0] else knots[-1][1]
+
+
+def east_weight(x, y, p):
+    """Blend weight of the terrace east of the trunk carriageway."""
+    g = p['eastGrade']
+    a, b, c, d = g['bounds']
+    if x <= a:
+        return 0.0
+    fx, fy0, fy1 = g['flat']
+    return (
+        (1.0 if x <= fx else 1 - smooth((x - fx) / (c - fx)))
+        * smooth((y - b) / (fy0 - b))
+        * smooth((d - y) / (d - fy1))
+    )
+
+
+def ground(x, y, p):
+    """Graded soil: the fitted plane, the east terrace and the floor pads.
+
+    Street views show the carriageway, sidewalk, lawn and the Shaw / red-house
+    floors on one level east of the trunk; the coarse DEM raised that side by
+    about 2.4 m. The terrace follows the kerb line of the surveyed trunk road.
+    """
+    z = height(x, y, p)
+    if g := p.get('eastGrade'):
+        e = east_weight(x, y, p)
+        if e:
+            z = z * (1 - e) + (trunk_height(y, g) + g['soil']) * e
+    return _padded(z, x, y, p.get('contextPads', []))
 
 
 def building_datum(building, default, p):
@@ -133,7 +223,7 @@ def building_datum(building, default, p):
 
 
 def grade_mesh(mesh, p, clearance=0, original_ground=None, *, target_height=None):
-    area = p['extent']
+    area = p.get('gradeBounds', p['extent'])
     step = p['meshStep']
     result = Mesh()
     local = Mesh()
@@ -212,7 +302,14 @@ def grade_mesh(mesh, p, clearance=0, original_ground=None, *, target_height=None
                 # height; t=0 retains the protected/outside road exactly.
                 z -= max(0.0, z - ground - clearance) * t
         target = target_height(x, y) if target_height is not None else height(x, y, p)
-        return x, y, z * (1 - t) + (target + clearance) * t
+        z = z * (1 - t) + (target + clearance) * t
+        if g := p.get('eastGrade'):
+            e = east_weight(x, y, p)
+            if e:
+                z = z * (1 - e) + (trunk_height(y, g) + g['soil'] + clearance) * e
+            # Floor pads hold their datum wherever the terrace fades.
+            z = _padded(z, x, y, p.get('contextPads', []))
+        return x, y, z
 
     for ids, fi in mesh_triangles(mesh):
         if fi not in selected:

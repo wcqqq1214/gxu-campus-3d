@@ -96,14 +96,17 @@ sync_source_shores(namespace['base'], include_terrain=True)
 from low_planting import sync_source_low_planting
 
 sync_source_low_planting(namespace['base'])
+from huicui import compact_source
+
 old = bpy.data.objects['terrain']
 terrain_collection = old.users_collection[0]
 terrain_data = old.data
 bpy.data.objects.remove(old, do_unlink=True)
 bpy.data.meshes.remove(terrain_data)
-namespace['base']['terrain'].object(
+terrain = namespace['base']['terrain'].object(
     'terrain', terrain_collection, {'layer': 'terrain'}
 )
+compact_source(terrain)
 old = bpy.data.objects['roads']
 collection = old.users_collection[0]
 data = old.data
@@ -117,7 +120,7 @@ obj = roads.object(
         'basis': '主路沿用桥底沥青、浅色路缘、中心虚线；标线为示意，保留原路幅和支路',
     },
 )
-from huicui import compact_source
+
 
 compact_source(obj)
 old = bpy.data.objects['water']

@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
+from civil_forecourt_grade import building_datum, load_grade
+from civil_west_lane import APARTMENT as WEST_LANE_APARTMENT
+from civil_west_lane import DATUM as WEST_LANE_DATUM
 from college_chunk_budget import optimize_node
 from detail_export import export_detail, geometry_bytes
 from generic_buildings import compact_form_source
@@ -29,6 +32,7 @@ from incremental_building_chunks import inside_hull, replace_in_chunk
 from incremental_glb import pack, splice_nodes, validate_retained
 from incremental_update import copy_inputs, publish, run_checked, snapshot
 from landmarks import landmark
+from materials_civil_lanes import CIVIL, CIVIL_SHIFT
 from preserve_glb_geometry import unpack
 from stand_neighbour_detail import IDS as HALL_IDS
 from terrain_elevation import make_elevation
@@ -216,6 +220,10 @@ def main():
         # Ordinary college buildings with their own photo-based generators.
         'way/759079683',
         'way/759079685',
+        # Buildings the forecourt grade seats on its context pads.
+        'way/759096561',
+        'way/759096563',
+        'way/759096564',
     }
     supported_places = {
         'library',
@@ -295,6 +303,29 @@ def main():
     buildings = {b['id']: b for b in read('buildings')}
     places = {l['id']: l for l in read('landmarks')}
     terrain = make_elevation(read('terrain'))
+    civil_grade = load_grade(ROOT)
+
+    def datum(b):
+        """Elevation of build_campus.building_elevation for the graded pads.
+
+        Buildings off the pads keep the datum the published scene was built with.
+        """
+        if b['id'] == WEST_LANE_APARTMENT:
+            return WEST_LANE_DATUM
+        pad = building_datum(b, None, civil_grade)
+        if pad is None:
+            return b['elevation']
+        return pad + CIVIL_SHIFT if b['id'] == CIVIL else pad
+
+    regraded = {
+        fid
+        for fid, b in buildings.items()
+        if not b['landmark'] and abs(datum(b) - b['elevation']) > 0.005
+    }
+    if regraded - supported_buildings:
+        raise ValueError(
+            f'Regraded buildings lack an incremental generator: {sorted(regraded - supported_buildings)}'
+        )
     path = target / 'blender/gxu-campus.blend'
     bpy.ops.wm.open_mainfile(filepath=str(path))
     bpy.context.preferences.filepaths.save_version = 0
@@ -308,7 +339,7 @@ def main():
     updated = set()
     diagnostics = {}
     obstacles = []
-    updates = set(args.building) | retired
+    updates = set(args.building) | retired | regraded
     for key in args.landmark:
         if places[key].get('osmId') in buildings:
             updates.add(places[key]['osmId'])
@@ -338,9 +369,7 @@ def main():
         for far in [True, False]:
             addition = Mesh()
             for b in changed_members:
-                # The catalogued datum is the one the published scene was built
-                # with. Raw terrain at the centre differs on graded pads.
-                mesh = building_mesh(b, b['elevation'], colors, not far)
+                mesh = building_mesh(b, datum(b), colors, not far)
                 if not mesh.f:
                     raise ValueError(f'Empty building mesh: {b["id"]}')
                 obstacles.append((b['id'], 'base' if far else 'near', mesh))
@@ -505,6 +534,11 @@ def main():
     (data / 'models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
     )
+    for fid in regraded:
+        buildings[fid]['elevation'] = round(datum(buildings[fid]), 2)
+    (data / 'buildings.json').write_text(
+        json.dumps(list(buildings.values()), ensure_ascii=False, separators=(',', ':'))
+    )
     bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
     selection = work / 'source-selection.json'
     selection.write_text(
@@ -569,6 +603,7 @@ def main():
         chunks=diagnostics,
         removedTrees=removed_trees,
         retainedTrees=len(trees),
+        regradedDatums={fid: buildings[fid]['elevation'] for fid in sorted(regraded)},
         initialModelBytes=len(current) + manifest['trees']['bytes'],
     )
     (work / 'feature-update.json').write_text(json.dumps(report, indent=2))

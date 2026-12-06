@@ -510,6 +510,13 @@ hh = terrain['heights']
 
 
 from civil_forecourt_grade import building_datum, grade_forecourt, load_grade
+from civil_west_lane import APARTMENT as WEST_LANE_APARTMENT
+from civil_west_lane import DATUM as WEST_LANE_DATUM
+from civil_west_lane import (
+    build_civil_west_lane,
+    finalize_south_road,
+    grade_civil_west_walk,
+)
 from materials_civil_lanes import CIVIL, CIVIL_SHIFT, build_materials_civil_lanes
 from terrain_elevation import make_elevation
 
@@ -520,6 +527,9 @@ civil_grade = load_grade(ROOT)
 def building_elevation(b):
     if b.get('customModel') == 'west-market':
         return MARKET_DATUM
+    # Street views put the block level with the lane and the south road.
+    if b['id'] == WEST_LANE_APARTMENT:
+        return WEST_LANE_DATUM
     if b['id'] == campus_hospital.FEATURE:
         return b['elevation']
     if b.get('customModel') == 'north-campus' or b['id'] == student_residences.EAST_12:
@@ -1212,6 +1222,7 @@ for building in buildings:
                 build_materials_civil_lanes(
                     base, entrance, building['elevation'], C, trees
                 )
+                build_civil_west_lane(base, C)
                 (DATA / 'vegetation.json').write_text(
                     json.dumps(trees, separators=(',', ':')) + '\n'
                 )
@@ -1362,6 +1373,7 @@ add_yucai_sidewalks(base, C)
 add_mainwalks(base, C)
 add_huixue_west_lawn(base, C, elevation)
 add_yucai_garden_paths(base, C, elevation)
+grade_civil_west_walk(base)
 from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
 from liangfeng_channel import WATER as LIANGFENG_WATER
 from liangfeng_lake_bridge import apply as add_liangfeng_lake_bridge
@@ -1380,6 +1392,7 @@ from library_south_terrain import apply as grade_library_south_terrain
 
 grade_library_south_road(base, C)
 grade_library_south_terrain(base, C)
+finalize_south_road(base, C)
 previous_surface = sync_tree_contacts(previous_surface)
 
 
