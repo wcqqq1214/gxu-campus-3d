@@ -394,6 +394,14 @@ function CampusMap() {
       setCollapsed(false);
     }
   }
+  function zoomStart(direction: 1 | -1) {
+    setTour(false);
+    setLandmarkView(null);
+    controller.current?.zoomStart(direction);
+  }
+  function zoomStop() {
+    controller.current?.zoomStop();
+  }
   function retry() {
     if (controller.current) controller.current.retry();
     else {
@@ -603,6 +611,8 @@ function CampusMap() {
         camera={cameraStore}
         ready={ready}
         onView={view}
+        onZoomStart={zoomStart}
+        onZoomStop={zoomStop}
         onFullscreen={toggleFullscreen}
         onShare={openShare}
         onMore={() => {

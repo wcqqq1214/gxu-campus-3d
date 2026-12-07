@@ -134,9 +134,10 @@ export interface SceneController {
   setLayer: (key: LayerKey, on: boolean) => void;
   setPreset: (p: Preset) => void;
   setQuality: (q: Quality) => void;
-  view: (
-    v: 'overview' | 'top' | 'tilt' | 'north' | 'zoomIn' | 'zoomOut',
-  ) => void;
+  view: (v: 'overview' | 'top' | 'tilt' | 'north') => void;
+  /** 单击走一步，按住沿视线连续推进；松开即停。 */
+  zoomStart: (direction: 1 | -1) => void;
+  zoomStop: () => void;
   exportImage: () => Promise<void>;
   retry: () => void;
   dispose: () => void;

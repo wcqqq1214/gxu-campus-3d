@@ -47,17 +47,36 @@ export function liftAboveGround(
   if (target) target.y += lift;
 }
 
-export function dollyAlongView(
+/** Sight distance to the terrain; the reference for dolly steps and speeds. */
+export function sightDistance(
   position: Vector3,
   target: Vector3,
-  scale: number,
+  terrain: NavigationGround,
+) {
+  return groundDistance(
+    position,
+    target.clone().sub(position).normalize(),
+    terrain,
+  );
+}
+
+/**
+ * Moves the eye `meters` along the view axis, negative backing away, and stops
+ * at the first terrain obstruction. The target stays on the ground point under
+ * the view centre unless the selected subject remains within the orbit limits.
+ */
+export function dollyMeters(
+  position: Vector3,
+  target: Vector3,
+  meters: number,
   terrain: NavigationGround,
   keepSubject: boolean,
 ) {
   const forward = target.clone().sub(position).normalize();
   const ground = groundDistance(position, forward, terrain);
   const oldRadius = position.distanceTo(target);
-  const requested = Math.max(ground - MAX_ORBIT_DISTANCE, ground * (1 - scale));
+  // Neither direction may carry the eye past the farthest orbit distance.
+  const requested = Math.max(ground - MAX_ORBIT_DISTANCE, meters);
   const sign = Math.sign(requested);
   const step =
     sign *

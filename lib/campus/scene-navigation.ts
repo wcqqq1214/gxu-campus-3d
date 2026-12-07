@@ -1,11 +1,12 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  dollyAlongView,
+  dollyMeters,
   groundDistance,
   keyboardPan,
   liftAboveGround,
   safeTravel,
+  sightDistance,
   MIN_ORBIT_DISTANCE,
 } from './map-navigation.ts';
 
@@ -22,6 +23,13 @@ const directions = new Map<string, [number, number]>([
   ['arrowright', [1, 0]],
 ]);
 
+// Dolly speed scales with the sight distance, the way ground panning scales with
+// eye height. One press travels ZOOM_STEP_MS of that speed, 25% closer or 33%
+// farther, eased; holding the control then keeps moving at the same rate.
+const ZOOM_RATE = 1.6;
+const ZOOM_STEP_MS = 180;
+const MIN_ZOOM_SPEED = 4;
+
 export function bindMapNavigation(
   canvas: HTMLCanvasElement,
   camera: PerspectiveCamera,
@@ -30,6 +38,7 @@ export function bindMapNavigation(
   subjectDistance: (direction: Vector3, far: number) => number | undefined,
   interact: () => void,
   overview: () => void,
+  reduced: () => boolean,
   signal: AbortSignal,
 ) {
   const position = camera.position,
@@ -41,6 +50,9 @@ export function bindMapNavigation(
   let previousRadius = 0;
   let dragging = false;
   let panOrigin: Vector3 | null = null;
+  let zoomDir = 0;
+  let zoomStep: { total: number; done: number; start: number } | null = null;
+  let lastZoomTime = 0;
 
   function recordDragPose() {
     (panOrigin ??= new Vector3()).copy(target);
@@ -63,13 +75,62 @@ export function bindMapNavigation(
     controls.enableDamping = true;
   }
 
-  function zoom(scale: number) {
+  function advance(meters: number) {
+    if (!meters) return;
+    liftAboveGround(position, terrain, target);
+    subject = dollyMeters(position, target, meters, terrain, subject);
+    if (dragging) recordDragPose();
+  }
+
+  /** A dolly that lands at once: wheel gestures and reduced-motion presses. */
+  function dolly(meters: number) {
     interact();
     stopDragInertia();
-    liftAboveGround(position, terrain, target);
-    subject = dollyAlongView(position, target, scale, terrain, subject);
+    advance(meters);
     controls.update();
-    if (dragging) recordDragPose();
+  }
+
+  function zoomPress(direction: 1 | -1, time = performance.now()) {
+    interact();
+    stopDragInertia();
+    zoomDir = direction;
+    lastZoomTime = time - 1000 / 60;
+    const distance = sightDistance(position, target, terrain);
+    const scale = Math.exp((ZOOM_RATE * ZOOM_STEP_MS) / 1000);
+    const step = distance * (direction > 0 ? 1 - 1 / scale : scale - 1);
+    if (reduced()) {
+      zoomStep = null;
+      advance(direction * step);
+      controls.update();
+      return;
+    }
+    // A press during a running step appends its distance and restarts the ease.
+    const pending = zoomStep ? zoomStep.total * (1 - zoomStep.done) : 0;
+    zoomStep = { total: pending + direction * step, done: 0, start: time };
+  }
+
+  function zoomRelease() {
+    zoomDir = 0;
+  }
+
+  function step(time: number) {
+    moveKeys(time);
+    if (zoomStep) {
+      const f = Math.max(0, Math.min(1, (time - zoomStep.start) / ZOOM_STEP_MS));
+      const eased = 1 - (1 - f) ** 3;
+      advance(zoomStep.total * (eased - zoomStep.done));
+      zoomStep.done = eased;
+      lastZoomTime = time;
+      if (f === 1) zoomStep = null;
+    } else if (zoomDir) {
+      const dt = Math.min(0.1, Math.max(0, time - lastZoomTime) / 1000);
+      lastZoomTime = time;
+      const speed = Math.max(
+        MIN_ZOOM_SPEED,
+        sightDistance(position, target, terrain) * ZOOM_RATE,
+      );
+      advance(zoomDir * speed * dt);
+    }
   }
 
   function moveKeys(time: number) {
@@ -110,7 +171,7 @@ export function bindMapNavigation(
         if (key === 'home') {
           interact();
           overview();
-        } else zoom(key === '-' ? 1 / 0.75 : 0.75);
+        } else if (!e.repeat) zoomPress(key === '-' ? -1 : 1);
       }
     },
     { signal },
@@ -119,16 +180,20 @@ export function bindMapNavigation(
     'keyup',
     (e) => {
       const key = e.key.toLowerCase();
-      if (!keys.has(key)) return;
-      moveKeys(performance.now());
-      keys.delete(key);
+      if (keys.has(key)) {
+        moveKeys(performance.now());
+        keys.delete(key);
+      } else if (key === '+' || key === '=' || key === '-') zoomRelease();
     },
     { signal },
   );
-  const stopKeys = () => keys.clear();
-  canvas.addEventListener('blur', stopKeys, { signal });
-  window.addEventListener('blur', stopKeys, { signal });
-  document.addEventListener('visibilitychange', stopKeys, { signal });
+  const releaseInputs = () => {
+    keys.clear();
+    zoomDir = 0;
+  };
+  canvas.addEventListener('blur', releaseInputs, { signal });
+  window.addEventListener('blur', releaseInputs, { signal });
+  document.addEventListener('visibilitychange', releaseInputs, { signal });
 
   // Consume the native or overlay-forwarded wheel before OrbitControls applies a second dolly.
   canvas.addEventListener(
@@ -139,7 +204,11 @@ export function bindMapNavigation(
       const unit =
         e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
       const delta = e.deltaY * unit * (e.ctrlKey ? 10 : 1);
-      if (delta) zoom(Math.exp(Math.max(-2, Math.min(2, delta * 0.00052))));
+      if (delta)
+        dolly(
+          sightDistance(position, target, terrain) *
+            (1 - Math.exp(Math.max(-2, Math.min(2, delta * 0.00052)))),
+        );
     },
     { capture: true, passive: false, signal },
   );
@@ -211,12 +280,14 @@ export function bindMapNavigation(
     get subjectPivot() {
       return subject;
     },
-    zoom,
-    moveKeys,
+    zoomPress,
+    zoomRelease,
+    step,
     reset(keepSubject: boolean) {
       stopDragInertia();
       subject = keepSubject;
-      stopKeys();
+      zoomStep = null;
+      releaseInputs();
     },
   };
 }

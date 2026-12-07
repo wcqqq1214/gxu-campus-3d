@@ -405,6 +405,7 @@ export function createScene(
       dirty = true;
     },
     () => view('overview'),
+    () => reduced.matches,
     lifecycle.signal,
   );
   const highlight = new THREE.Group();
@@ -931,10 +932,6 @@ export function createScene(
       details.reconcile();
       return;
     }
-    if (v === 'zoomIn' || v === 'zoomOut') {
-      navigation.zoom(v === 'zoomIn' ? 0.75 : 1 / 0.75);
-      return;
-    }
     autoFramed = false;
     composeViewport();
     const pose = viewPose(v, controls.target, camera.position);
@@ -1017,7 +1014,7 @@ export function createScene(
     if (disposed) return;
     loop = requestAnimationFrame(animate);
     if (!framePacer.shouldUpdate(time, profile.maxFps)) return;
-    navigation.moveKeys(time);
+    navigation.step(time);
     const moving = controls.update();
     if (orbiting && !tween) {
       if (reduced.matches) setOrbit(false);
@@ -1146,6 +1143,8 @@ export function createScene(
     setPreset,
     setQuality,
     view,
+    zoomStart: (direction: 1 | -1) => navigation.zoomPress(direction),
+    zoomStop: () => navigation.zoomRelease(),
     exportImage: async () => {
       convexCulling?.update(camera, modeSmooth);
       renderScene();

@@ -18,10 +18,11 @@ import { createNavigationGround } from '../lib/campus/navigation-ground.ts';
 import { orbitSurfaceDistance } from '../lib/campus/orbit-surface.ts';
 import { freezeStaticTransforms } from '../lib/campus/resources.ts';
 import {
-  dollyAlongView,
+  dollyMeters,
   keyboardPan,
   liftAboveGround,
   safeTravel,
+  sightDistance,
   MIN_EYE_HEIGHT,
 } from '../lib/campus/map-navigation.ts';
 import {
@@ -29,6 +30,17 @@ import {
   decodeShare,
   restoreSubjectPivot,
 } from '../lib/campus/share.ts';
+
+// 比例步长换算成米数：滚轮与手势仍是等比缩放。
+function dollyScale(eye, target, scale, terrain, keepSubject) {
+  return dollyMeters(
+    eye,
+    target,
+    sightDistance(eye, target, terrain) * (1 - scale),
+    terrain,
+    keepSubject,
+  );
+}
 
 function slopingPlane(height) {
   const g = new PlaneGeometry(500, 500).rotateX(-Math.PI / 2);
@@ -52,7 +64,7 @@ test('沿斜向视线推进，可穿过旧焦点，近地减速且分享可还�
   let subject = true;
   for (let i = 0; i < 35; i++) {
     const before = eye.clone();
-    subject = dollyAlongView(eye, target, 0.75, terrain, subject);
+    subject = dollyScale(eye, target, 0.75, terrain, subject);
     const step = eye.distanceTo(before);
     assert.ok(step <= previous + 0.003);
     assert.ok(eye.y >= height(eye.x, eye.z) + MIN_EYE_HEIGHT - 1e-6);
@@ -69,7 +81,7 @@ test('沿斜向视线推进，可穿过旧焦点，近地减速且分享可还�
   };
   assert.ok(decodeShare(encodeShare(snapshot), []).position);
   const before = eye.clone();
-  dollyAlongView(eye, target, 1.33, terrain, false);
+  dollyScale(eye, target, 1.33, terrain, false);
   assert.ok(eye.clone().sub(before).dot(direction) < 0);
 });
 
@@ -129,6 +141,7 @@ test('右键保持按下时，滚轮缩放后的平移继续沿坡面移动', (t
     () => undefined,
     () => {},
     () => {},
+    () => false,
     lifecycle.signal,
   );
 
@@ -157,6 +170,117 @@ test('右键保持按下时，滚轮缩放后的平移继续沿坡面移动', (t
     JSON.stringify({ height: height(), clearance }),
   );
   assert.ok(Math.abs(controls.getDistance() - radius) < 1e-7);
+});
+
+test('缩放按钮单击缓动一步，按住按视距恒速推进，松开即停', (t) => {
+  const terrain = slopingPlane(() => 0);
+  globalThis.window = new EventTarget();
+  globalThis.document = new EventTarget();
+  const canvas = Object.assign(new EventTarget(), {
+    clientHeight: 700,
+    style: {},
+    getRootNode: () => document,
+    ownerDocument: document,
+  });
+  const camera = new PerspectiveCamera(41, 1, 1, 30000);
+  camera.position.set(0, 300, 200);
+  const controls = new OrbitControls(camera);
+  controls.target.set(0, 0, 0);
+  controls.update();
+  controls.connect(canvas);
+  const lifecycle = new AbortController();
+  t.after(() => {
+    lifecycle.abort();
+    controls.dispose();
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  let reduced = false;
+  const navigation = bindMapNavigation(
+    canvas,
+    camera,
+    controls,
+    terrain,
+    () => undefined,
+    () => {},
+    () => {},
+    () => reduced,
+    lifecycle.signal,
+  );
+  const sight = () => sightDistance(camera.position, controls.target, terrain);
+  const axis = controls.target.clone().sub(camera.position).normalize();
+  // 每帧沿视线推进的米数。
+  const frame = (time) => {
+    const before = camera.position.clone();
+    navigation.step(time);
+    controls.update();
+    return camera.position.clone().sub(before).dot(axis);
+  };
+
+  // 单击：一步走完，先快后慢，250 ms 内结束。
+  const start = sight();
+  navigation.zoomPress(1, 0);
+  navigation.zoomRelease();
+  const travels = [];
+  for (let time = 16; time <= 400; time += 16) travels.push(frame(time));
+  const fraction = travels.reduce((sum, v) => sum + v, 0) / start;
+  assert.ok(fraction > 0.1 && fraction < 0.5, `一步占视距 ${fraction}`);
+  assert.ok(travels[0] > travels[1] && travels[1] > travels[2]);
+  assert.ok(Math.abs(travels.slice(15).reduce((sum, v) => sum + v, 0)) < 1e-9);
+
+  // 按住：一步结束后按视距比例恒速推进。
+  navigation.zoomPress(1, 500);
+  const rates = [];
+  let previous = 500;
+  for (let time = 516; time <= 900; time += 16) {
+    const distance = sight();
+    const moved = frame(time);
+    if (time > 700) rates.push(moved / ((distance * (time - previous)) / 1000));
+    previous = time;
+  }
+  assert.ok(rates.length > 5 && rates[0] > 0);
+  assert.ok(
+    Math.max(...rates) - Math.min(...rates) < 1e-9,
+    `速度应与视距成正比：${rates.join(', ')}`,
+  );
+
+  // 松开即停。
+  navigation.zoomRelease();
+  const still = camera.position.clone();
+  for (let time = 916; time <= 1100; time += 16) frame(time);
+  assert.ok(camera.position.distanceTo(still) < 1e-9);
+
+  // 连点两次：距离累加为两步。
+  const pose = sight();
+  navigation.zoomPress(1, 2000);
+  navigation.zoomPress(1, 2000);
+  navigation.zoomRelease();
+  let doubled = 0;
+  for (let time = 2016; time <= 2200; time += 16) doubled += frame(time);
+  assert.ok(Math.abs(doubled - 2 * pose * fraction) < 1e-6);
+
+  // 键盘与按钮同步，自动重复不再叠加。
+  const key = (type, repeat = false) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type, { cancelable: true }), { key: '+', repeat }),
+    );
+  const beforeKey = sight();
+  key('keydown');
+  key('keydown', true);
+  key('keyup');
+  let keyed = 0;
+  for (let time = 3000; time <= 3200; time += 16) keyed += frame(time);
+  assert.ok(Math.abs(keyed - beforeKey * fraction) < 1e-6);
+
+  // 减少动态效果：按下即到位，不等帧。
+  reduced = true;
+  const beforeJump = sight();
+  const eye = camera.position.clone();
+  navigation.zoomPress(1, 5000);
+  assert.ok(
+    Math.abs(eye.distanceTo(camera.position) - beforeJump * fraction) < 1e-6,
+  );
+  navigation.zoomRelease();
 });
 
 test('全景长按 D 平移后，分享保留相机位置、目标和距离', () => {
@@ -216,13 +340,13 @@ test('推进和拉远都停在沿途第一道窄坡前，即使请求的终点�
       dir = new Vector3(1, -0.5, 0).normalize();
     // Keep the unshifted sightline above the ridge but intersect the clearance envelope.
     const target = eye.clone().addScaledVector(dir, 10);
-    dollyAlongView(eye, target, sign === 1 ? 0.1 : 3, terrain, false);
+    dollyScale(eye, target, sign === 1 ? 0.1 : 3, terrain, false);
     assert.ok(eye.x * sign > 3.9 && eye.x * sign < 4, JSON.stringify(eye));
     assert.ok(eye.y - terrain.heightAt(eye.x, eye.z) >= MIN_EYE_HEIGHT - 1e-7);
     const stopped = eye.clone();
-    dollyAlongView(eye, target, sign === 1 ? 0.1 : 3, terrain, false);
+    dollyScale(eye, target, sign === 1 ? 0.1 : 3, terrain, false);
     assert.ok(eye.distanceTo(stopped) < 0.001);
-    dollyAlongView(eye, target, sign === 1 ? 1.4 : 0.7, terrain, false);
+    dollyScale(eye, target, sign === 1 ? 1.4 : 0.7, terrain, false);
     assert.ok(eye.x * sign < 3.9);
   }
 });
@@ -276,7 +400,7 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
   const dir = new Vector3(Math.SQRT1_2, -0.08, -Math.SQRT1_2).normalize();
   const target = eye.clone().addScaledVector(dir, 25),
     start = eye.clone();
-  dollyAlongView(eye, target, 1 / 0.75, terrain, false);
+  dollyScale(eye, target, 1 / 0.75, terrain, false);
   for (let i = 0; i <= 100; i++) {
     const p = start.clone().lerp(eye, i / 100);
     assert.ok(p.y - terrain.heightAt(p.x, p.z) >= 1.9999);
@@ -353,14 +477,8 @@ test('同一东高门近景继续缩放，分享前后保留各自的自由或�
       target = new Vector3(...pose.target);
     const sharedEye = new Vector3(...restored.position),
       sharedTarget = new Vector3(...restored.target);
-    dollyAlongView(eye, target, 1.33, g, subjectPivot);
-    dollyAlongView(
-      sharedEye,
-      sharedTarget,
-      1.33,
-      g,
-      restoreSubjectPivot(restored),
-    );
+    dollyScale(eye, target, 1.33, g, subjectPivot);
+    dollyScale(sharedEye, sharedTarget, 1.33, g, restoreSubjectPivot(restored));
     assert.ok(
       eye.distanceTo(sharedEye) < 0.001 &&
         target.distanceTo(sharedTarget) < 0.001,

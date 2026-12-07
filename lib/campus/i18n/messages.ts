@@ -130,8 +130,8 @@ export const englishMessages: Record<string, string> = {
   触屏: 'Touch',
   '单指拖动旋转，双指拖动平移，双指捏合缩放':
     'Drag with one finger to rotate, two fingers to pan, pinch to zoom',
-  '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放':
-    'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction',
+  '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放，按住缩放按钮连续推进':
+    'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction, hold the zoom buttons to keep moving',
   'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Home 回到全景':
     'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, and Home to return to the overview.',
   搜索: 'Search',

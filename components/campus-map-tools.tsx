@@ -25,6 +25,8 @@ export function CampusMapTools({
   camera,
   ready,
   onView,
+  onZoomStart,
+  onZoomStop,
   onFullscreen,
   onShare,
   onMore,
@@ -32,6 +34,8 @@ export function CampusMapTools({
   camera: CameraStore;
   ready: boolean;
   onView: (view: MapView) => void;
+  onZoomStart: (direction: 1 | -1) => void;
+  onZoomStop: () => void;
   onFullscreen: () => void;
   onShare: () => void;
   onMore: () => void;
@@ -50,22 +54,24 @@ export function CampusMapTools({
           <span>N</span>
         </MapToolButton>
         <div className="tool-stack zoom-tools">
-          <MapToolButton
-            onClick={() => onView('zoomIn')}
-            aria-label={t('放大')}
-            tooltip={t('放大')}
+          <ZoomToolButton
+            direction={1}
+            label={t('放大')}
             shortcut="+"
+            onStart={onZoomStart}
+            onStop={onZoomStop}
           >
             <Plus size={19} />
-          </MapToolButton>
-          <MapToolButton
-            onClick={() => onView('zoomOut')}
-            aria-label={t('缩小')}
-            tooltip={t('缩小')}
+          </ZoomToolButton>
+          <ZoomToolButton
+            direction={-1}
+            label={t('缩小')}
             shortcut="−"
+            onStart={onZoomStart}
+            onStop={onZoomStop}
           >
             <Minus size={19} />
-          </MapToolButton>
+          </ZoomToolButton>
         </div>
         <div className="tool-stack secondary-tools">
           <MapToolButton
@@ -258,5 +264,41 @@ function MapToolButton({
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
+  );
+}
+
+/** 单击走一步，按住连续推进；键盘激活没有指针事件，按 click 补一步。 */
+function ZoomToolButton({
+  direction,
+  label,
+  shortcut,
+  onStart,
+  onStop,
+  children,
+}: {
+  direction: 1 | -1;
+  label: string;
+  shortcut: string;
+  onStart: (direction: 1 | -1) => void;
+  onStop: () => void;
+  children: ComponentProps<'button'>['children'];
+}) {
+  return (
+    <MapToolButton
+      aria-label={label}
+      tooltip={label}
+      shortcut={shortcut}
+      onPointerDown={() => onStart(direction)}
+      onPointerUp={onStop}
+      onPointerLeave={onStop}
+      onPointerCancel={onStop}
+      onClick={(event) => {
+        if (event.detail) return;
+        onStart(direction);
+        onStop();
+      }}
+    >
+      {children}
+    </MapToolButton>
   );
 }

@@ -299,7 +299,7 @@ export function entranceBox(
 
 type Pose = { target: Vector3; position: Vector3 };
 type Viewport = { width: number; height: number };
-export type MapView = 'top' | 'tilt' | 'north' | 'zoomIn' | 'zoomOut';
+export type MapView = 'top' | 'tilt' | 'north';
 
 /** Padded box of an ordinary building, from its footprint and height. */
 function buildingBox(b: Building) {
