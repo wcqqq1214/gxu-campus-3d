@@ -1,9 +1,14 @@
 import { campusNames } from './names.ts';
-import { englishMessages } from './messages.ts';
+import { englishMessages, type MessageKey } from './messages.ts';
+export type { MessageKey };
 export type Locale = 'zh' | 'en';
 export type Message =
-  | string
-  | { text: string; values?: Record<string, string | number> };
+  | ''
+  | MessageKey
+  | {
+      text: MessageKey | '{label}';
+      values?: Record<string, string | number>;
+    };
 export const LOCALE_STORAGE_KEY = 'gxu-campus.locale.v1';
 export function isLocale(value: unknown): value is Locale {
   return value === 'zh' || value === 'en';
@@ -18,9 +23,14 @@ export function placeName(source: string, locale: Locale): string {
     locale,
   );
 }
+function translateKnown(locale: Locale, source: string): string {
+  return Object.hasOwn(englishMessages, source)
+    ? translate(locale, source as MessageKey)
+    : source;
+}
 export function translate(
   locale: Locale,
-  source: string,
+  source: MessageKey,
   values: Record<string, string | number> = {},
 ): string {
   const singular =
@@ -32,18 +42,20 @@ export function translate(
           : undefined
       : undefined;
   const text =
-    locale === 'en' ? (singular ?? englishMessages[source] ?? source) : source;
+    locale === 'en' ? (singular ?? englishMessages[source]) : source;
   return text.replace(/\{(\w+)\}/g, (token, key: string) =>
     String(values[key] ?? token),
   );
 }
 /** Load progress carries data, not a pre-translated string, so switching language is immediate. */
 export function statusText(locale: Locale, message: Message): string {
+  if (message === '') return '';
   if (typeof message === 'string') return translate(locale, message);
   const values = { ...message.values };
   if (typeof values.name === 'string')
-    values.name = translate(locale, placeName(values.name, locale));
+    values.name = translateKnown(locale, placeName(values.name, locale));
   if (typeof values.label === 'string')
-    values.label = translate(locale, values.label);
+    values.label = translateKnown(locale, values.label);
+  if (message.text === '{label}') return String(values.label ?? '');
   return translate(locale, message.text, values);
 }

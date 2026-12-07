@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { placeName, translate, type Locale } from './i18n';
+import {
+  placeName,
+  translate,
+  type Locale,
+  type MessageKey,
+} from './i18n';
 import { landmarkLabelAnchor } from './labels';
 import type { Landmark, Preset, ViewportFrame } from './types';
 
@@ -23,7 +28,7 @@ export function createSceneLabels({
   onChoose: (id: string) => void;
 }) {
   let locale: Locale = 'zh';
-  const t = (source: string, values?: Record<string, string | number>) =>
+  const t = (source: MessageKey, values?: Record<string, string | number>) =>
     translate(locale, source, values);
   const layer = document.createElement('div');
   layer.className = 'scene-labels';

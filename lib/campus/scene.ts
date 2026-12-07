@@ -91,8 +91,10 @@ export function createScene(
   prefetch?: BasePrefetch,
 ): SceneController {
   let locale: Locale = 'zh';
-  const t = (source: string, values?: Record<string, string | number>) =>
-    translate(locale, source, values);
+  const t = (
+    source: import('./i18n').MessageKey,
+    values?: Record<string, string | number>,
+  ) => translate(locale, source, values);
   const benchmarkOrbit = benchmarkOrbitEnabled(location.search);
   const scene = new THREE.Scene();
   let convexCulling: ReturnType<typeof createConvexCulling> | null = null;

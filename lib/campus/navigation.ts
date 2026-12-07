@@ -1,5 +1,10 @@
 import { collegeSearchNames, collegeVenues } from './college-venues.ts';
-import { placeName, translate, type Locale } from './i18n/index.ts';
+import {
+  placeName,
+  translate,
+  type Locale,
+  type MessageKey,
+} from './i18n/index.ts';
 import type { Building, Landmark } from './types';
 
 const LANDMARK_ALIASES: Record<string, string[]> = {
@@ -197,7 +202,16 @@ const collators = {
   en: new Intl.Collator('en', { numeric: true }),
 };
 
-const DIRECTIONS = ['东', '东北', '北', '西北', '西', '西南', '南', '东南'];
+const DIRECTIONS: MessageKey[] = [
+  '东',
+  '东北',
+  '北',
+  '西北',
+  '西',
+  '西南',
+  '南',
+  '东南',
+];
 
 /** Approximate map position, not a claim about campus membership or walking distance. */
 export function buildingLocationLabel(

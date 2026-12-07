@@ -42,6 +42,7 @@ import { useCampusTour } from '@/hooks/use-campus-tour';
 import { asset, prefetchBase } from '@/lib/campus/boot';
 import { createCameraStore } from '@/lib/campus/camera-store';
 import { createLoadStatusStore } from '@/lib/campus/load-status-store';
+import type { MessageKey } from '@/lib/campus/i18n';
 import { destinationName, searchableBuildings } from '@/lib/campus/navigation';
 import { decodeShare } from '@/lib/campus/share';
 import { fetchJson } from '@/lib/campus/streaming';
@@ -91,9 +92,10 @@ function CampusMap() {
     [preset, setPreset] = useState<Preset>('day'),
     [quality, setQuality] = useState<Quality>('auto'),
     [collapsed, setCollapsed] = useState(false),
-    [toast, setToast] = useState<{ message: string; failed: boolean } | null>(
-      null,
-    ),
+    [toast, setToast] = useState<{
+      message: MessageKey;
+      failed: boolean;
+    } | null>(null),
     [retrySeed, setRetrySeed] = useState(0),
     [metrics, setMetrics] = useState<Metrics | null>(null);
   const visitTourStop = useCallback(
@@ -137,7 +139,7 @@ function CampusMap() {
   const [reducedMotion, setReducedMotion] = useState(false);
   // A fresh object restarts the timer when the same message repeats.
   const notify = useCallback(
-    (message: string, failed = false) => setToast({ message, failed }),
+    (message: MessageKey, failed = false) => setToast({ message, failed }),
     [],
   );
   const pauseMotion = useCallback(() => {

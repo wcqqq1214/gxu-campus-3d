@@ -1,15 +1,16 @@
 import { Check, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import { asset } from '@/lib/campus/boot';
+import type { MessageKey } from '@/lib/campus/i18n';
 import type { Preset, Quality } from '@/lib/campus/types';
 
-const PRESETS: [Preset, string, typeof Sun][] = [
+const PRESETS: [Preset, MessageKey, typeof Sun][] = [
   ['morning', '清晨', Sunrise],
   ['day', '白天', Sun],
   ['evening', '黄昏', Sunset],
   ['night', '夜晚', Moon],
 ];
-const QUALITY_OPTIONS: [Quality, string][] = [
+const QUALITY_OPTIONS: [Quality, MessageKey][] = [
   ['auto', '自动'],
   ['fine', '精细'],
   ['smooth', '流畅'],

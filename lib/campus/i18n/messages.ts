@@ -1,5 +1,5 @@
 /** Chinese source messages are stable keys; placeholders preserve sentence structure. */
-export const englishMessages: Record<string, string> = {
+export const englishMessages = {
   展开列表: 'Expand list',
   视角: 'View',
   方位与近景: 'Directions and close-ups',
@@ -162,4 +162,6 @@ export const englishMessages: Record<string, string> = {
   '风味餐厅入口在碧湖苑主楼东侧。':
     'The specialty dining entrance is on the east side of Bihuyuan Canteen.',
   '约 {levels} 层，高约 {height} 米': 'About {levels} floors, {height} m tall',
-};
+} as const satisfies Record<string, string>;
+
+export type MessageKey = keyof typeof englishMessages;

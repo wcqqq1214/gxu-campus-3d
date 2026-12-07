@@ -146,3 +146,20 @@ test('all displayed landmark descriptions and static UI messages have English tr
     walk(ast);
   }
 });
+
+test('every englishMessages key is referenced in app, components, or lib/campus', () => {
+  const code = ['app', 'components', 'lib/campus']
+    .flatMap((dir) =>
+      fs
+        .readdirSync(new URL(`../${dir}/`, import.meta.url), { recursive: true })
+        .filter((file) => /\.tsx?$/.test(file) && !file.startsWith('i18n'))
+        .map((file) =>
+          fs.readFileSync(new URL(`../${dir}/${file}`, import.meta.url), 'utf8'),
+        ),
+    )
+    .join('\n');
+  const unused = Object.keys(englishMessages).filter(
+    (key) => !code.includes(key),
+  );
+  assert.deepEqual(unused, [], `Unused englishMessages keys: ${unused.join(', ')}`);
+});

@@ -10,9 +10,10 @@ import {
 } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import { Switch } from '@/components/ui/switch';
+import type { MessageKey } from '@/lib/campus/i18n';
 import type { LayerKey } from '@/lib/campus/types';
 
-const LAYER_ITEMS: [LayerKey, string, typeof Building2][] = [
+const LAYER_ITEMS: [LayerKey, MessageKey, typeof Building2][] = [
   ['labels', '地点名称', RectangleEllipsis],
   ['boundary', '校园边界', Scan],
   ['buildings', '校园建筑', Building2],

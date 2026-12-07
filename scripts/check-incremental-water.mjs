@@ -60,14 +60,14 @@ for (const [x, y] of ring) {
   const waterZ = water.filter(atShore).map((point) => point[1]);
   assert(
     waterZ.some((z) => Math.abs(z - level) < tolerance),
-    `Exported water at ${x},${y} is not ${level} m: ${waterZ}`,
+    `Exported water at ${x},${y} is not ${level} m: ${JSON.stringify(waterZ)}`,
   );
   const bankZ = bank.filter(atShore).map((point) => point[1]);
   assert(
     bankZ.some(
       (z) => Math.abs(z - (level - config.revetment.foot)) < tolerance,
     ),
-    `Exported revetment foot at ${x},${y} is not synchronized: ${bankZ}`,
+    `Exported revetment foot at ${x},${y} is not synchronized: ${JSON.stringify(bankZ)}`,
   );
   assert(
     bankZ.some((z) => z >= level + config.revetment.freeboard - tolerance),

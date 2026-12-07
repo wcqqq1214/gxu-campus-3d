@@ -178,6 +178,33 @@ try {
       passed('切换菜单保留光照和图层状态');
       await page.getByRole('button', { name: '分享', exact: true }).click();
     } else {
+      const touchViolations = await page.evaluate(() => {
+        const selectors = [
+          '.masthead button',
+          '.masthead a.header-action',
+          '.map-tools button',
+          '.dock-heading button',
+          '.tab-strip [role="tab"]',
+          '.place-row',
+          '.tour-start',
+        ];
+        const bad = [];
+        for (const sel of selectors) {
+          for (const el of document.querySelectorAll(sel)) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 && rect.height === 0) continue;
+            if (rect.width < 44 || rect.height < 44) {
+              bad.push(`${sel}:${Math.round(rect.width)}x${Math.round(rect.height)}`);
+            }
+          }
+        }
+        return bad;
+      });
+      assert.deepEqual(
+        touchViolations,
+        [],
+        `Mobile touch targets below 44px: ${touchViolations.join(', ')}`,
+      );
       await back();
       await page.getByRole('button', { name: '收起面板', exact: true }).click();
       await page.getByRole('button', { name: '展开面板', exact: true }).click();

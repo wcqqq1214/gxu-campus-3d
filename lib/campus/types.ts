@@ -1,3 +1,4 @@
+import type { MessageKey } from './i18n';
 import type { CameraSnapshot } from './share';
 export type LayerKey =
   | 'buildings'
@@ -154,7 +155,7 @@ export const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   context: true,
   labels: true,
 };
-export const CATEGORY_NAMES: Record<Category, string> = {
+export const CATEGORY_NAMES: Record<Category, MessageKey> = {
   academic: '教学',
   living: '生活',
   culture: '文体',

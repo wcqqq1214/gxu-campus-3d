@@ -45,6 +45,17 @@ jobs:
           echo "python=$(match '^(scripts/.*\.py|scripts/fixtures/|scripts/requirements.*\.txt|scripts/constraints-.*\.txt|data/|public/data/|pyproject\.toml|\.python-version|\.github/workflows/pages\.yml)$')" >> "$GITHUB_OUTPUT"
           echo "blender=$(match '^(blender/|data/|public/data/|scripts/run-geometry-tests\.mjs|\.github/workflows/pages\.yml)$')" >> "$GITHUB_OUTPUT"
           echo "browser=$(match '^(app/|components/|hooks/|lib/|public/|index\.html|vite\.config\.ts|tsconfig\.json|package\.json|package-lock\.json|scripts/build-pages\.mjs|scripts/preview\.mjs|scripts/runtime-data\.mjs|scripts/run-browser-tests\.mjs|scripts/browser-check\.mjs|scripts/check-.*-browser\.mjs|\.github/workflows/pages\.yml)$')" >> "$GITHUB_OUTPUT"
+      - name: 校验提交规范与资产配对
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/dev" ]]; then
+            before="${{ github.event.before }}"
+            if [[ -n "$before" && "$before" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${before}^{commit}" 2>/dev/null; then
+              python3 scripts/check_repository.py range "$before..$GITHUB_SHA"
+            fi
+          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            python3 scripts/check_repository.py range -n 1 HEAD
+          fi
 
   frontend:
     runs-on: ubuntu-latest
