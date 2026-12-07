@@ -9,7 +9,6 @@ import {
   Minus,
   Navigation,
   Plus,
-  ScanEye,
   Share2,
 } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
@@ -80,13 +79,6 @@ export function CampusMapTools({
             tooltip={t('俯视')}
           >
             <Grid2X2 size={18} />
-          </MapToolButton>
-          <MapToolButton
-            onClick={() => onView('tilt')}
-            aria-label={t('鸟瞰')}
-            tooltip={t('鸟瞰')}
-          >
-            <ScanEye size={18} />
           </MapToolButton>
           <MapToolButton
             onClick={() => onView('overview')}
@@ -177,10 +169,6 @@ export function CampusMoreTools({
           <button onClick={close(() => onView('top'))}>
             <Grid2X2 size={20} />
             {t('俯视')}
-          </button>
-          <button onClick={close(() => onView('tilt'))}>
-            <ScanEye size={20} />
-            {t('鸟瞰')}
           </button>
           <button onClick={close(onFullscreen)}>
             <Expand size={20} />

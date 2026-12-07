@@ -126,7 +126,6 @@ export const englishMessages = {
   没有找到相关地点或建筑: 'No matching places or buildings',
   '地图数据更新于 {date}': 'Map data updated {date}',
   朝向正北: 'Face north',
-  鸟瞰: 'Bird’s-eye view',
   触屏: 'Touch',
   '单指拖动旋转，双指拖动平移，双指捏合缩放':
     'Drag with one finger to rotate, two fingers to pan, pinch to zoom',

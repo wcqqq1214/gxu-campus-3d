@@ -299,7 +299,7 @@ export function entranceBox(
 
 type Pose = { target: Vector3; position: Vector3 };
 type Viewport = { width: number; height: number };
-export type MapView = 'top' | 'tilt' | 'north';
+export type MapView = 'top' | 'north';
 
 /** Padded box of an ordinary building, from its footprint and height. */
 function buildingBox(b: Building) {
@@ -403,7 +403,7 @@ export function overviewPose(
 
 /** Changes the viewing angle around the current target. */
 export function viewPose(
-  view: 'top' | 'tilt' | 'north',
+  view: MapView,
   target: Vector3,
   position: Vector3,
 ): Pose {
@@ -413,17 +413,6 @@ export function viewPose(
     return {
       target: t,
       position: t.clone().add(new Vector3(0, offset.length(), 0.01)),
-    };
-  if (view === 'tilt')
-    return {
-      target: t,
-      position: t
-        .clone()
-        .add(
-          new Vector3(-0.45, 0.66, 0.8)
-            .normalize()
-            .multiplyScalar(offset.length()),
-        ),
     };
   return {
     target: t,
