@@ -281,6 +281,62 @@ test('缩放按钮单击缓动一步，按住按视距恒速推进，松开即�
     Math.abs(eye.distanceTo(camera.position) - beforeJump * fraction) < 1e-6,
   );
   navigation.zoomRelease();
+
+  // Q / E 绕枢轴偏航：一步 15°，按住恒速，松开即停，重复事件不叠加。
+  reduced = false;
+  const bearing = () =>
+    Math.atan2(
+      camera.position.x - controls.target.x,
+      camera.position.z - controls.target.z,
+    );
+  const yawKey = (type, key, repeat = false) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type, { cancelable: true }), { key, repeat }),
+    );
+  const tick = (time) => {
+    navigation.step(time);
+    controls.update();
+  };
+  const radius = controls.getDistance();
+  const turned = bearing();
+  yawKey('keydown', 'q');
+  yawKey('keydown', 'q', true);
+  yawKey('keyup', 'q');
+  for (let time = 4000; time <= 4200; time += 16) tick(time);
+  assert.ok(Math.abs(bearing() - turned - Math.PI / 12) < 1e-9);
+  assert.ok(Math.abs(controls.getDistance() - radius) < 1e-9);
+
+  // 按住 Q：一步之后按恒定角速度推进。
+  yawKey('keydown', 'q');
+  const deltas = [];
+  let lastBearing = bearing();
+  for (let time = 4216; time <= 4400; time += 16) {
+    tick(time);
+    const now = bearing();
+    deltas.push(now - lastBearing);
+    lastBearing = now;
+  }
+  const held = deltas.slice(1);
+  assert.ok(held.length > 5 && held[0] > 0);
+  assert.ok(Math.max(...held) - Math.min(...held) < 1e-9, '角速度恒定');
+
+  // 松开即停；E 方向相反。
+  yawKey('keyup', 'q');
+  const stillBearing = bearing();
+  for (let time = 4416; time <= 4600; time += 16) tick(time);
+  assert.ok(Math.abs(bearing() - stillBearing) < 1e-12);
+  const beforeE = bearing();
+  yawKey('keydown', 'e');
+  yawKey('keyup', 'e');
+  for (let time = 5000; time <= 5200; time += 16) tick(time);
+  assert.ok(Math.abs(beforeE - bearing() - Math.PI / 12) < 1e-9);
+
+  // 减少动态效果：按下即转到位。
+  reduced = true;
+  const beforeJumpYaw = bearing();
+  yawKey('keydown', 'q');
+  assert.ok(Math.abs(bearing() - beforeJumpYaw - Math.PI / 12) < 1e-9);
+  yawKey('keyup', 'q');
 });
 
 test('全景长按 D 平移后，分享保留相机位置、目标和距离', () => {

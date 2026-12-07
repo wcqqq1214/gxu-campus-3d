@@ -24,11 +24,22 @@ const directions = new Map<string, [number, number]>([
 ]);
 
 // Dolly speed scales with the sight distance, the way ground panning scales with
-// eye height. One press travels ZOOM_STEP_MS of that speed, 25% closer or 33%
+// eye height. One press travels STEP_MS of that speed, 25% closer or 33%
 // farther, eased; holding the control then keeps moving at the same rate.
 const ZOOM_RATE = 1.6;
-const ZOOM_STEP_MS = 180;
 const MIN_ZOOM_SPEED = 4;
+const STEP_MS = 180;
+// Yaw turns the view about the current pivot: one eased step, then 60°/s held.
+const YAW_STEP = Math.PI / 12;
+const YAW_RATE = Math.PI / 3;
+const UP = new Vector3(0, 1, 0);
+
+/** 按住推进：按下先走一步缓动，按住转连续，松开只停连续。 */
+type Hold = {
+  dir: number;
+  step: { total: number; done: number; start: number } | null;
+  last: number;
+};
 
 export function bindMapNavigation(
   canvas: HTMLCanvasElement,
@@ -50,9 +61,8 @@ export function bindMapNavigation(
   let previousRadius = 0;
   let dragging = false;
   let panOrigin: Vector3 | null = null;
-  let zoomDir = 0;
-  let zoomStep: { total: number; done: number; start: number } | null = null;
-  let lastZoomTime = 0;
+  const zoomHold: Hold = { dir: 0, step: null, last: 0 };
+  const yawHold: Hold = { dir: 0, step: null, last: 0 };
 
   function recordDragPose() {
     (panOrigin ??= new Vector3()).copy(target);
@@ -82,7 +92,7 @@ export function bindMapNavigation(
     if (dragging) recordDragPose();
   }
 
-  /** A dolly that lands at once: wheel gestures and reduced-motion presses. */
+  /** A dolly that lands at once: wheel gestures. */
   function dolly(meters: number) {
     interact();
     stopDragInertia();
@@ -90,47 +100,93 @@ export function bindMapNavigation(
     controls.update();
   }
 
+  /** Yaws about the current pivot; a positive angle turns the view left. */
+  function turn(angle: number) {
+    if (!angle) return;
+    const offset = position.clone().sub(target).applyAxisAngle(UP, angle);
+    position.copy(target).add(offset);
+    liftAboveGround(position, terrain, target);
+    if (dragging) recordDragPose();
+  }
+
+  // 一步未走完时再次按下，剩余量与新一步累加并重启缓动；减少动态效果时直接到位。
+  function press(
+    hold: Hold,
+    direction: number,
+    time: number,
+    amount: number,
+  ) {
+    hold.dir = direction;
+    hold.last = time - 1000 / 60;
+    const pending = hold.step ? hold.step.total * (1 - hold.step.done) : 0;
+    const total = pending + direction * amount;
+    if (reduced()) {
+      hold.step = null;
+      return total;
+    }
+    hold.step = { total, done: 0, start: time };
+    return 0;
+  }
+
+  function drive(
+    hold: Hold,
+    time: number,
+    speed: () => number,
+    apply: (amount: number) => void,
+  ) {
+    if (hold.step) {
+      const f = Math.max(0, Math.min(1, (time - hold.step.start) / STEP_MS));
+      const eased = 1 - (1 - f) ** 3;
+      apply(hold.step.total * (eased - hold.step.done));
+      hold.step.done = eased;
+      hold.last = time;
+      if (f === 1) hold.step = null;
+    } else if (hold.dir) {
+      const dt = Math.min(0.1, Math.max(0, time - hold.last) / 1000);
+      hold.last = time;
+      apply(hold.dir * speed() * dt);
+    }
+  }
+
+  const zoomSpeed = () =>
+    Math.max(
+      MIN_ZOOM_SPEED,
+      sightDistance(position, target, terrain) * ZOOM_RATE,
+    );
+
   function zoomPress(direction: 1 | -1, time = performance.now()) {
     interact();
     stopDragInertia();
-    zoomDir = direction;
-    lastZoomTime = time - 1000 / 60;
     const distance = sightDistance(position, target, terrain);
-    const scale = Math.exp((ZOOM_RATE * ZOOM_STEP_MS) / 1000);
-    const step = distance * (direction > 0 ? 1 - 1 / scale : scale - 1);
-    if (reduced()) {
-      zoomStep = null;
-      advance(direction * step);
-      controls.update();
-      return;
-    }
-    // A press during a running step appends its distance and restarts the ease.
-    const pending = zoomStep ? zoomStep.total * (1 - zoomStep.done) : 0;
-    zoomStep = { total: pending + direction * step, done: 0, start: time };
+    const scale = Math.exp((ZOOM_RATE * STEP_MS) / 1000);
+    const jump = press(
+      zoomHold,
+      direction,
+      time,
+      distance * (direction > 0 ? 1 - 1 / scale : scale - 1),
+    );
+    if (!jump) return;
+    advance(jump);
+    controls.update();
   }
 
   function zoomRelease() {
-    zoomDir = 0;
+    zoomHold.dir = 0;
+  }
+
+  function yawPress(direction: 1 | -1, time = performance.now()) {
+    interact();
+    stopDragInertia();
+    const jump = press(yawHold, direction, time, YAW_STEP);
+    if (!jump) return;
+    turn(jump);
+    controls.update();
   }
 
   function step(time: number) {
     moveKeys(time);
-    if (zoomStep) {
-      const f = Math.max(0, Math.min(1, (time - zoomStep.start) / ZOOM_STEP_MS));
-      const eased = 1 - (1 - f) ** 3;
-      advance(zoomStep.total * (eased - zoomStep.done));
-      zoomStep.done = eased;
-      lastZoomTime = time;
-      if (f === 1) zoomStep = null;
-    } else if (zoomDir) {
-      const dt = Math.min(0.1, Math.max(0, time - lastZoomTime) / 1000);
-      lastZoomTime = time;
-      const speed = Math.max(
-        MIN_ZOOM_SPEED,
-        sightDistance(position, target, terrain) * ZOOM_RATE,
-      );
-      advance(zoomDir * speed * dt);
-    }
+    drive(zoomHold, time, zoomSpeed, advance);
+    drive(yawHold, time, () => YAW_RATE, turn);
   }
 
   function moveKeys(time: number) {
@@ -172,6 +228,9 @@ export function bindMapNavigation(
           interact();
           overview();
         } else if (!e.repeat) zoomPress(key === '-' ? -1 : 1);
+      } else if (key === 'q' || key === 'e') {
+        e.preventDefault();
+        if (!e.repeat) yawPress(key === 'q' ? 1 : -1);
       }
     },
     { signal },
@@ -183,13 +242,15 @@ export function bindMapNavigation(
       if (keys.has(key)) {
         moveKeys(performance.now());
         keys.delete(key);
-      } else if (key === '+' || key === '=' || key === '-') zoomRelease();
+      } else if (key === 'q' || key === 'e') yawHold.dir = 0;
+      else if (key === '+' || key === '=' || key === '-') zoomRelease();
     },
     { signal },
   );
   const releaseInputs = () => {
     keys.clear();
-    zoomDir = 0;
+    zoomHold.dir = 0;
+    yawHold.dir = 0;
   };
   canvas.addEventListener('blur', releaseInputs, { signal });
   window.addEventListener('blur', releaseInputs, { signal });
@@ -286,7 +347,8 @@ export function bindMapNavigation(
     reset(keepSubject: boolean) {
       stopDragInertia();
       subject = keepSubject;
-      zoomStep = null;
+      zoomHold.step = null;
+      yawHold.step = null;
       releaseInputs();
     },
   };

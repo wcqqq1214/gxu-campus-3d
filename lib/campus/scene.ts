@@ -123,7 +123,7 @@ export function createScene(
   const canvas = renderer.domElement;
   canvas.setAttribute(
     'aria-label',
-    '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景',
+    '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景',
   );
   canvas.tabIndex = 0;
   host.appendChild(canvas);
@@ -336,7 +336,7 @@ export function createScene(
     locale = value;
     canvas.setAttribute(
       'aria-label',
-      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景'),
+      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景'),
     );
     labels.setLocale(value);
   }

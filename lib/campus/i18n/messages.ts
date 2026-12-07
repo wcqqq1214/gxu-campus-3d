@@ -71,8 +71,8 @@ export const englishMessages: Record<string, string> = {
   键盘: 'Keyboard',
   北向朝上的校园建筑分布与镜头方向:
     'North-up map of campus buildings and camera direction',
-  '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景':
-    'Guangxi University 3D campus. Arrow keys or WASD pan along the ground, plus and minus zoom, and Home resets the view.',
+  '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景':
+    'Guangxi University 3D campus. Arrow keys or WASD pan along the ground, plus and minus zoom, Q and E rotate, and Home resets the view.',
   地标: 'Landmark',
   教学: 'Academic',
   生活: 'Living',
@@ -132,8 +132,8 @@ export const englishMessages: Record<string, string> = {
     'Drag with one finger to rotate, two fingers to pan, pinch to zoom',
   '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放，按住缩放按钮连续推进':
     'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction, hold the zoom buttons to keep moving',
-  'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Home 回到全景':
-    'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, and Home to return to the overview.',
+  'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Q 和 E 旋转，Home 回到全景':
+    'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, Q and E to rotate, and Home to return to the overview.',
   搜索: 'Search',
   '支持中英文名称、简称与院系，如“六教”':
     'Search in Chinese or English by name, short name, or school, such as “No. 6”',
