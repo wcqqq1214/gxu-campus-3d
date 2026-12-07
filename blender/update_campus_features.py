@@ -534,10 +534,14 @@ def main():
     (data / 'models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
     )
+    # Write the catalogue the staged copy was read from, patched with the new
+    # datums only: the mesh generators may rewrite catalogue objects in place,
+    # and that generator state must not reach the published catalogue.
+    published = {b['id']: b for b in read('buildings')}
     for fid in regraded:
-        buildings[fid]['elevation'] = round(datum(buildings[fid]), 2)
+        published[fid]['elevation'] = round(datum(buildings[fid]), 2)
     (data / 'buildings.json').write_text(
-        json.dumps(list(buildings.values()), ensure_ascii=False, separators=(',', ':'))
+        json.dumps(list(published.values()), ensure_ascii=False, separators=(',', ':'))
     )
     bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
     selection = work / 'source-selection.json'
@@ -603,7 +607,7 @@ def main():
         chunks=diagnostics,
         removedTrees=removed_trees,
         retainedTrees=len(trees),
-        regradedDatums={fid: buildings[fid]['elevation'] for fid in sorted(regraded)},
+        regradedDatums={fid: published[fid]['elevation'] for fid in sorted(regraded)},
         initialModelBytes=len(current) + manifest['trees']['bytes'],
     )
     (work / 'feature-update.json').write_text(json.dumps(report, indent=2))

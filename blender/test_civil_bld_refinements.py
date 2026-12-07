@@ -122,9 +122,15 @@ class CivilBldRefinements(unittest.TestCase):
     def test_outline_and_identity_are_untouched(self):
         building = catalog_building()
         outline = json.dumps(building['form']['parts'], sort_keys=True)
+        facades = json.dumps(building['form']['facades'], sort_keys=True)
         name = building['name']
         building_mesh(building, building['elevation'], COLORS, True)
         self.assertEqual(json.dumps(building['form']['parts'], sort_keys=True), outline)
+        # The photographed rules are applied on a copy: the catalogue stays
+        # the product of data:prepare, so publishing it adds no generator state.
+        self.assertEqual(
+            json.dumps(building['form']['facades'], sort_keys=True), facades
+        )
         self.assertEqual(building['name'], name)
         self.assertEqual(building['id'], CIVIL)
         self.assertIn(CIVIL, IDS)

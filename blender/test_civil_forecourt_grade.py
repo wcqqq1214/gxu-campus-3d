@@ -44,6 +44,8 @@ class CivilGradeTests(unittest.TestCase):
             # Stop at the grid station west of the kerb line. The east terrace
             # steps at e=-454.5 inside the next 2 m cell, which only the lane
             # module cuts, so samples there would interpolate across the step.
+            # That band is not left unchecked: validate_civil_edges samples the
+            # terrain from e=-456 eastwards on seven east-grass profiles.
             for i in range(93):
                 x = -502 + i * 0.5
                 if y == -872 and x < -460:

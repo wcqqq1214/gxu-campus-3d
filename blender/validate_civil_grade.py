@@ -124,9 +124,10 @@ profiles = {
     'west-service-transition': [(-501, -867 + i * 0.1) for i in range(211)],
 }
 CLEARANCE_MIN = 0.065
-# The transition profiles cross coarse triangulated and Draco-quantized sheets;
-# accept contact within 2 cm of the nominal minimum, but still reject overlap.
-CLEARANCE_TOLERANCE = 0.02
+# The source scene must hold the nominal clearance. Only the Draco export gets
+# an allowance, sized from the measured export height error.
+CLEARANCE_TOLERANCE = 0.0
+EXPORT_TOLERANCE = 0.01
 report = {'passed': False, 'profiles': {}}
 try:
     p = load_grade(ROOT)
@@ -143,8 +144,22 @@ try:
         heights = []
         positions = []
         slopes = []
+        profile_clearances = []
         for x, y in points:
-            if curbs(x, y) is not None:
+            kerb = curbs(x, y)
+            if kerb is not None:
+                # Kerb faces are vertical, so they carry no grade; they still
+                # have to stand clear of the soil they are bedded in.
+                kerb_soil = ground(kerb[0].x, kerb[0].y)
+                assert kerb_soil, ('missing soil', name, kerb[0].x, kerb[0].y)
+                kerb_clearance = kerb[0].z - kerb_soil[0].z
+                assert kerb_clearance >= CLEARANCE_MIN - 1e-4, (
+                    'kerb/soil intersection',
+                    name,
+                    x,
+                    y,
+                    kerb_clearance,
+                )
                 continue
             raw_hit = raw_road(x, y)
             if raw_hit is not None:
@@ -158,17 +173,37 @@ try:
             normal = hit[1]
             positions.append((sx, sy))
             heights.append(z)
+            graded = graded_ground(sx, sy, p) + CIVIL_SHIFT + 0.12
             if not name.endswith('transition'):
-                assert abs(z - graded_ground(sx, sy, p) - CIVIL_SHIFT - 0.12) < 0.025, (
+                assert abs(z - graded) < 0.025, (
                     'ungraded road',
                     name,
                     sx,
                     sy,
                     z,
                 )
+            elif name == 'main-front-transition':
+                # The front road tapers onto the trunk the baseline already
+                # carries, so it must stay between the graded apron and that
+                # trunk. The other transitions leave the graded forecourt by
+                # design and are held to grade, seam and clearance instead.
+                old_hit = old_road(sx, sy)
+                assert old_hit, ('missing baseline road', sx, sy)
+                low = min(graded, old_hit[0].z) - 0.05
+                high = max(graded, old_hit[0].z) + 0.05
+                assert low <= z <= high, (
+                    'road outside the graded/baseline envelope',
+                    name,
+                    sx,
+                    sy,
+                    z,
+                    low,
+                    high,
+                )
             slopes.append(math.hypot(normal.x, normal.y) / abs(normal.z))
             clearance = z - soil[0].z
             clearances.append(clearance)
+            profile_clearances.append((clearance, sx, sy))
             limit = 0.18
             if name.endswith('transition'):
                 old_r, old_g = old_road(sx, sy), old_ground(sx, sy)
@@ -192,12 +227,8 @@ try:
             * 0.1
             for (a, p), (b, q) in zip(zip(heights, positions), zip(heights[1:], positions[1:]))
         ]
-        # The south junction also meets the adjoining lower building pad; allow a
-        # shallow 5% crossfall there while retaining the stricter entrance limit.
         limit = (
-            0.75
-            if name == 'materials-junction-transition'
-            else 0.25
+            0.25
             if name.endswith('transition')
             else 0.05
             if name == 'south-campus-road'
@@ -212,9 +243,7 @@ try:
             [(points[i], slopes[i]) for i, slope in enumerate(slopes) if slope >= limit],
         )
         assert max(steps) < (
-            0.05
-            if name == 'materials-junction-transition'
-            else 0.035
+            0.025
             if name.endswith('transition')
             else 0.006
         ), (
@@ -227,6 +256,11 @@ try:
             'heightRange': [min(heights), max(heights)],
             'maximumSlope': max(slopes),
             'maximumStepPer10cm': max(steps),
+            # The global minimum alone cannot be located; keep it per profile.
+            'minimumClearance': min(profile_clearances)[0],
+            'minimumClearanceAt': [
+                round(v, 3) for v in min(profile_clearances)[1:]
+            ],
         }
     report['groundClearanceRange'] = [min(clearances), max(clearances)]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -241,7 +275,7 @@ try:
         assert hit and soil, ('export hole', x, y)
         errors.append(abs(hit[0].z - expected))
         assert errors[-1] < 0.05, ('export height error', x, y, errors[-1])
-        assert hit[0].z - soil[0].z >= 0.045 - 1e-4, (
+        assert hit[0].z - soil[0].z >= CLEARANCE_MIN - EXPORT_TOLERANCE - 1e-4, (
             'export road/terrain intersection',
             x,
             y,
@@ -249,6 +283,7 @@ try:
     report['exportMaximumError'] = max(errors)
     report['minimumClearance'] = min(clearances)
     report['clearanceTolerance'] = CLEARANCE_TOLERANCE
+    report['exportTolerance'] = EXPORT_TOLERANCE
     manifest = json.loads((TARGET / 'public/data/models.json').read_text())
     for name, key in [('base.glb', 'base'), ('trees.glb', 'trees')]:
         data = (TARGET / 'public/models' / name).read_bytes()

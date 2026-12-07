@@ -971,7 +971,14 @@ def ordinary_building(b, z, C, detail):
         )
     if b['id'] in CIVIL_BLD:
         # Photographed rules for the facades the catalogue still leaves generic.
-        b['form']['facades'] = civil_bld_facades(b['form']['facades'])
+        # Rebind a copy: the catalogue object stays the product of data:prepare.
+        b = {
+            **b,
+            'form': {
+                **b['form'],
+                'facades': civil_bld_facades(b['form']['facades']),
+            },
+        }
     if b['id'] == PHYSICS:
         from physics_east_front import fit_upper_storeys, source_grid
 
