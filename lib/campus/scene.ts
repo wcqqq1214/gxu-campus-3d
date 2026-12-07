@@ -1016,7 +1016,7 @@ export function createScene(
   function animate(time: number) {
     if (disposed) return;
     loop = requestAnimationFrame(animate);
-    if (!framePacer.shouldUpdate(time, modeSmooth)) return;
+    if (!framePacer.shouldUpdate(time, profile.maxFps)) return;
     navigation.moveKeys(time);
     const moving = controls.update();
     if (orbiting && !tween) {

@@ -1,23 +1,30 @@
-const INTERVAL = 1000 / 30;
 // Allow sub-millisecond requestAnimationFrame timestamp jitter near a deadline.
 const TOLERANCE = 1;
 
 /** Limit scene updates without discarding the remainder of each refresh tick. */
 export class FramePacer {
   private next: number | null = null;
+  private interval = 0;
 
-  shouldUpdate(time: number, limited: boolean): boolean {
-    if (!limited) {
+  shouldUpdate(time: number, maxFps: number | null): boolean {
+    if (!maxFps || maxFps <= 0) {
       this.next = null;
+      this.interval = 0;
       return true;
     }
-    if (this.next === null || time - this.next > INTERVAL) {
-      // Start fresh after an idle/hidden-tab gap; never replay missed frames.
-      this.next = time + INTERVAL;
+    const interval = 1000 / maxFps;
+    if (
+      this.next === null ||
+      this.interval !== interval ||
+      time - this.next > interval
+    ) {
+      // Start fresh after an idle/hidden-tab gap or cap change; never replay missed frames.
+      this.interval = interval;
+      this.next = time + interval;
       return true;
     }
     if (time + TOLERANCE < this.next) return false;
-    this.next += INTERVAL;
+    this.next += interval;
     return true;
   }
 }
