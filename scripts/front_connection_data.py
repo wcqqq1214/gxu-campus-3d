@@ -1,13 +1,18 @@
 """A calibrated threshold or stair toe joined to one mapped at-grade surface."""
 
 import copy
-import hashlib
-import json
 import math
 
 from shapely.geometry import Polygon
 
-from building_overrides import footprint_revision
+from site_validation import (
+    check_building_and_entry_clearances,
+    require_at_grade_surface,
+    require_building,
+    require_number_ranges,
+    require_search_range,
+    require_sources_and_evidence,
+)
 from surroundings_data import surface_shape, triangulate
 
 
@@ -40,9 +45,7 @@ def derive_front_connection(config, buildings, surface, source_ids):
         or config['type'] not in ('front-connection', 'terraced-stair-connection')
     ):
         raise ValueError('Invalid front connection fields')
-    b = next((b for b in buildings if b['id'] == config['buildingId']), None)
-    if not b or footprint_revision(b) != config['footprintRevision']:
-        raise ValueError('Stale front connection building')
+    b = require_building(config, buildings, 'Stale front connection building')
     if terrace:
         p = b.get('form', {}).get('terracedStairs')
         if not p:
@@ -137,57 +140,28 @@ def derive_front_connection(config, buildings, surface, source_ids):
             }
         else:
             p = entry['stairFlight']
-    if (
-        surface is None
-        or surface['id'] != config['surfaceId']
-        or hashlib.sha256(
-            json.dumps(surface, sort_keys=True, separators=(',', ':')).encode()
-        ).hexdigest()
-        != config['surfaceRevision']
-    ):
-        raise ValueError('Stale front connection surface')
-    tags = surface['tags']
-    if (
-        surface['kind'] != 'roads'
-        or tags.get('highway') not in ('footway', 'path', 'pedestrian', 'service')
-        or tags.get('bridge')
-        or tags.get('tunnel')
-        or str(tags.get('layer', '0')) != '0'
-    ):
-        raise ValueError(
-            'Front connection requires an at-grade pedestrian or service surface'
-        )
-    if not config['sourceRefs'] or not set(config['sourceRefs']) <= source_ids:
-        raise ValueError('Unknown connection source')
-    if (
-        not isinstance(config['evidence'], dict)
-        or not config['evidence']
-        or not all(
-            isinstance(v, str) and v.strip() for v in config['evidence'].values()
-        )
-    ):
-        raise ValueError('Missing connection evidence')
-    for key, (lo, hi) in {
-        'meshStep': (0.5, 2),
-        'groundClearance': (0.04, 0.2),
-        'joinOverlap': (0.05, 0.3),
-        'roadContactDepth': (0.5, 2),
-        'roadContactSideMargin': (0.1, 1),
-    }.items():
-        if (
-            type(config[key]) not in (int, float)
-            or not math.isfinite(config[key])
-            or not lo <= config[key] <= hi
-        ):
-            raise ValueError('Invalid connection ' + key)
-    search = config['roadSearchDistance']
-    if (
-        not isinstance(search, list)
-        or len(search) != 2
-        or any(type(v) not in (int, float) or not math.isfinite(v) for v in search)
-        or not 0 < search[0] < search[1] <= 80
-    ):
-        raise ValueError('Invalid front road search')
+    require_at_grade_surface(
+        config,
+        surface,
+        ('footway', 'path', 'pedestrian', 'service'),
+        'Stale front connection surface',
+        'Front connection requires an at-grade pedestrian or service surface',
+    )
+    require_sources_and_evidence(
+        config, source_ids, 'Unknown connection source', 'Missing connection evidence'
+    )
+    require_number_ranges(
+        config,
+        {
+            'meshStep': (0.5, 2),
+            'groundClearance': (0.04, 0.2),
+            'joinOverlap': (0.05, 0.3),
+            'roadContactDepth': (0.5, 2),
+            'roadContactSideMargin': (0.1, 1),
+        },
+        'Invalid connection ',
+    )
+    search = require_search_range(config, 80, 'Invalid front road search')
     start = p['front']
     half = p['width'] / 2
     target = local_shape(surface_shape(surface), frame)
@@ -213,31 +187,14 @@ def derive_front_connection(config, buildings, surface, source_ids):
         or shape.intersection(target).area > 1e-5
     ):
         raise ValueError('Invalid front connection footprint')
-    for other in buildings:
-        if any(
-            area.intersection(Polygon(poly[0], poly[1:])).area > 1e-5
-            for poly in other['polygons']
-        ):
-            raise ValueError('Connection crosses a building')
-        stairs = other.get('form', {}).get('terracedStairs')
-        if stairs and area.intersection(Polygon(stairs['footprint'])).area > 1e-5:
-            raise ValueError('Connection overlaps terraced stairs')
-        for facade in other.get('form', {}).get('facades', []):
-            if (
-                'attachedGallery' in facade
-                and area.intersection(
-                    Polygon(facade['attachedGallery']['footprint'])
-                ).area
-                > 1e-5
-            ):
-                raise ValueError('Connection overlaps an attached gallery')
-        for e in other.get('form', {}).get('entrances', []):
-            for kind in ['attachedPortico', 'stairFlight']:
-                if (
-                    kind in e
-                    and area.intersection(Polygon(e[kind]['footprint'])).area > 1e-5
-                ):
-                    raise ValueError('Connection overlaps an entrance platform')
+    check_building_and_entry_clearances(
+        area,
+        buildings,
+        building_message='Connection crosses a building',
+        entry_message='Connection overlaps an entrance platform',
+        terrace_message='Connection overlaps terraced stairs',
+        gallery_message='Connection overlaps an attached gallery',
+    )
     return (
         {
             **copy.deepcopy(config),

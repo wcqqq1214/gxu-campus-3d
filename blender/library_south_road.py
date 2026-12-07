@@ -6,6 +6,8 @@ from bisect import bisect_right
 from functools import lru_cache
 from pathlib import Path
 
+from terrain_patch import smooth
+
 APPROACH = 'infra-approach-bocui-bridge'
 ROOT = Path(__file__).resolve().parents[1]
 # Surface decals keep the lift used for road paint elsewhere in the model.
@@ -28,11 +30,6 @@ def marking_spec():
     return json.loads((ROOT / 'data/library-south-road-profile.json').read_text())[
         'markings'
     ]
-
-
-def smooth(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3.0 - 2.0 * t)
 
 
 def correction(x, y):

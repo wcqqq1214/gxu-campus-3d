@@ -14,7 +14,6 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
@@ -37,6 +36,8 @@ from student_residences import IDS as RESIDENCE_IDS
 from student_residences import chunk_id as residence_chunk_id
 from student_water_tower import TOWER_ID
 from terrain_elevation import make_elevation
+from validate_helpers import object_bvh as mesh_tree
+from validate_helpers import point_tree, root_name
 from west_dorms import FINISHES
 
 
@@ -57,21 +58,6 @@ def component_vertices(obj, group):
         for v in obj.data.vertices
         if any(g.group == group.index for g in v.groups)
     ]
-
-
-def mesh_tree(obj):
-    return BVHTree.FromPolygons(
-        [obj.matrix_world @ v.co for v in obj.data.vertices],
-        [tuple(p.vertices) for p in obj.data.polygons],
-    )
-
-
-def point_tree(points):
-    kd = KDTree(len(points))
-    for i, point in enumerate(points):
-        kd.insert(point, i)
-    kd.balance()
-    return kd
 
 
 def vertex_tree(objects):
@@ -95,12 +81,6 @@ def check_neighbour_facade(building_id, kd, points):
         building_id,
         'missing exported facade',
     )
-
-
-def root_name(obj):
-    while obj.parent:
-        obj = obj.parent
-    return obj.name
 
 
 def hall_samples(b):

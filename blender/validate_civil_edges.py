@@ -5,51 +5,14 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from civil_forecourt_grade import load_grade
+from validate_helpers import layer_sampler as sampler
+from validate_helpers import parse_check_paths
 
-TARGET = next(
-    (
-        Path(a.split('=', 1)[1]).resolve()
-        for a in sys.argv
-        if a.startswith('--check-root=')
-    ),
-    ROOT,
-)
-REPORT = next(
-    (Path(a.split('=', 1)[1]).resolve() for a in sys.argv if a.startswith('--report=')),
-    ROOT / 'work/civil-edge-validation.json',
-)
-
-
-def sampler(layer):
-    trees = []
-    for o in bpy.context.scene.objects:
-        root = o
-        while root.parent:
-            root = root.parent
-        if o.type != 'MESH' or root.get('layer') != layer:
-            continue
-        o.data.calc_loop_triangles()
-        trees.append(
-            BVHTree.FromPolygons(
-                [o.matrix_world @ v.co for v in o.data.vertices],
-                [tuple(t.vertices) for t in o.data.loop_triangles],
-                all_triangles=True,
-            )
-        )
-
-    def sample(x, y):
-        hits = [
-            t.ray_cast(Vector((x, y, 100)), Vector((0, 0, -1)), 200)[0] for t in trees
-        ]
-        return max((h.z for h in hits if h is not None), default=None)
-
-    return sample
+TARGET, REPORT = parse_check_paths(ROOT, ROOT / 'work/civil-edge-validation.json')
 
 
 profiles = {

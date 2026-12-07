@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import bpy
@@ -10,6 +11,8 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_line_line_2d
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'blender'))
+from validate_helpers import load_gltf_objects, loop_triangle_bvhs, ray_cast_trees
 l = next(
     x
     for x in json.loads((ROOT / 'public/data/landmarks.json').read_text())
@@ -20,35 +23,12 @@ base = l['elevation'] + 0.24
 
 
 def check(objects, label):
-    trees = []
-    for obj in objects:
-        if obj.type != 'MESH':
-            continue
-        obj.data.calc_loop_triangles()
-        triangles = list(obj.data.loop_triangles)
-        trees.append(
-            (
-                BVHTree.FromPolygons(
-                    [obj.matrix_world @ v.co for v in obj.data.vertices],
-                    [tuple(t.vertices) for t in triangles],
-                    all_triangles=True,
-                ),
-                [
-                    re.sub(r'\.\d+$', '', obj.data.materials[t.material_index].name)
-                    for t in triangles
-                ],
-            )
-        )
+    trees = loop_triangle_bvhs(objects)
 
     def ray(x, y, z, direction, length):
-        found = []
-        for tree, mats in trees:
-            p, n, i, d = tree.ray_cast(
-                Vector((cx + x, cy + y, base + z)), Vector(direction), length
-            )
-            if p is not None:
-                found.append((d, p, mats[i]))
-        return min(found, key=lambda item: item[0]) if found else None
+        return ray_cast_trees(
+            trees, Vector((cx + x, cy + y, base + z)), direction, length
+        )
 
     for x in [-3, -2, -1, 1, 2, 3]:
         for z in [1, 2.5, 4.8]:
@@ -674,14 +654,10 @@ for name in ['base', 'new-east-gate']:
         name,
         'stone grain is not embedded',
     )
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / f'public/models/{name}.glb'))
-    bpy.context.view_layer.update()
-    objects = [
-        o
-        for o in bpy.context.scene.objects
-        if o.type == 'MESH' and o.get('landmark') == 'new-east-gate'
-    ]
+    objects = load_gltf_objects(
+        ROOT / f'public/models/{name}.glb',
+        lambda o: o.type == 'MESH' and o.get('landmark') == 'new-east-gate',
+    )
     assert objects, (name, 'missing exported landmark')
     report[name] = check(objects, name)
 for row in report.values():

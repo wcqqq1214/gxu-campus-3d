@@ -3,9 +3,14 @@
 import copy
 import math
 
-from shapely.geometry import Polygon, box
+from shapely.geometry import box
 
-from building_overrides import footprint_revision
+from site_validation import (
+    check_building_and_entry_clearances,
+    require_building,
+    require_number_ranges,
+    require_sources_and_evidence,
+)
 
 
 def derive_gallery_apron(config, buildings, source_ids):
@@ -26,9 +31,7 @@ def derive_gallery_apron(config, buildings, source_ids):
     }
     if set(config) != keys or config['type'] != 'gallery-apron':
         raise ValueError('Invalid gallery apron fields')
-    b = next((b for b in buildings if b['id'] == config['buildingId']), None)
-    if not b or footprint_revision(b) != config['footprintRevision']:
-        raise ValueError('Stale gallery building')
+    b = require_building(config, buildings, 'Stale gallery building')
     anchor = config['facade']
     if not isinstance(anchor, dict) or set(anchor) != {
         'polygon',
@@ -57,28 +60,22 @@ def derive_gallery_apron(config, buildings, source_ids):
     corridor = f['rule'].get('openCorridor', {})
     if corridor.get('firstLevel') != 0 or 'piers' not in corridor:
         raise ValueError('Gallery apron requires an open ground floor with piers')
-    if not config['sourceRefs'] or not set(config['sourceRefs']) <= source_ids:
-        raise ValueError('Unknown gallery apron source')
-    if (
-        not isinstance(config['evidence'], dict)
-        or not config['evidence']
-        or not all(
-            isinstance(v, str) and v.strip() for v in config['evidence'].values()
-        )
-    ):
-        raise ValueError('Missing gallery apron evidence')
-    for key, (lo, hi) in {
-        'apronDepth': (0.5, 2),
-        'gradingFeather': (1, 4),
-        'groundClearance': (0.04, 0.2),
-        'meshStep': (0.25, 1),
-    }.items():
-        if (
-            type(config[key]) not in (int, float)
-            or not math.isfinite(config[key])
-            or not lo <= config[key] <= hi
-        ):
-            raise ValueError('Invalid gallery apron ' + key)
+    require_sources_and_evidence(
+        config,
+        source_ids,
+        'Unknown gallery apron source',
+        'Missing gallery apron evidence',
+    )
+    require_number_ranges(
+        config,
+        {
+            'apronDepth': (0.5, 2),
+            'gradingFeather': (1, 4),
+            'groundClearance': (0.04, 0.2),
+            'meshStep': (0.25, 1),
+        },
+        'Invalid gallery apron ',
+    )
     half = math.dist(f['start'], f['end']) / 2 - corridor['endInset']
     end = config['apronDepth']
     feather = config['gradingFeather']
@@ -91,22 +88,15 @@ def derive_gallery_apron(config, buildings, source_ids):
     grading = world_shape(
         box(-half - feather, -depth, half + feather, end + feather), frame
     )
-    for other in buildings:
-        for poly in other['polygons']:
-            if area.intersection(Polygon(poly[0], poly[1:])).area > 1e-5:
-                raise ValueError('Gallery apron crosses a building')
-            if (
-                other['id'] != b['id']
-                and grading.intersection(Polygon(poly[0], poly[1:])).area > 1e-5
-            ):
-                raise ValueError('Gallery grading crosses another building')
-        for e in other.get('form', {}).get('entrances', []):
-            for kind in ('attachedPortico', 'stairFlight'):
-                if (
-                    kind in e
-                    and grading.intersection(Polygon(e[kind]['footprint'])).area > 1e-5
-                ):
-                    raise ValueError('Gallery grading overlaps an entrance')
+    check_building_and_entry_clearances(
+        grading,
+        buildings,
+        building_message='Gallery grading crosses another building',
+        entry_message='Gallery grading overlaps an entrance',
+        paving_area=area,
+        paving_building_message='Gallery apron crosses a building',
+        skip_building_id=b['id'],
+    )
     return (
         {
             **copy.deepcopy(config),

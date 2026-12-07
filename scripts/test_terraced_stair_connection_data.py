@@ -1,40 +1,27 @@
 """A stair apron joins the lower toe without creating an entrance identity."""
 
 import copy
-import hashlib
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
 from building_overrides import footprint_revision
+from data_test_helpers import (
+    find_site_override,
+    json_revision,
+    load_effective_surfaces,
+    read_public,
+)
 from front_connection_data import derive_front_connection
-from shore_data import effective_surfaces
 
 
 class TerracedStairConnectionTests(unittest.TestCase):
     def fixture(self):
-        root = Path(__file__).resolve().parents[1]
-        read = lambda n: json.loads((root / 'public/data' / f'{n}.json').read_text())
-        c = next(
-            c
-            for c in json.loads((root / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if c['id'] == 'civil-annex-stair-connection'
-        )
-        i, s, r = read('infrastructure'), read('surroundings'), read('campus-roads')
+        c = find_site_override(site_id='civil-annex-stair-connection')
         surface = next(
-            x
-            for x in effective_surfaces(
-                read('surfaces'),
-                [i['surfaceOverrides'], s['surfaceOverrides'], r['surfaceOverrides']],
-                set(i['replaceSurfaceIds']),
-            )
-            if x['id'] == c['surfaceId']
+            x for x in load_effective_surfaces() if x['id'] == c['surfaceId']
         )
-        return c, read('buildings'), surface, set(c['sourceRefs'])
+        return c, read_public('buildings'), surface, set(c['sourceRefs'])
 
     def test_full_toe_boundary_without_a_new_door_and_rotation(self):
         c, bs, s, refs = self.fixture()
@@ -71,9 +58,7 @@ class TerracedStairConnectionTests(unittest.TestCase):
         stairs['footprint'] = [rot(p) for p in stairs['footprint']]
         s['vertices'] = [rot(p) for p in s['vertices']]
         c['footprintRevision'] = footprint_revision(b)
-        c['surfaceRevision'] = hashlib.sha256(
-            json.dumps(s, sort_keys=True, separators=(',', ':')).encode()
-        ).hexdigest()
+        c['surfaceRevision'] = json_revision(s)
         self.assertAlmostEqual(
             derive_front_connection(c, [b], s, refs)[1].area, area.area, places=6
         )

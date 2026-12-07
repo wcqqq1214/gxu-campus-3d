@@ -15,11 +15,7 @@ import math
 from geometry import Mesh
 from shore_geometry import bounds, conform_edges, overlaps, triangles_into
 from site_geometry import mesh_triangles, split_convex
-
-
-def smooth(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3 - 2 * t)
+from terrain_patch import smooth
 
 
 def load_grade(root):

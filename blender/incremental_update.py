@@ -362,3 +362,412 @@ def staged_update(root, script):
         json.dumps(report, indent=2) + '\n'
     )
     print(json.dumps(report), flush=True)
+
+
+def parse_candidate_args(doc, *, allow_base_root=False):
+    parser = argparse.ArgumentParser(description=doc)
+    parser.add_argument('--output-root', type=Path, required=True)
+    if allow_base_root:
+        parser.add_argument(
+            '--base-root',
+            type=Path,
+            help='accepted candidate retaining other unpublished landmarks; candidate-only',
+        )
+    parser.add_argument('--publish', action='store_true')
+    args = parser.parse_args(
+        sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+    )
+    if allow_base_root and args.publish and args.base_root:
+        parser.error('--base-root is candidate-only; publish from a staged formal root')
+    return args
+
+
+def stage_candidate_copy(
+    root, target, *, base_root=None, extra_dirs=(), extra_files=()
+):
+    base = root if base_root is None else base_root
+    with publication_lock(base):
+        require_recovered(base)
+        before = snapshot(base)
+        copy_inputs(base, target, source_root=root)
+        for folder in extra_dirs:
+            shutil.copytree(root / folder, target / folder, dirs_exist_ok=True)
+        for name in extra_files:
+            shutil.copy2(root / name, target / name)
+        if snapshot(base) != before:
+            raise RuntimeError('Inputs changed during candidate copy')
+    (target / 'work/baseline.json').write_text(json.dumps(before))
+    return before
+
+
+def merge_source_refs(target, source_refs):
+    references = json.loads((target / 'public/data/sources.json').read_text())
+    fresh = {
+        item['id']: item
+        for item in json.loads((target / 'data/sources.json').read_text())
+        if item['id'] in source_refs
+    }
+    references['sources'] = [
+        fresh.pop(item['id'], item) for item in references['sources']
+    ] + list(fresh.values())
+    (target / 'public/data/sources.json').write_text(
+        json.dumps(references, ensure_ascii=False, indent=2) + '\n'
+    )
+
+
+def update_manifest_assets(target, manifest, assets):
+    for asset in assets:
+        raw = (target / 'public' / asset['url']).read_bytes()
+        asset.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+    (target / 'public/data/models.json').write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
+
+
+def run_blender_checks(target, checks):
+    import bpy
+
+    for label, script, extra in checks:
+        run_checked(
+            [
+                bpy.app.binary_path,
+                '-b',
+                '--factory-startup',
+                '--disable-autoexec',
+                '--python-exit-code',
+                '1',
+                '--python',
+                str(target / 'blender' / script),
+                '--',
+                *extra,
+            ],
+            target,
+            label,
+        )
+
+
+def run_node_tests(target, test_files, label='catalog-and-assets'):
+    run_checked(
+        [
+            os.environ.get('NODE_BIN', 'node'),
+            '--experimental-strip-types',
+            '--test',
+            *test_files,
+        ],
+        target,
+        label,
+    )
+
+
+def capture_object_pointers(exclude=()):
+    import bpy
+
+    excluded = set(exclude)
+    return {
+        obj.name: (obj.as_pointer(), obj.data.as_pointer() if obj.data else None)
+        for obj in bpy.context.scene.objects
+        if obj not in excluded
+    }
+
+
+def assert_pointers_unchanged(unchanged):
+    import bpy
+
+    assert all(
+        (
+            bpy.data.objects[name].as_pointer(),
+            bpy.data.objects[name].data.as_pointer()
+            if bpy.data.objects[name].data
+            else None,
+        )
+        == value
+        for name, value in unchanged.items()
+    )
+
+
+def export_and_splice_detail(
+    target,
+    key,
+    collection,
+    export_props,
+    high_mesh,
+    low_mesh,
+    detail_relpath,
+    base_tmp_relpath,
+):
+    import bpy
+    from detail_export import export_detail
+    from incremental_glb import splice_nodes, validate_retained
+
+    original = (target / 'public/models/base.glb').read_bytes()
+    base_tmp = target / base_tmp_relpath
+    for mesh, path in [(high_mesh, target / detail_relpath), (low_mesh, base_tmp)]:
+        obj = mesh.object(key, collection, export_props)
+        export_detail(obj, path)
+        data = obj.data
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.meshes.remove(data)
+    updated = splice_nodes(original, base_tmp.read_bytes(), {key})
+    validate_retained(original, updated, {key})
+    (target / 'public/models/base.glb').write_bytes(updated)
+    return updated
+
+
+def finalize_candidate(
+    root,
+    target,
+    before,
+    allowed,
+    report,
+    report_relpath,
+    *,
+    publish_flag=False,
+):
+    changed = [p for p, h in snapshot(target).items() if before.get(p) != h]
+    assert set(changed) <= allowed, changed
+    report['changedFiles'] = changed
+    (target / report_relpath).write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + '\n'
+    )
+    if publish_flag:
+        publish(root, target, before)
+    print(json.dumps(report, ensure_ascii=False), flush=True)
+
+
+def run_landmark_gate_update(
+    root,
+    doc,
+    *,
+    gate_id,
+    report_name,
+    validator_label,
+    validator_script,
+    node_tests,
+    allow_base_root=False,
+    extra_dirs=('app', 'components'),
+    extra_files=(),
+    base_tmp_name=None,
+):
+    import bpy
+    from campus_gates import campus_gate
+    from geometry import MATERIALS
+    from preserve_glb_geometry import mesh_nodes_by_name, unpack
+
+    args = parse_candidate_args(doc, allow_base_root=allow_base_root)
+    target = args.output_root.resolve()
+    base = args.base_root.resolve() if allow_base_root and args.base_root else root
+    before = stage_candidate_copy(
+        root,
+        target,
+        base_root=base,
+        extra_dirs=extra_dirs,
+        extra_files=extra_files,
+    )
+    catalog = json.loads((target / 'public/data/landmarks.json').read_text())
+    record = next(item for item in catalog if item['id'] == gate_id)
+    source = next(
+        item
+        for item in json.loads((target / 'data/landmarks.json').read_text())
+        if item['id'] == record['id']
+    )
+    record.update(source)
+    record['sourceRefs'] = ['osm', record['reference'], *record['additionalReferences']]
+    (target / 'public/data/landmarks.json').write_text(
+        json.dumps(catalog, ensure_ascii=False, separators=(',', ':'))
+    )
+    merge_source_refs(target, record['sourceRefs'])
+
+    bpy.ops.wm.open_mainfile(filepath=str(target / 'blender/gxu-campus.blend'))
+    (old,) = [
+        obj for obj in bpy.context.scene.objects if obj.get('landmark') == record['id']
+    ]
+    MATERIALS[:] = list(bpy.data.materials)
+    colors = {material.name: i for i, material in enumerate(MATERIALS)}
+    collection = old.users_collection[0]
+    properties = dict(old.items())
+    name = old.name
+    unchanged = capture_object_pointers(exclude={old})
+    high = campus_gate(record, record['elevation'], colors, True)
+    low = campus_gate(record, record['elevation'], colors, False)
+    key = 'landmark-' + gate_id
+    original = (target / 'public/models/base.glb').read_bytes()
+    export_props = dict(mesh_nodes_by_name(unpack(original)[0])[key].get('extras', {}))
+    export_and_splice_detail(
+        target,
+        key,
+        collection,
+        export_props,
+        high,
+        low,
+        f'public/models/{gate_id}.glb',
+        f'work/{base_tmp_name or gate_id + "-base.glb"}',
+    )
+    old_mesh = old.data
+    bpy.data.objects.remove(old, do_unlink=True)
+    if not old_mesh.users:
+        bpy.data.meshes.remove(old_mesh)
+    high.object(
+        name,
+        collection,
+        {**properties, 'modelingBasis': 'photo', 'reference': record['reference']},
+    )
+    assert_pointers_unchanged(unchanged)
+    bpy.ops.wm.save_as_mainfile(
+        filepath=str(target / 'blender/gxu-campus.blend'), compress=True
+    )
+    manifest = json.loads((target / 'public/data/models.json').read_text())
+    update_manifest_assets(
+        target,
+        manifest,
+        [
+            manifest['base'],
+            next(item for item in manifest['landmarks'] if item['id'] == record['id']),
+        ],
+    )
+    run_blender_checks(
+        target,
+        [
+            (
+                'source-retention',
+                'validate_incremental_source.py',
+                [f'--baseline-root={base}', f'--update-kind={gate_id}'],
+            ),
+            (validator_label, validator_script, []),
+        ],
+    )
+    run_node_tests(target, node_tests)
+    allowed = {
+        'blender/gxu-campus.blend',
+        'public/models/base.glb',
+        f'public/models/{gate_id}.glb',
+        'public/data/models.json',
+        'public/data/landmarks.json',
+        'public/data/sources.json',
+    }
+    report = {
+        'passed': True,
+        'retainedSourceObjects': len(unchanged),
+        'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
+    }
+    finalize_candidate(
+        root,
+        target,
+        before,
+        allowed,
+        report,
+        f'work/{report_name}',
+        publish_flag=args.publish,
+    )
+
+
+def run_base_only_build(root):
+    script = root / 'blender/build_campus.py'
+    namespace = {'__file__': str(script), '__name__': '__main__'}
+    sys.argv.append('--base-only')
+    try:
+        exec(compile(script.read_text(), str(script), 'exec'), namespace)
+    except SystemExit as exc:
+        if exc.code not in (0, None):
+            raise
+    return namespace
+
+
+def sync_source_surface_layers(base_meshes, *, include_shore_terrain=False):
+    from low_planting import sync_source_low_planting
+    from paving_geometry import sync_source_pavings
+    from shore_geometry import sync_source_shores
+    from site_geometry import sync_source_sites
+
+    sync_source_pavings(base_meshes)
+    sync_source_sites(base_meshes)
+    if include_shore_terrain:
+        sync_source_shores(base_meshes, include_terrain=True)
+    else:
+        sync_source_shores(base_meshes)
+    sync_source_low_planting(base_meshes)
+
+
+def replace_blend_object(old, mesh, *, name=None, props=None, compact=False):
+    import bpy
+    from huicui import compact_source
+
+    target_name = old.name if name is None else name
+    target_props = dict(old.items()) if props is None else props
+    collection = old.users_collection[0]
+    old_mesh = old.data
+    bpy.data.objects.remove(old, do_unlink=True)
+    if old_mesh and old_mesh.users == 0:
+        bpy.data.meshes.remove(old_mesh)
+    obj = mesh.object(target_name, collection, target_props)
+    if compact:
+        compact_source(obj)
+    return obj
+
+
+def update_tree_survivors(survivors, trees, tree_rotation):
+    for obj, index in survivors:
+        obj.name = f'树木示意-{index:04}'
+        obj.rotation_euler.z = tree_rotation(*trees[index][:2])
+        obj.location.z = trees[index][4]
+
+
+def sync_source_trees(trees, tree_rotation, temp_prefix):
+    import bpy
+    from mathutils.kdtree import KDTree
+
+    kd = KDTree(len(trees))
+    for i, tree in enumerate(trees):
+        kd.insert((tree[0], tree[1], 0), i)
+    kd.balance()
+    survivors = []
+    for obj in list(bpy.data.objects):
+        if not obj.name.startswith('树木示意-'):
+            continue
+        _, index, distance = kd.find((obj.location.x, obj.location.y, 0))
+        if distance > 0.02:
+            bpy.data.objects.remove(obj, do_unlink=True)
+        else:
+            obj.name = temp_prefix + str(index)
+            survivors.append((obj, index))
+    update_tree_survivors(survivors, trees, tree_rotation)
+    assert len(survivors) == len(trees)
+
+
+def draco_node_signature(doc, binary, node):
+    result = []
+    for primitive in doc['meshes'][node['mesh']]['primitives']:
+        view = doc['bufferViews'][
+            primitive['extensions']['KHR_draco_mesh_compression']['bufferView']
+        ]
+        start = view.get('byteOffset', 0)
+        result.append(
+            (
+                doc['materials'][primitive['material']]['name'],
+                hashlib.sha256(
+                    binary[start : start + view['byteLength']]
+                ).hexdigest(),
+            )
+        )
+    return result
+
+
+def diff_base_glb_nodes(previous_bytes, current_bytes, selected):
+    from preserve_glb_geometry import mesh_nodes_by_name, unpack
+
+    a, ab = unpack(previous_bytes)
+    c, cb = unpack(current_bytes)
+    old_nodes = mesh_nodes_by_name(a)
+    new_nodes = mesh_nodes_by_name(c)
+    changed, retained, removed = [], [], []
+    for name, node in old_nodes.items():
+        other = new_nodes.get(name)
+        if other is None:
+            assert name in selected, name
+            removed.append(name)
+            continue
+        if draco_node_signature(a, ab, node) != draco_node_signature(c, cb, other):
+            changed.append(name)
+        else:
+            retained.append(name)
+    assert set(changed) <= selected, changed
+    return changed, retained, removed, sorted(set(new_nodes) - set(old_nodes))

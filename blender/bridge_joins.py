@@ -8,6 +8,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from geometry import Mesh
+from terrain_patch import smooth
 
 
 def bridge_join_mesh(data, C, elevation, terrain):
@@ -28,10 +29,6 @@ def bridge_join_mesh(data, C, elevation, terrain):
     rlen = [0]
     for a, b in zip(ramp, ramp[1:]):
         rlen.append(rlen[-1] + math.dist(a[:2], b[:2]))
-
-    def smooth(t):
-        t = max(0, min(1, t))
-        return t * t * (3 - 2 * t)
 
     @lru_cache(None)
     def level(x, y, material):

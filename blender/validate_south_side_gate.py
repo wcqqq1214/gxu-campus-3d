@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'blender'))
 from tree_mesh_audit import check_meshes, snapshot
+from validate_helpers import load_gltf_objects, loop_triangle_bvhs, ray_cast_trees
 
 
 def single_gate(rows):
@@ -35,33 +36,12 @@ base = record['elevation'] + 0.24
 
 def check(objects, label):
     assert len(objects) == 1, (label, 'expected one south-side landmark', objects)
-    trees = []
-    for obj in objects:
-        obj.data.calc_loop_triangles()
-        triangles = list(obj.data.loop_triangles)
-        trees.append(
-            (
-                BVHTree.FromPolygons(
-                    [obj.matrix_world @ v.co for v in obj.data.vertices],
-                    [tuple(t.vertices) for t in triangles],
-                    all_triangles=True,
-                ),
-                [
-                    re.sub(r'\.\d+$', '', obj.data.materials[t.material_index].name)
-                    for t in triangles
-                ],
-            )
-        )
+    trees = loop_triangle_bvhs(objects)
 
     def ray(x, y, z, direction, length):
-        found = []
-        for tree, mats in trees:
-            p, n, i, d = tree.ray_cast(
-                Vector((cx + x, cy + y, base + z)), Vector(direction), length
-            )
-            if p is not None:
-                found.append((d, p, mats[i]))
-        return min(found, key=lambda item: item[0]) if found else None
+        return ray_cast_trees(
+            trees, Vector((cx + x, cy + y, base + z)), direction, length
+        )
 
     # Check clearances above and below the photographed lowered arm separately.
     # The east opening is intentionally crossed only at the arm's actual height.
@@ -162,6 +142,7 @@ def check(objects, label):
         'unexpected ceremonial-gate material',
         materials,
     )
+    obj = objects[0]
     points = [obj.matrix_world @ v.co for v in obj.data.vertices]
     lo = [min(p[i] for p in points) for i in range(3)]
     hi = [max(p[i] for p in points) for i in range(3)]
@@ -172,7 +153,7 @@ def check(objects, label):
     )
     return {
         'materials': sorted(materials),
-        'triangles': len(triangles),
+        'triangles': len(obj.data.loop_triangles),
         'dimensionsMetres': size,
         'boundsBlenderMetres': [lo, hi],
     }
@@ -288,14 +269,10 @@ for name in ['base', 'south-side-gate']:
     if name == record['id']:
         assert len(doc['nodes']) == 1
     assert 'KHR_draco_mesh_compression' in doc.get('extensionsRequired', [])
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / f'public/models/{name}.glb'))
-    bpy.context.view_layer.update()
-    objects = [
-        o
-        for o in bpy.context.scene.objects
-        if o.type == 'MESH' and o.get('landmark') == record['id']
-    ]
+    objects = load_gltf_objects(
+        ROOT / f'public/models/{name}.glb',
+        lambda o: o.type == 'MESH' and o.get('landmark') == record['id'],
+    )
     report[name] = check(objects, name)
     gate_meshes.append((name, snapshot(objects[0])))
 

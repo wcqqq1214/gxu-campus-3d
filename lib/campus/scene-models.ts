@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { asset, modelUrl, type BasePrefetch } from './boot.ts';
-import { batchDetailModel } from './campus-batching.ts';
+import {
+  batchDetailModel,
+  batchSportsSurfaces,
+  batchStaticRoadSurfaces,
+} from './campus-batching.ts';
 import type { createContextStyle } from './context-style.ts';
 import { pruneGroundTriangles } from './ground-triangles.ts';
 import type { createNightStyle } from './night.ts';
 import type { createPalette } from './palette.ts';
 import { disposeObject } from './resources.ts';
-import { batchStaticRoadSurfaces } from './road-batching.ts';
-import { batchSportsSurfaces } from './sports-batching.ts';
 import { fetchModel, type StreamAsset } from './streaming.ts';
 import type { Landmark, Preset } from './types.ts';
 

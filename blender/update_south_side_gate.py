@@ -1,12 +1,9 @@
 """Build a bounded south-side-gate candidate; --publish installs it after validation."""
 
-import argparse
 import gzip
-import hashlib
 import json
 import math
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -16,16 +13,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 from campus_gates import campus_gate
-from detail_export import export_detail
 from geometry import MATERIALS
-from incremental_glb import splice_nodes, validate_retained
 from incremental_update import (
-    copy_inputs,
-    publication_lock,
-    publish,
-    require_recovered,
+    assert_pointers_unchanged,
+    capture_object_pointers,
+    export_and_splice_detail,
+    finalize_candidate,
+    merge_source_refs,
+    parse_candidate_args,
+    run_blender_checks,
     run_checked,
-    snapshot,
+    run_node_tests,
+    stage_candidate_copy,
+    update_manifest_assets,
 )
 from low_planting_contract import load_prepared
 from terrain_elevation import make_elevation
@@ -155,24 +155,14 @@ def remove_reserved_instances(hits, target):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output-root', type=Path, required=True)
-    parser.add_argument('--publish', action='store_true')
-    args = parser.parse_args(
-        sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
-    )
+    args = parse_candidate_args(__doc__)
     target = args.output_root.resolve()
-    with publication_lock(ROOT):
-        require_recovered(ROOT)
-        before = snapshot(ROOT)
-        copy_inputs(ROOT, target)
-        for folder in ['app', 'components', 'hooks']:
-            shutil.copytree(ROOT / folder, target / folder, dirs_exist_ok=True)
-        for name in ['index.html', 'vite.config.ts', 'tsconfig.json']:
-            shutil.copy2(ROOT / name, target / name)
-        if snapshot(ROOT) != before:
-            raise RuntimeError('Inputs changed during candidate copy')
-    (target / 'work/baseline.json').write_text(json.dumps(before))
+    before = stage_candidate_copy(
+        ROOT,
+        target,
+        extra_dirs=('app', 'components', 'hooks'),
+        extra_files=('index.html', 'vite.config.ts', 'tsconfig.json'),
+    )
 
     # Validate the copied inputs before changing any landmark context. A stale
     # baseline must never acquire a fresh revision through this update.
@@ -219,18 +209,7 @@ def main():
         json.dumps(catalog, ensure_ascii=False, separators=(',', ':'))
     )
 
-    references = json.loads((target / 'public/data/sources.json').read_text())
-    fresh = {
-        s['id']: s
-        for s in json.loads((target / 'data/sources.json').read_text())
-        if s['id'] in record['sourceRefs']
-    }
-    references['sources'] = [
-        fresh.pop(s['id'], s) for s in references['sources']
-    ] + list(fresh.values())
-    (target / 'public/data/sources.json').write_text(
-        json.dumps(references, ensure_ascii=False, indent=2) + '\n'
-    )
+    merge_source_refs(target, record['sourceRefs'])
 
     geography_path = target / 'public/data/geography.geojson'
     geography = json.loads(geography_path.read_text())
@@ -301,29 +280,21 @@ def main():
     C = {m.name: i for i, m in enumerate(MATERIALS)}
     collection = bpy.data.collections.get('校园建筑 · 可编辑')
     assert collection is not None
-    unchanged = {
-        o.name: (o.as_pointer(), o.data.as_pointer() if o.data else None)
-        for o in bpy.context.scene.objects
-    }
+    unchanged = capture_object_pointers()
     high = campus_gate(record, record['elevation'], C, True)
     low = campus_gate(record, record['elevation'], C, False)
     key = 'landmark-south-side-gate'
-    original = (target / 'public/models/base.glb').read_bytes()
     export_props = {'landmark': record['id'], 'layer': 'buildings', 'zone': 'west'}
-    for mesh, path in [
-        (high, target / 'public/models/south-side-gate.glb'),
-        (low, target / 'work/south-side-base.glb'),
-    ]:
-        obj = mesh.object(key, collection, export_props)
-        export_detail(obj, path)
-        data = obj.data
-        bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.meshes.remove(data)
-    updated = splice_nodes(
-        original, (target / 'work/south-side-base.glb').read_bytes(), {key}
+    export_and_splice_detail(
+        target,
+        key,
+        collection,
+        export_props,
+        high,
+        low,
+        'public/models/south-side-gate.glb',
+        'work/south-side-base.glb',
     )
-    validate_retained(original, updated, {key})
-    (target / 'public/models/base.glb').write_bytes(updated)
     high.object(
         record['name'],
         collection,
@@ -336,14 +307,7 @@ def main():
             'reference': record['reference'],
         },
     )
-    assert all(
-        (
-            bpy.data.objects[k].as_pointer(),
-            bpy.data.objects[k].data.as_pointer() if bpy.data.objects[k].data else None,
-        )
-        == v
-        for k, v in unchanged.items()
-    )
+    assert_pointers_unchanged(unchanged)
     bpy.ops.wm.save_as_mainfile(
         filepath=str(target / 'blender/gxu-campus.blend'), compress=True
     )
@@ -356,56 +320,33 @@ def main():
     manifest['treePriorityPositions'] = priority_positions(zones, trees)
     entry = {'id': record['id'], 'url': 'models/south-side-gate.glb'}
     replace_gate_entry(manifest['landmarks'], entry, after='west-gate')
-    for asset in [manifest['base'], entry]:
-        raw = (target / 'public' / asset['url']).read_bytes()
-        asset.update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    (target / 'public/data/models.json').write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2)
-    )
+    update_manifest_assets(target, manifest, [manifest['base'], entry])
 
-    for label, script, extra in [
-        (
-            'source-retention',
-            'validate_incremental_source.py',
-            [f'--baseline-root={retention_root}', '--update-kind=south-side-gate'],
-        ),
-        (
-            'south-side-geometry',
-            'validate_south_side_gate.py',
-            [f'--tree-baseline-root={ROOT}'],
-        ),
-    ]:
-        run_checked(
-            [
-                bpy.app.binary_path,
-                '-b',
-                '--factory-startup',
-                '--disable-autoexec',
-                '--python-exit-code',
-                '1',
-                '--python',
-                str(target / 'blender' / script),
-                '--',
-                *extra,
-            ],
-            target,
-            label,
-        )
-    run_checked(
+    run_blender_checks(
+        target,
         [
-            os.environ.get('NODE_BIN', 'node'),
-            '--experimental-strip-types',
-            '--test',
+            (
+                'source-retention',
+                'validate_incremental_source.py',
+                [f'--baseline-root={retention_root}', '--update-kind=south-side-gate'],
+            ),
+            (
+                'south-side-geometry',
+                'validate_south_side_gate.py',
+                [f'--tree-baseline-root={ROOT}'],
+            ),
+        ],
+    )
+    run_node_tests(
+        target,
+        [
             'scripts/test-campus.mjs',
             'scripts/test-sources.mjs',
             'scripts/test-i18n.mjs',
             'scripts/test-share.mjs',
             'scripts/test-camera.mjs',
         ],
-        target,
-        'catalog-and-assets',
     )
-    changed = [p for p, h in snapshot(target).items() if before.get(p) != h]
     allowed = {
         'blender/gxu-campus.blend',
         'public/models/base.glb',
@@ -419,22 +360,23 @@ def main():
         'public/data/vegetation.json',
         'public/data/vegetation-zones.json',
     }
-    assert set(changed) <= allowed, changed
     report = {
         'passed': True,
-        'changedFiles': changed,
         'retainedSourceObjects': len(unchanged),
         'lowPlanting': planting_check,
         'vegetation': tree_check,
         'elevation': record['elevation'],
         'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     }
-    (target / 'work/south-side-update.json').write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + '\n'
+    finalize_candidate(
+        ROOT,
+        target,
+        before,
+        allowed,
+        report,
+        'work/south-side-update.json',
+        publish_flag=args.publish,
     )
-    if args.publish:
-        publish(ROOT, target, before)
-    print(json.dumps(report, ensure_ascii=False), flush=True)
 
 
 if __name__ == '__main__':

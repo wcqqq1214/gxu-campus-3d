@@ -15,19 +15,10 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 R = Path(__file__).resolve().parents[1]
-P = next(
-    (
-        Path(a.split('=', 1)[1]).resolve()
-        for a in sys.argv
-        if a.startswith('--check-root=')
-    ),
-    R,
-)
-REPORT = next(
-    (Path(a.split('=', 1)[1]).resolve() for a in sys.argv if a.startswith('--report=')),
-    R / 'work/materials-entry-geometry.json',
-)
 sys.path.insert(0, str(R / 'blender'))
+from validate_helpers import parse_check_paths, ray_cast_trees
+
+P, REPORT = parse_check_paths(R, R / 'work/materials-entry-geometry.json')
 bs = json.loads((P / 'public/data/buildings.json').read_text())
 b = next(b for b in bs if b['id'] == 'relation/11564999')
 e = b['form']['entrances'][0]
@@ -83,12 +74,7 @@ def trees(objects, *, upward_only=False):
 
 
 def ray(ts, start, direction, distance):
-    hits = []
-    for tree, mats in ts:
-        pos, normal, index, dist = tree.ray_cast(start, direction, distance)
-        if pos is not None:
-            hits.append((dist, pos, normal, mats[index]))
-    return min(hits, key=lambda x: x[0], default=None)
+    return ray_cast_trees(ts, start, direction, distance, with_normal=True)
 
 
 def parking_joint_alignment(objects):

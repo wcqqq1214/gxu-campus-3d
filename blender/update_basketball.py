@@ -18,8 +18,17 @@ from basketball import bank_paving, court_model
 from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
 from incremental_materials import material_records, restore_materials
-from incremental_update import check_blend_growth
+from incremental_update import (
+    check_blend_growth,
+    diff_base_glb_nodes,
+    replace_blend_object,
+    run_base_only_build,
+    sync_source_surface_layers,
+    sync_source_trees,
+    update_manifest_assets,
+)
 from liangfeng_bed import AUXILIARY_LAYERS
+from preserve_glb_geometry import mesh_nodes_by_name, unpack
 
 previous_blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
 previous_base = (ROOT / 'public/models/base.glb').read_bytes()
@@ -27,15 +36,7 @@ before = {
     p.name: hashlib.sha256(p.read_bytes()).hexdigest()
     for p in (ROOT / 'public/models').glob('*.glb')
 }
-script = ROOT / 'blender/build_campus.py'
-ns = {'__file__': str(script), '__name__': '__main__'}
-sys.argv.append('--base-only')
-try:
-    exec(compile(script.read_text(), str(script), 'exec'), ns)
-except SystemExit as e:
-    if e.code not in (0, None):
-        raise
-from preserve_glb_geometry import mesh_nodes_by_name, unpack
+ns = run_base_only_build(ROOT)
 
 path = ROOT / 'public/models/base.glb'
 generated = path.read_bytes()
@@ -52,11 +53,8 @@ selected = {'terrain', 'roads', 'sports', 'green', 'water', *AUXILIARY_LAYERS} |
 path.write_bytes(splice_nodes(previous_base, generated, selected))
 validate_retained(previous_base, path.read_bytes(), selected)
 manifest = json.loads((ROOT / 'public/data/models.json').read_text())
-blob = (ROOT / 'public/models/base.glb').read_bytes()
-manifest['base'].update(bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest())
-(ROOT / 'public/data/models.json').write_text(
-    json.dumps(manifest, ensure_ascii=False, indent=2)
-)
+update_manifest_assets(ROOT, manifest, [manifest['base']])
+
 records = material_records(MATERIALS)
 bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
 MATERIALS[:] = restore_materials(records)
@@ -67,17 +65,13 @@ for key, oldname, layer in [
     ('water', 'water', 'water'),
     ('sports', '其他运动场地', 'sports'),
 ]:
-    old = bpy.data.objects[oldname]
-    mesh = old.data
-    bpy.data.objects.remove(old, do_unlink=True)
-    bpy.data.meshes.remove(mesh)
-    source = ns['base'][key].object(oldname, collection, {'layer': layer})
-    if key in ('roads', 'sports'):
-        # Generated sheets repeat each corner per face; welding keeps the
-        # editable source inside the bounded growth contract.
-        from huicui import compact_source
-
-        compact_source(source)
+    replace_blend_object(
+        bpy.data.objects[oldname],
+        ns['base'][key],
+        name=oldname,
+        props={'layer': layer},
+        compact=key in ('roads', 'sports'),
+    )
 for old in list(bpy.data.objects):
     if old.get('basketballCourt') or old.get('basketballBank'):
         mesh = old.data
@@ -105,39 +99,8 @@ for court in ns['basketball']['courts']:
     from huicui import compact_source
 
     compact_source(obj)
-from paving_geometry import sync_source_pavings
-
-sync_source_pavings(ns['base'])
-from site_geometry import sync_source_sites
-
-sync_source_sites(ns['base'])
-from shore_geometry import sync_source_shores
-
-sync_source_shores(ns['base'])
-from low_planting import sync_source_low_planting
-
-sync_source_low_planting(ns['base'])
-from mathutils.kdtree import KDTree
-
-kd = KDTree(len(ns['trees']))
-for i, t in enumerate(ns['trees']):
-    kd.insert((t[0], t[1], 0), i)
-kd.balance()
-survivors = []
-for o in list(bpy.data.objects):
-    if not o.name.startswith('树木示意-'):
-        continue
-    co, index, distance = kd.find((o.location.x, o.location.y, 0))
-    if distance > 0.02:
-        bpy.data.objects.remove(o, do_unlink=True)
-    else:
-        o.name = 'court-tree-temp-' + str(index)
-        survivors.append((o, index))
-for o, i in survivors:
-    o.name = f'树木示意-{i:04}'
-    o.rotation_euler.z = ns['tree_rotation'](*ns['trees'][i][:2])
-    o.location.z = ns['trees'][i][4]
-assert len(survivors) == len(ns['trees'])
+sync_source_surface_layers(ns['base'])
+sync_source_trees(ns['trees'], ns['tree_rotation'], 'court-tree-temp-')
 bpy.ops.wm.save_as_mainfile(
     filepath=str(ROOT / 'blender/gxu-campus.blend'), compress=True
 )
@@ -145,43 +108,10 @@ print('Basketball updated in editable source and base GLB', flush=True)
 
 blend_bytes = (ROOT / 'blender/gxu-campus.blend').stat().st_size
 check_blend_growth(previous_blend_bytes, blend_bytes)
-a, ab = unpack(previous_base)
-c, cb = unpack((ROOT / 'public/models/base.glb').read_bytes())
-
-
-def signature(doc, binary, node):
-    result = []
-    for p in doc['meshes'][node['mesh']]['primitives']:
-        v = doc['bufferViews'][
-            p['extensions']['KHR_draco_mesh_compression']['bufferView']
-        ]
-        start = v.get('byteOffset', 0)
-        result.append(
-            (
-                doc['materials'][p['material']]['name'],
-                hashlib.sha256(binary[start : start + v['byteLength']]).hexdigest(),
-            )
-        )
-    return result
-
-
-changed = []
-retained = []
-removed = []
-old_nodes = mesh_nodes_by_name(a)
-new_nodes = mesh_nodes_by_name(c)
-for name, node in old_nodes.items():
-    other = new_nodes.get(name)
-    if other is None:
-        assert name in selected, name
-        removed.append(name)
-        continue
-    if signature(a, ab, node) != signature(c, cb, other):
-        changed.append(name)
-    else:
-        retained.append(name)
+changed, retained, removed, new_nodes = diff_base_glb_nodes(
+    previous_base, path.read_bytes(), selected
+)
 bank_ids = {b['id'] for b in ns['basketball']['banks']}
-assert set(changed) <= selected, changed
 assert all(
     hashlib.sha256((ROOT / 'public/models' / n).read_bytes()).hexdigest() == h
     for n, h in before.items()
@@ -191,7 +121,7 @@ report = {
     'removedNodes': removed,
     'changedExistingNodes': changed,
     'preservedNodeCount': len(retained),
-    'newNodes': sorted(set(new_nodes) - set(old_nodes)),
+    'newNodes': new_nodes,
     'method': 'Exact Draco primitive bytes; logical names ignore only Blender numeric suffixes, ambiguous names rejected; all unrelated GLBs retained',
     'initialBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     'blendBaselineBytes': previous_blend_bytes,

@@ -162,7 +162,7 @@ const schools = {
   ],
 };
 
-export interface CollegeVenue {
+interface CollegeVenue {
   zh: string;
   en: string;
   schools: (keyof typeof schools)[];

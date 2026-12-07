@@ -51,7 +51,7 @@ export interface BaseBatchController {
 }
 
 /** Inject per-vertex roughness/metalness (`vec2 campusRM`) into a MeshStandardMaterial. */
-export function applyPbrVertexAttributes(
+function applyPbrVertexAttributes(
   material: THREE.MeshStandardMaterial,
 ) {
   const previousCompile = Object.getOwnPropertyDescriptor(
@@ -109,9 +109,12 @@ function hasCustomCompile(m: THREE.MeshStandardMaterial) {
   return Object.hasOwn(m, 'onBeforeCompile');
 }
 
-function attributeSignature(geometry: THREE.BufferGeometry) {
+function attributeSignature(
+  geometry: THREE.BufferGeometry,
+  ignoreWindowLight = true,
+) {
   return Object.entries(geometry.attributes)
-    .filter(([name]) => name !== 'windowLight')
+    .filter(([name]) => !ignoreWindowLight || name !== 'windowLight')
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, attr]) => {
       const a = attr as THREE.BufferAttribute;
@@ -333,6 +336,25 @@ function retireMeshes(meshes: THREE.Mesh[], retainedRoot: THREE.Object3D) {
   disposeObject(retired, [retainedRoot]);
 }
 
+function copyMeshRenderProps(
+  target: THREE.Object3D,
+  source: THREE.Object3D,
+  copyTransform = false,
+) {
+  if (copyTransform) {
+    target.position.copy(source.position);
+    target.quaternion.copy(source.quaternion);
+    target.scale.copy(source.scale);
+    target.matrix.copy(source.matrix);
+    target.matrixAutoUpdate = source.matrixAutoUpdate;
+  }
+  target.layers.mask = source.layers.mask;
+  target.renderOrder = source.renderOrder;
+  target.castShadow = source.castShadow;
+  target.receiveShadow = source.receiveShadow;
+  target.frustumCulled = source.frustumCulled;
+}
+
 function ownerLayer(owner: THREE.Object3D) {
   let node: THREE.Object3D | null = owner;
   while (node) {
@@ -457,11 +479,8 @@ export async function batchBaseCampus(
     );
     batch.name = `base-batch-${bucket.layer}-${createdBatches.length}`;
     batch.userData.layer = bucket.layer;
+    copyMeshRenderProps(batch, first);
     batch.perObjectFrustumCulled = true;
-    batch.castShadow = first.castShadow;
-    batch.receiveShadow = first.receiveShadow;
-    batch.renderOrder = first.renderOrder;
-    batch.layers.mask = first.layers.mask;
 
     for (const { owner, geom } of ownerGeometries) {
       const gid = batch.addGeometry(geom);
@@ -560,11 +579,7 @@ export function batchDetailModel(
     const material = createBucketMaterial(bucket.kind, first);
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `${root.name || 'detail'}-batch-${batches}`;
-    mesh.layers.mask = first.layers.mask;
-    mesh.renderOrder = first.renderOrder;
-    mesh.castShadow = first.castShadow;
-    mesh.receiveShadow = first.receiveShadow;
-    mesh.frustumCulled = first.frustumCulled;
+    copyMeshRenderProps(mesh, first);
     if (bucket.kind === 'solid-glass') nightStyle.apply(mesh, night());
 
     root.add(mesh);
@@ -574,4 +589,203 @@ export function batchDetailModel(
   }
 
   return { batches, removedDraws };
+}
+
+const SPORTS_TRACK_SURFACES = new Set([
+  'track',
+  'trackAlt',
+  'trackApron',
+  'fieldGreen',
+  'fieldStripe',
+  'goalNet',
+  'seatYellow',
+]);
+const SPORTS_COURT_SURFACES = new Set(['courtGreen', 'courtKey', 'goalNet']);
+const SPORTS_NODES = new Map([
+  ['sports-east-track', SPORTS_TRACK_SURFACES],
+  ['sports-west-track', SPORTS_TRACK_SURFACES],
+  ['basketball-bank-897194442', SPORTS_COURT_SURFACES],
+  ['basketball-bank-east', SPORTS_COURT_SURFACES],
+]);
+const STATIC_ROAD_NAME =
+  /^(roads(?:[._]?\d+)?|infra-approach-.+|paving-.+|site-.+)$/;
+
+function sportsSignature(mesh: THREE.Mesh, surfaces: Set<string>): string | null {
+  const material = mesh.material;
+  const geometry = mesh.geometry;
+  if (
+    mesh instanceof THREE.SkinnedMesh ||
+    mesh instanceof THREE.InstancedMesh ||
+    !(material instanceof THREE.MeshStandardMaterial) ||
+    !surfaces.has(material.name) ||
+    material.vertexColors ||
+    material.transparent ||
+    material.opacity !== 1 ||
+    !mesh.visible ||
+    mesh.children.length ||
+    geometry.hasAttribute('color') ||
+    Object.keys(geometry.morphAttributes).length ||
+    geometry.groups.length ||
+    geometry.drawRange.start !== 0 ||
+    geometry.drawRange.count !== Infinity ||
+    Object.values(material).some((value) => value instanceof THREE.Texture)
+  )
+    return null;
+  // Material colour is baked as linear RGB; every other serialized property must match.
+  const properties: Record<string, unknown> = { ...material.toJSON() };
+  delete properties.uuid;
+  delete properties.name;
+  delete properties.color;
+  delete properties.metadata;
+  if (mesh.matrixAutoUpdate) mesh.updateMatrix();
+  return JSON.stringify({
+    material: properties,
+    matrix: mesh.matrix.elements,
+    layers: mesh.layers.mask,
+    order: mesh.renderOrder,
+    castShadow: mesh.castShadow,
+    receiveShadow: mesh.receiveShadow,
+    frustumCulled: mesh.frustumCulled,
+  });
+}
+
+/** Merge compatible colour variants within each named sports node, preserving its layer. */
+export function batchSportsSurfaces(root: THREE.Object3D) {
+  const stats = { batches: 0, removedDraws: 0, colourBytes: 0 };
+  const parents: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (SPORTS_NODES.has(object.name)) parents.push(object);
+  });
+  for (const parent of parents) {
+    const buckets = new Map<string, THREE.Mesh[]>();
+    for (const child of parent.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const key = sportsSignature(child, SPORTS_NODES.get(parent.name)!);
+      if (key === null) continue;
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(child);
+      buckets.set(key, bucket);
+    }
+    for (const meshes of buckets.values()) {
+      if (meshes.length < 2) continue;
+      const inputs = meshes.map((mesh) => {
+        const geometry = mesh.geometry.clone();
+        const colour = (mesh.material as THREE.MeshStandardMaterial).color;
+        const count = geometry.getAttribute('position').count;
+        const rgb = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          rgb[i * 3] = colour.r;
+          rgb[i * 3 + 1] = colour.g;
+          rgb[i * 3 + 2] = colour.b;
+        }
+        geometry.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+        return geometry;
+      });
+      const geometry = mergeGeometries(inputs, false);
+      for (const input of inputs) input.dispose();
+      if (!geometry) continue;
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      const first = meshes[0];
+      const material = (first.material as THREE.MeshStandardMaterial).clone();
+      material.name = 'trackSurfaceColours';
+      material.color.setRGB(1, 1, 1);
+      material.vertexColors = true;
+      const merged = new THREE.Mesh(geometry, material);
+      merged.name = `${parent.name}-colours`;
+      copyMeshRenderProps(merged, first, true);
+      parent.add(merged);
+      retireMeshes(meshes, root);
+      stats.batches++;
+      stats.removedDraws += meshes.length - 1;
+      stats.colourBytes += geometry.getAttribute('color').array.byteLength;
+    }
+  }
+  return stats;
+}
+
+function staticRoadSignature(mesh: THREE.Mesh) {
+  const g = mesh.geometry;
+  const m = mesh.material;
+  if (mesh.matrixAutoUpdate) mesh.updateMatrix();
+  if (
+    mesh instanceof THREE.InstancedMesh ||
+    mesh instanceof THREE.SkinnedMesh ||
+    !(m instanceof THREE.MeshStandardMaterial) ||
+    m.transparent ||
+    m.opacity !== 1 ||
+    !mesh.visible ||
+    mesh.children.length ||
+    !mesh.matrix.equals(IDENTITY) ||
+    g.groups.length ||
+    Object.keys(g.morphAttributes).length ||
+    g.drawRange.start !== 0 ||
+    g.drawRange.count !== Infinity ||
+    Object.values(g.attributes).some(
+      (a) => !(a instanceof THREE.BufferAttribute),
+    )
+  )
+    return null;
+  return JSON.stringify({
+    // Identity retains textures, uniforms, shader hooks and day/night updates.
+    material: m.uuid,
+    indexed: g.index !== null,
+    attributes: attributeSignature(g, false),
+    layers: mesh.layers.mask,
+    order: mesh.renderOrder,
+    cast: mesh.castShadow,
+    receive: mesh.receiveShadow,
+    culled: mesh.frustumCulled,
+  });
+}
+
+/** Batch static road/site surfaces; replaceable corridor and bridge LODs stay separate. */
+export function batchStaticRoadSurfaces(root: THREE.Object3D) {
+  const buckets = new Map<string, THREE.Mesh[]>();
+  for (const parent of root.children) {
+    if (parent.matrixAutoUpdate) parent.updateMatrix();
+    if (
+      !STATIC_ROAD_NAME.test(parent.name) ||
+      parent.userData.layer !== 'roads' ||
+      !parent.visible ||
+      !parent.matrix.equals(IDENTITY) ||
+      parent.renderOrder !== 0
+    )
+      continue;
+    // glTF represents a one-material node as a Mesh, multiple materials as a Group.
+    for (const child of parent instanceof THREE.Mesh
+      ? [parent]
+      : parent.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const key = staticRoadSignature(child);
+      if (key === null) continue;
+      const meshes = buckets.get(key) ?? [];
+      meshes.push(child);
+      buckets.set(key, meshes);
+    }
+  }
+  const combined = new THREE.Group();
+  combined.name = 'static-road-surfaces';
+  combined.userData.layer = 'roads';
+  root.add(combined);
+  let removedDraws = 0;
+  for (const meshes of buckets.values()) {
+    if (meshes.length < 2) continue;
+    const geometry = mergeGeometries(
+      meshes.map((m) => m.geometry),
+      false,
+    );
+    if (!geometry) continue;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const first = meshes[0];
+    const merged = new THREE.Mesh(geometry, first.material);
+    merged.name = `${combined.name}-${combined.children.length}`;
+    copyMeshRenderProps(merged, first);
+    combined.add(merged);
+    retireMeshes(meshes, root);
+    removedDraws += meshes.length - 1;
+  }
+  if (!combined.children.length) root.remove(combined);
+  return removedDraws;
 }

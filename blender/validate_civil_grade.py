@@ -15,26 +15,11 @@ sys.path.insert(0, str(ROOT / 'blender'))
 from civil_forecourt_grade import ground as graded_ground
 from civil_forecourt_grade import load_grade
 from materials_civil_lanes import CIVIL_SHIFT
+from validate_helpers import parse_check_paths
+from validate_helpers import root_object as owner
 from validation_inputs import baseline_root
 
-TARGET = next(
-    (
-        Path(a.split('=', 1)[1]).resolve()
-        for a in sys.argv
-        if a.startswith('--check-root=')
-    ),
-    ROOT,
-)
-REPORT = next(
-    (Path(a.split('=', 1)[1]).resolve() for a in sys.argv if a.startswith('--report=')),
-    ROOT / 'work/civil-grade-validation.json',
-)
-
-
-def owner(o):
-    while o.parent:
-        o = o.parent
-    return o
+TARGET, REPORT = parse_check_paths(ROOT, ROOT / 'work/civil-grade-validation.json')
 
 ROAD_SURFACES = {'asphalt', 'road'}
 

@@ -8,9 +8,13 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
 from geometry import Mesh
-from refine_roads_west import _bands, _source_uv, _split
 from shore_geometry import bounds
 from site_geometry import inside, mesh_triangles, ring_distance
+from terrain_patch import (
+    cut_grid_cells,
+    local_faces as patch_local_faces,
+    smooth,
+)
 
 # West wall lane; walkway across the dining forecourt. Both stop before the
 # next unchanged junction or stair. Heights and tangent grades are model ties.
@@ -48,11 +52,6 @@ FORECOURT_WALKS = (
         (609.4114215288597, -484.788471661222),
     ),
 )
-
-
-def smooth(t):
-    t = min(1.0, max(0.0, t))
-    return t * t * (3.0 - 2.0 * t)
 
 
 def profile(u, length, south, north, inlet, outlet):
@@ -114,38 +113,14 @@ def displacement(box, x, y, sample, soil):
 
 def cut_cells(poly, box):
     x0, y0, x1, y1 = box
-    for axis, cut, high in (
-        (0, x0, True),
-        (0, x1, False),
-        (1, y0, True),
-        (1, y1, False),
+    for piece, active in cut_grid_cells(
+        poly, box, xs=range(x0 + 1, x1), ys=range(y0 + 1, y1)
     ):
-        low, upper = _split(poly, axis, cut)
-        poly, outside = (upper, low) if high else (low, upper)
-        if len(outside) >= 3:
-            yield outside, None
-        if len(poly) < 3:
-            return
-    for row in _bands(poly, 1, range(y0 + 1, y1)):
-        for piece in _bands(row, 0, range(x0 + 1, x1)):
-            yield piece, True
+        yield piece, (True if active else None)
 
 
 def local_faces(mesh, box, ground):
-    x0, y0, x1, y1 = box
-    patch, indices = Mesh(), set()
-    for i, face in enumerate(mesh.f):
-        pts = [mesh.v[j] for j in face]
-        if (
-            max(p[0] for p in pts) <= x0
-            or min(p[0] for p in pts) >= x1
-            or max(p[1] for p in pts) <= y0
-            or min(p[1] for p in pts) >= y1
-        ):
-            continue
-        patch.face(pts, mesh.m[i], _source_uv(mesh, i, pts, ground))
-        indices.add(i)
-    return patch, indices
+    return patch_local_faces(mesh, box, ground=ground)
 
 
 def _forecourt_pavement(road, colors, extent):

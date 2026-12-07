@@ -9,22 +9,19 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from geometry import MATERIALS
 from landmarks import landmark
+from validate_helpers import load_gltf_objects, point_tree, root_name
 
 TARGETS = ('huixue', 'laboratory', 'student-center', 'west-gate')
 
 
 def distance(points, reference):
     assert points and reference, 'Missing landmark geometry'
-    tree = KDTree(len(reference))
-    for index, point in enumerate(reference):
-        tree.insert(point, index)
-    tree.balance()
+    tree = point_tree(reference)
     return max(tree.find(point)[2] for point in points)
 
 
@@ -32,12 +29,6 @@ def compare(actual, expected, tolerance):
     error = max(distance(actual, expected), distance(expected, actual))
     assert error < tolerance, ('Landmark mesh mismatch', error, tolerance)
     return error
-
-
-def root_name(obj):
-    while obj.parent:
-        obj = obj.parent
-    return obj.name
 
 
 def main():
@@ -71,14 +62,14 @@ def main():
     assets = [('base.glb', False, 'base')]
     assets.extend((key + '.glb', True, 'near') for key in TARGETS)
     for filename, detail, level in assets:
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=str(ROOT / 'public/models' / filename))
-        bpy.context.view_layer.update()
+        meshes = load_gltf_objects(
+            ROOT / 'public/models' / filename, lambda o: o.type == 'MESH'
+        )
         for key in TARGETS if level == 'base' else (filename[:-4],):
             points = [
                 obj.matrix_world @ vertex.co
-                for obj in bpy.context.scene.objects
-                if obj.type == 'MESH' and root_name(obj) == 'landmark-' + key
+                for obj in meshes
+                if root_name(obj) == 'landmark-' + key
                 for vertex in obj.data.vertices
             ]
             report[level][key] = compare(

@@ -1,7 +1,7 @@
-import ast
 import copy
 import json
 import math
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -116,41 +116,27 @@ class VegetationDataTests(unittest.TestCase):
 
     def test_incremental_blender_updates_use_position_after_reindexing(self):
         root = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(root / 'blender'))
+        from incremental_update import update_tree_survivors
+
         trees = [[-450.1, -0.1, 9, 0, 1.2], [450.1, 900.2, 10, 1, 3.4]]
         for filename in ['update_roads.py', 'update_basketball.py']:
-            # Execute the actual survivor-update branch without rebuilding unrelated roads.
-            syntax = ast.parse((root / 'blender' / filename).read_text())
-            branch = next(
-                n
-                for n in syntax.body
-                if isinstance(n, ast.For)
-                and isinstance(n.iter, ast.Name)
-                and n.iter.id == 'survivors'
+            source = (root / 'blender' / filename).read_text()
+            self.assertIn('sync_source_trees(', source)
+        objects = [
+            SimpleNamespace(
+                name='',
+                rotation_euler=SimpleNamespace(z=None),
+                location=SimpleNamespace(z=None),
             )
-            objects = [
-                SimpleNamespace(
-                    name='',
-                    rotation_euler=SimpleNamespace(z=None),
-                    location=SimpleNamespace(z=None),
-                )
-                for _ in trees
-            ]
-            namespace = {'tree_rotation': tree_rotation, 'trees': trees}
-            scope = {
-                'survivors': list(zip(objects, range(len(trees)))),
-                'trees': trees,
-                'namespace': namespace,
-                'ns': namespace,
-            }
-            exec(
-                compile(ast.Module(body=[branch], type_ignores=[]), filename, 'exec'),
-                scope,
-            )
-            self.assertEqual(
-                [o.rotation_euler.z for o in objects],
-                [tree_rotation(*t[:2]) for t in trees],
-            )
-            self.assertEqual([o.location.z for o in objects], [t[4] for t in trees])
+            for _ in trees
+        ]
+        update_tree_survivors(list(zip(objects, range(len(trees)))), trees, tree_rotation)
+        self.assertEqual(
+            [o.rotation_euler.z for o in objects],
+            [tree_rotation(*t[:2]) for t in trees],
+        )
+        self.assertEqual([o.location.z for o in objects], [t[4] for t in trees])
 
 
 class BackgroundVegetationTests(unittest.TestCase):

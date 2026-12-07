@@ -1,48 +1,26 @@
 """External portico steps connect at their true outer solid, in any direction."""
 
 import copy
-import hashlib
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import LineString, Polygon
 
 from building_overrides import footprint_revision
+from data_test_helpers import (
+    json_revision as revision,
+    load_effective_surfaces,
+    read_public,
+)
 from front_connection_data import derive_front_connection
-from shore_data import effective_surfaces
 from site_data import world_shape
-
-
-def revision(value):
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
-    ).hexdigest()
 
 
 class AttachedFrontConnectionTests(unittest.TestCase):
     def fixture(self):
-        root = Path(__file__).resolve().parents[1]
-        read = lambda name: json.loads(
-            (root / 'public/data' / f'{name}.json').read_text()
-        )
-        buildings = read('buildings')
+        buildings = read_public('buildings')
         building = next(b for b in buildings if b['id'] == 'relation/11564703')
-        infra, surround, roads = (
-            read(n) for n in ('infrastructure', 'surroundings', 'campus-roads')
-        )
         surface = next(
-            s
-            for s in effective_surfaces(
-                read('surfaces'),
-                [
-                    infra['surfaceOverrides'],
-                    surround['surfaceOverrides'],
-                    roads['surfaceOverrides'],
-                ],
-                set(infra['replaceSurfaceIds']),
-            )
-            if s['id'] == 'way/759170262'
+            s for s in load_effective_surfaces() if s['id'] == 'way/759170262'
         )
         config = dict(
             id='forestry-test',
