@@ -85,10 +85,7 @@ for (const key of ['base', 'landmark-test'])
           });
           assert.equal((await run(key)).preset, target);
           assert.equal(materials.glass.emissiveIntensity, night ? 1.5 : 0);
-          assert.equal(
-            materials.glass.defines?.CAMPUS_NIGHT_WINDOWS ?? 0,
-            Number(night),
-          );
+          assert.equal(materials.glass.userData.nightWindows, night);
           if (night)
             assert.ok(root.children[0].geometry.hasAttribute('windowLight'));
           assert.equal(materials.lampGlass.emissiveIntensity, night ? 3.5 : 0);

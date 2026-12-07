@@ -115,6 +115,16 @@ export function createSceneLabels({
     anchor(id: string) {
       return nodes.find((node) => node.l.id === id)!.point;
     },
+    setAnchor(id: string, point: THREE.Vector3) {
+      const node = nodes.find((item) => item.l.id === id);
+      if (!node) return;
+      node.point.copy(point);
+      node.el.dataset.anchor = node.point
+        .toArray()
+        .map((v) => v.toFixed(2))
+        .join(',');
+      invalidate();
+    },
     setHovered(id: string | null) {
       for (const { l, el } of nodes)
         el.classList.toggle('linked-hover', l.id === id);

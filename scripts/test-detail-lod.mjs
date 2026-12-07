@@ -195,6 +195,7 @@ test('700 米处的树木分区显示近模板，远处分区使用远模板', a
   const sectors = scene
     .getObjectByName('vegetation')
     .children.filter((o) => o.visible);
+  assert.ok(sectors.length > 0 && sectors.every((o) => o.geometry.index !== null));
   assert.deepEqual(
     Object.fromEntries(sectors.map((o) => [o.userData.sector, o.userData.lod])),
     { '0,0': 1, '3,0': 0 },

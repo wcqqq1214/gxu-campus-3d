@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  Color,
   Mesh,
   MeshStandardMaterial,
   Vector3,
@@ -41,10 +40,35 @@ function facadePalette(building: Pick<Building, 'category' | 'name'>) {
   return building.category === 'academic' ? 1 : 3;
 }
 
+interface BuildingTint {
+  bounds: Building['bounds'];
+  roofR: number;
+  roofG: number;
+  roofB: number;
+  wallR: number;
+  wallG: number;
+  wallB: number;
+}
+
+const cellKey = (x: number, y: number) => (x + 32768) * 65536 + (y + 32768);
+
 export function createPalette(buildings: Building[]) {
-  const cells = new Map<string, Building[]>();
+  const cells = new Map<number, BuildingTint[]>();
   for (const b of buildings) {
     if (!b.insideCampus || b.landmark) continue;
+    const seed = hash(b.id);
+    const scale = 0.985 + (seed % 31) / 1000;
+    const roofRgb = ROOFS[seed % ROOFS.length];
+    const wallRgb = FACADES[facadePalette(b)];
+    const entry: BuildingTint = {
+      bounds: b.bounds,
+      roofR: roofRgb[0] * scale,
+      roofG: roofRgb[1] * scale,
+      roofB: roofRgb[2] * scale,
+      wallR: wallRgb[0] * scale,
+      wallG: wallRgb[1] * scale,
+      wallB: wallRgb[2] * scale,
+    };
     const [x0, y0, x1, y1] = b.bounds;
     for (let x = Math.floor((x0 - 3) / 64); x <= Math.floor((x1 + 3) / 64); x++)
       for (
@@ -52,9 +76,13 @@ export function createPalette(buildings: Building[]) {
         y <= Math.floor((y1 + 3) / 64);
         y++
       ) {
-        const key = `${x},${y}`;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key)!.push(b);
+        const key = cellKey(x, y);
+        let list = cells.get(key);
+        if (!list) {
+          list = [];
+          cells.set(key, list);
+        }
+        list.push(entry);
       }
   }
   const styled = new WeakSet<MeshStandardMaterial>();
@@ -70,23 +98,28 @@ export function createPalette(buildings: Building[]) {
     const positions = mesh.geometry.getAttribute('position');
     const normals = mesh.geometry.getAttribute('normal');
     if (!normals) return;
-    const groups = new Map<string, Vector3>();
-    const keys: string[] = [];
+    const groups = new Map<string, number>();
+    const sums: Vector3[] = [];
+    const vertexGroup = new Int32Array(positions.count);
     const normal = new Vector3();
     for (let i = 0; i < positions.count; i++) {
       const key = `${positions.getX(i).toFixed(2)},${positions.getY(i).toFixed(2)},${positions.getZ(i).toFixed(2)}`;
-      keys.push(key);
-      if (!groups.has(key)) groups.set(key, new Vector3());
-      groups.get(key)!.add(normal.fromBufferAttribute(normals, i));
+      let id = groups.get(key);
+      if (id === undefined) {
+        id = sums.length;
+        groups.set(key, id);
+        sums.push(new Vector3());
+      }
+      vertexGroup[i] = id;
+      sums[id].add(normal.fromBufferAttribute(normals, i));
       if ((i + 1) % 4096 === 0) yield;
     }
-    let normalized = 0;
-    for (const value of groups.values()) {
-      value.normalize();
-      if (++normalized % 4096 === 0) yield;
+    for (let i = 0; i < sums.length; i++) {
+      sums[i].normalize();
+      if ((i + 1) % 4096 === 0) yield;
     }
     for (let i = 0; i < positions.count; i++) {
-      const n = groups.get(keys[i])!;
+      const n = sums[vertexGroup[i]];
       normals.setXYZ(i, n.x, n.y, n.z);
       if ((i + 1) % 4096 === 0) yield;
     }
@@ -111,7 +144,6 @@ export function createPalette(buildings: Building[]) {
       root.updateMatrixWorld(true);
       const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
       const point = new Vector3();
-      const tint = new Color();
       root.traverse((object) => {
         if (
           !(object instanceof Mesh) ||
@@ -136,24 +168,36 @@ export function createPalette(buildings: Building[]) {
           const x = point.x,
             y = -point.z;
           const candidates =
-            cells.get(`${Math.floor(x / 64)},${Math.floor(y / 64)}`) ?? [];
-          const building = candidates.find(
-            (b) =>
+            cells.get(cellKey(Math.floor(x / 64), Math.floor(y / 64))) ?? [];
+          let building: BuildingTint | undefined;
+          for (let j = 0; j < candidates.length; j++) {
+            const b = candidates[j];
+            if (
               x >= b.bounds[0] - 2 &&
               x <= b.bounds[2] + 2 &&
               y >= b.bounds[1] - 2 &&
-              y <= b.bounds[3] + 2,
-          );
+              y <= b.bounds[3] + 2
+            ) {
+              building = b;
+              break;
+            }
+          }
+          const base = i * 3;
           if (building) {
-            const seed = hash(building.id);
-            const rgb = roof
-              ? ROOFS[seed % ROOFS.length]
-              : FACADES[facadePalette(building)];
-            tint
-              .setRGB(rgb[0], rgb[1], rgb[2])
-              .multiplyScalar(0.985 + (seed % 31) / 1000);
-          } else tint.setRGB(1, 1, 1);
-          tint.toArray(colors, i * 3);
+            if (roof) {
+              colors[base] = building.roofR;
+              colors[base + 1] = building.roofG;
+              colors[base + 2] = building.roofB;
+            } else {
+              colors[base] = building.wallR;
+              colors[base + 1] = building.wallG;
+              colors[base + 2] = building.wallB;
+            }
+          } else {
+            colors[base] = 1;
+            colors[base + 1] = 1;
+            colors[base + 2] = 1;
+          }
         }
         object.geometry.setAttribute('color', new BufferAttribute(colors, 3));
         let clone = materials.get(material);

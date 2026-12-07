@@ -103,12 +103,16 @@ export async function refineBase(
   base.traverse((o) => {
     if (o instanceof THREE.Mesh) meshes.push(o);
   });
+  let sliceStart = performance.now();
   for (const mesh of meshes) {
     const steps = palette.terrainSteps(mesh);
     while (!cancelled()) {
       const step = steps.next();
       if (step.done) break;
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (performance.now() - sliceStart > 8) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        sliceStart = performance.now();
+      }
     }
     if (cancelled()) return false;
   }

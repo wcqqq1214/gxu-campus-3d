@@ -38,7 +38,11 @@ import { QualityControl } from './quality';
 import { FramePacer, FrameStats } from './frame-pacing';
 import { BenchmarkOrbit } from './benchmark-orbit';
 import { ShadowFrustum } from './shadow-frustum';
-import { disposeObject } from './resources';
+import { disposeObject, freezeStaticTransforms } from './resources';
+import {
+  batchBaseCampus,
+  type BaseBatchController,
+} from './campus-batching';
 import { createBoundary } from './boundary';
 import { createContextStyle } from './context-style';
 import { createModelLoader, matchGround, refineBase } from './scene-base';
@@ -106,6 +110,7 @@ export function createScene(
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
   });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.info.autoReset = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -172,6 +177,9 @@ export function createScene(
   let manifest: Manifest | null = null;
   let pendingPrefetch = prefetch;
   let baseRoot: THREE.Group | null = null;
+  let baseBatches: BaseBatchController | null = null;
+  let baseRefined = false;
+  const baseAnchors = new Map<string, THREE.Vector3>();
   let disposed = false;
   let preset: Preset = 'day';
   let selected: string | null = null;
@@ -333,6 +341,20 @@ export function createScene(
     labels.setLocale(value);
   }
   function updateLabelAnchors(id?: string) {
+    if (baseBatches) {
+      for (const l of landmarks) {
+        if (id && l.id !== id) continue;
+        const key = 'landmark-' + l.id;
+        const detail = details.loaded.get(key);
+        if (detail?.visible) {
+          labels.updateAnchors(() => detail, l.id);
+        } else {
+          const cached = baseAnchors.get(l.id);
+          if (cached) labels.setAnchor(l.id, cached);
+        }
+      }
+      return;
+    }
     labels.updateAnchors((key) => {
       const detail = details.loaded.get(key);
       return detail?.visible ? detail : baseRoot?.getObjectByName(key);
@@ -699,7 +721,7 @@ export function createScene(
           updateLabelAnchors(key.slice('landmark-'.length));
       }
     }
-    if (baseRoot)
+    if (baseRoot) {
       for (const child of baseRoot.children) {
         const layer = classify(child);
         child.visible =
@@ -707,6 +729,8 @@ export function createScene(
           (layers[layer as LayerKey] ?? true) &&
           !details.loaded.get(child.name)?.visible;
       }
+      baseBatches?.syncVisibility();
+    }
     syncRoadLights();
     boundaryRoot.visible = layers.boundary;
     trees.setVisible(layers.vegetation);
@@ -793,12 +817,15 @@ export function createScene(
     if (disposed) return;
     baseRoot = gltf.scene;
     scene.add(baseRoot);
+    freezeStaticTransforms(baseRoot);
     // A search or restored selection can precede the first model.
     if (selected === THIRD_TEACHING)
       drawBuildingHighlight(namedBuildings.get(selected)!);
     terrain.attach(baseRoot);
     liftAboveGround(camera.position, terrain, controls.target);
     updateLabelAnchors();
+    for (const l of landmarks)
+      baseAnchors.set(l.id, labels.anchor(l.id).clone());
     matchGround(ground, baseRoot, {
       nightStyle,
       contextStyle,
@@ -817,6 +844,16 @@ export function createScene(
       const refine = async () => {
         if (disposed || !baseRoot) return;
         if (!(await refineBase(baseRoot, palette, () => disposed))) return;
+        const batches = await batchBaseCampus(baseRoot, {
+          nightStyle,
+          night: () => preset === 'night',
+          isCancelled: () => disposed,
+        });
+        if (disposed || !baseRoot) return;
+        baseBatches = batches;
+        for (const batch of batches.meshes) freezeStaticTransforms(batch);
+        baseRefined = true;
+        applyLayers();
         renderer.shadowMap.needsUpdate = true;
         dirty = true;
       };
@@ -1027,6 +1064,7 @@ export function createScene(
       // needs this CPU-side optimisation; switching away cancels its need.
       if (
         baseRoot &&
+        baseRefined &&
         modeSmooth &&
         !convexCulling &&
         convexPreparation === undefined

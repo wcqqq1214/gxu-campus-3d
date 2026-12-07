@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { asset, type ModelManifest } from './boot.ts';
 import type { createNightStyle } from './night';
-import { disposeObject } from './resources.ts';
+import { disposeObject, freezeStaticTransforms } from './resources.ts';
 import type { StreamAsset } from './streaming';
 import {
   orderTreeGroup,
@@ -104,10 +104,14 @@ export function createSceneTrees({
           return false;
         });
         if (!partsForType.length) continue;
+        const allIndexed = partsForType.every(
+          (part) => part.geometry.index !== null,
+        );
         const geometries = partsForType.map((part) => {
-          const geometry = part.geometry.index
-            ? part.geometry.toNonIndexed()
-            : part.geometry.clone();
+          const geometry =
+            !allIndexed && part.geometry.index
+              ? part.geometry.toNonIndexed()
+              : part.geometry.clone();
           const material = (
             Array.isArray(part.material) ? part.material[0] : part.material
           ) as THREE.MeshStandardMaterial;
@@ -143,6 +147,7 @@ export function createSceneTrees({
           const { rows, priorityCount } = orderTreeGroup(sectorRows, priority);
           const inst = new THREE.InstancedMesh(geometry, material, rows.length);
           const transform = new THREE.Object3D();
+          const color = new THREE.Color();
           rows.forEach((row, i) => {
             const [x, y, h] = row;
             transform.position.set(x, treeElevation(row, terrain), -y);
@@ -153,7 +158,12 @@ export function createSceneTrees({
             transform.scale.set(width, (appearance.height * h) / 9, width);
             transform.updateMatrix();
             inst.setMatrixAt(i, transform.matrix);
-            inst.setColorAt(i, new THREE.Color(...appearance.tint));
+            color.setRGB(
+              appearance.tint[0],
+              appearance.tint[1],
+              appearance.tint[2],
+            );
+            inst.setColorAt(i, color);
           });
           nightStyle.apply(inst, night());
           inst.instanceMatrix.needsUpdate = true;
@@ -172,6 +182,7 @@ export function createSceneTrees({
           root.add(inst);
         }
       }
+      freezeStaticTransforms(root);
       disposeObject(g.scene);
       if (near) nearReady = true;
       // Materials and geometry are shared with the instanced meshes and disposed once during teardown.

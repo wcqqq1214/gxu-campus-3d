@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { asset, modelUrl, type BasePrefetch } from './boot.ts';
+import { batchDetailModel } from './campus-batching.ts';
 import type { createContextStyle } from './context-style.ts';
 import { pruneGroundTriangles } from './ground-triangles.ts';
 import type { createNightStyle } from './night.ts';
@@ -216,6 +217,13 @@ export function createModelPipeline({
         await yieldLoading();
         batchStaticRoadSurfaces(gltf.scene);
         await yieldLoading();
+        if (key !== 'base' && !key.startsWith('trees')) {
+          batchDetailModel(gltf.scene, {
+            nightStyle,
+            night: () => preset() === 'night',
+          });
+          await yieldLoading();
+        }
         if (key === 'base') pruneGroundTriangles(gltf.scene);
         // Preset changes during a yield cannot reach this unattached root.
         // Synchronize after the last yield, before the caller publishes it.

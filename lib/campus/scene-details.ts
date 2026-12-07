@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ModelManifest } from './boot';
 import type { qualityProfile } from './quality';
-import { disposeObject } from './resources.ts';
+import { disposeObject, freezeStaticTransforms } from './resources.ts';
 import {
   distanceToBounds,
   nearbyChunks,
@@ -118,6 +118,7 @@ export function createDetailStreaming({
           return;
         }
         root.add(g.scene);
+        freezeStaticTransforms(g.scene);
         loaded.set(key, g.scene);
         geometryCosts.set(key, detailCost(g.scene));
         failed.delete(key);

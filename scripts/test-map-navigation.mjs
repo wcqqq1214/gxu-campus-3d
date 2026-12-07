@@ -16,6 +16,7 @@ import { readFile } from 'node:fs/promises';
 import { createPrimitiveDecoder } from './draco-geometry.mjs';
 import { createNavigationGround } from '../lib/campus/navigation-ground.ts';
 import { orbitSurfaceDistance } from '../lib/campus/orbit-surface.ts';
+import { freezeStaticTransforms } from '../lib/campus/resources.ts';
 import {
   dollyAlongView,
   keyboardPan,
@@ -306,6 +307,12 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
     roof > 0 &&
       above.y - roof > 80 &&
       above.y - roof > terrain.heightAt(above.x, above.z) + 70,
+  );
+  freezeStaticTransforms(buildingRoot);
+  assert.equal(orbitSurfaceDistance(above, down, 180, [buildingRoot]), roof);
+  assert.equal(
+    orbitSurfaceDistance(above, down, roof - 1, [buildingRoot]),
+    undefined,
   );
   buildingRoot.visible = false;
   assert.equal(

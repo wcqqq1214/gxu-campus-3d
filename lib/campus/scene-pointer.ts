@@ -77,6 +77,10 @@ export function createScenePicking({
     if (proxiesReady) return;
     for (const b of navigationFootprints(buildings, landmarks)) {
       const mesh = footprintMesh(b);
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+      mesh.matrixAutoUpdate = false;
+      mesh.matrixWorldAutoUpdate = false;
       mesh.userData = { id: b.landmark, layer: b.layer };
       proxies.push(mesh);
     }
@@ -86,10 +90,46 @@ export function createScenePicking({
     ensurePickProxies();
     return proxies.filter((p) => layers[p.userData.layer as LayerKey]);
   }
+  let canvasRect = canvas.getBoundingClientRect();
+  const refreshRect = () => {
+    canvasRect = canvas.getBoundingClientRect();
+  };
+  const rectObserver = new ResizeObserver(refreshRect);
+  rectObserver.observe(canvas);
+  window.addEventListener('resize', refreshRect, { passive: true });
+  window.addEventListener('scroll', refreshRect, { passive: true });
+  let disposed = false;
+  let idleHandle: number | undefined;
+  let idleKind: 'idle' | 'timeout' | undefined;
+  const idleWin = window as Window & {
+    requestIdleCallback?: (
+      cb: () => void,
+      opts?: { timeout: number },
+    ) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (idleWin.requestIdleCallback) {
+    idleKind = 'idle';
+    idleHandle = idleWin.requestIdleCallback(
+      () => {
+        if (!disposed) ensurePickProxies();
+      },
+      { timeout: 1500 },
+    );
+  } else {
+    idleKind = 'timeout';
+    idleHandle = window.setTimeout(() => {
+      if (!disposed) ensurePickProxies();
+    }, 1200);
+  }
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   function pick(clientX: number, clientY: number) {
-    const rect = canvas.getBoundingClientRect();
+    const rect =
+      canvasRect.width > 0 && canvasRect.height > 0
+        ? canvasRect
+        : (canvasRect = canvas.getBoundingClientRect());
+    if (rect.width === 0 || rect.height === 0) return undefined;
     pointer.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       (-(clientY - rect.top) / rect.height) * 2 + 1,
@@ -165,6 +205,14 @@ export function createScenePicking({
   return {
     clearHover,
     dispose() {
+      disposed = true;
+      if (idleHandle !== undefined) {
+        if (idleKind === 'idle') idleWin.cancelIdleCallback?.(idleHandle);
+        else window.clearTimeout(idleHandle);
+      }
+      rectObserver.disconnect();
+      window.removeEventListener('resize', refreshRect);
+      window.removeEventListener('scroll', refreshRect);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
