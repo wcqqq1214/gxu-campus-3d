@@ -146,11 +146,18 @@ test('browser regression locators match current i18n messages or place names', (
     function visit(node) {
       if (ts.isCallExpression(node)) {
         const callee = node.expression.getText(ast);
-        if (callee.endsWith('.getByTitle') && ts.isStringLiteral(node.arguments[0])) {
+        if (
+          callee.endsWith('.getByTitle') &&
+          ts.isStringLiteral(node.arguments[0])
+        ) {
           const literal = node.arguments[0].text;
           if (!validStrings.has(literal)) missing.push(`${rel}: ${literal}`);
         }
-        if (callee.endsWith('.getByRole') && node.arguments[1] && ts.isObjectLiteralExpression(node.arguments[1])) {
+        if (
+          callee.endsWith('.getByRole') &&
+          node.arguments[1] &&
+          ts.isObjectLiteralExpression(node.arguments[1])
+        ) {
           for (const prop of node.arguments[1].properties) {
             if (
               ts.isPropertyAssignment(prop) &&
@@ -158,7 +165,8 @@ test('browser regression locators match current i18n messages or place names', (
               ts.isStringLiteral(prop.initializer)
             ) {
               const literal = prop.initializer.text;
-              if (!validStrings.has(literal)) missing.push(`${rel}: ${literal}`);
+              if (!validStrings.has(literal))
+                missing.push(`${rel}: ${literal}`);
             }
           }
         }
@@ -167,7 +175,11 @@ test('browser regression locators match current i18n messages or place names', (
     }
     visit(ast);
   }
-  assert.deepEqual(missing, [], `Stale browser locators: ${missing.join(', ')}`);
+  assert.deepEqual(
+    missing,
+    [],
+    `Stale browser locators: ${missing.join(', ')}`,
+  );
 });
 
 function jpegDimensions(buffer) {
@@ -207,6 +219,54 @@ test('repository keeps local artifacts out of output/outputs directories', () =>
       fs.existsSync(path.join(ROOT.pathname, forbidden)),
       false,
       `Forbidden top-level directory exists: ${forbidden}/`,
+    );
+  }
+});
+
+test('createScene keeps core scene.ts modular without closure bloat', () => {
+  const lines = readText('lib/campus/scene.ts').split('\n').length;
+  assert.ok(
+    lines <= 1250,
+    `lib/campus/scene.ts grew to ${lines} lines (limit 1250); extract helpers into focused modules`,
+  );
+});
+
+test('UI components never expose internal modelingBasis or zone fields', () => {
+  for (const rel of collectTsxFiles(['app', 'components'])) {
+    const source = readText(rel);
+    assert.equal(
+      /\bmodelingBasis\b/.test(source),
+      false,
+      `${rel} must not expose internal modelingBasis`,
+    );
+    assert.equal(
+      /\.\s*zone\b/.test(source),
+      false,
+      `${rel} must not expose internal modeling zone`,
+    );
+  }
+});
+
+test('CSS preserves >= 44px touch targets for primary mobile interactive controls', () => {
+  const css = readText('app/globals.css');
+  for (const selector of [
+    '.header-action',
+    '.dock-toggle',
+    '.dock-back',
+    '.detail-actions button',
+    '.place-row',
+    '.tour-start',
+    ".panel-tabs [data-slot='tabs-trigger']",
+    '.map-tools button',
+  ]) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(
+      `${escaped}[^{]*\\{[^}]*(?:min-height|height)\\s*:\\s*(?:4[4-9]|[5-9]\\d)px`,
+      's',
+    ).test(css);
+    assert.ok(
+      match,
+      `Missing >= 44px height rule for ${selector} in app/globals.css`,
     );
   }
 });

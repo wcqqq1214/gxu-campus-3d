@@ -1,4 +1,4 @@
-"""East lake crossings, in metres. Image evidence and limits are in docs/DATA.md."""
+"""East lake crossings, in metres. Image evidence and limits are in data/sources.json and data/provenance-archive.json."""
 
 import json
 import math

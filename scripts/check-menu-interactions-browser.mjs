@@ -184,7 +184,7 @@ try {
           '.masthead a.header-action',
           '.map-tools button',
           '.dock-heading button',
-          '.tab-strip [role="tab"]',
+          '.panel-tabs [role="tab"]',
           '.place-row',
           '.tour-start',
         ];
@@ -194,7 +194,9 @@ try {
             const rect = el.getBoundingClientRect();
             if (rect.width === 0 && rect.height === 0) continue;
             if (rect.width < 44 || rect.height < 44) {
-              bad.push(`${sel}:${Math.round(rect.width)}x${Math.round(rect.height)}`);
+              bad.push(
+                `${sel}:${Math.round(rect.width)}x${Math.round(rect.height)}`,
+              );
             }
           }
         }

@@ -262,7 +262,10 @@ test('缩放按钮单击缓动一步，按住按视距恒速推进，松开即�
   // 键盘与按钮同步，自动重复不再叠加。
   const key = (type, repeat = false) =>
     canvas.dispatchEvent(
-      Object.assign(new Event(type, { cancelable: true }), { key: '+', repeat }),
+      Object.assign(new Event(type, { cancelable: true }), {
+        key: '+',
+        repeat,
+      }),
     );
   const beforeKey = sight();
   key('keydown');
@@ -543,5 +546,88 @@ test('同一东高门近景继续缩放，分享前后保留各自的自由或�
       target.distanceTo(new Vector3(...pose.target)) < 0.001,
       subjectPivot,
     );
+  }
+});
+
+test('yaw over non-monotonic terrain ridge maintains eye clearance and ignores modifier combos', (t) => {
+  // Narrow ridge sits midway along the yaw arc to verify continuous clearance checks.
+  const ridge = (x, z) => (x > 2 && x < 8 && z > 2 && z < 8 ? 15 : 0);
+  const terrain = slopingPlane(ridge);
+  globalThis.window = new EventTarget();
+  globalThis.document = new EventTarget();
+  const canvas = Object.assign(new EventTarget(), {
+    clientHeight: 700,
+    style: {},
+    getRootNode: () => document,
+    ownerDocument: document,
+  });
+  const camera = new PerspectiveCamera(41, 1, 1, 30000);
+  camera.position.set(0, 6, 8);
+  const controls = new OrbitControls(camera);
+  controls.target.set(0, 0, 0);
+  controls.update();
+  controls.connect(canvas);
+  const lifecycle = new AbortController();
+  let interacted = 0;
+  t.after(() => {
+    lifecycle.abort();
+    controls.dispose();
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const nav = bindMapNavigation(
+    canvas,
+    camera,
+    controls,
+    terrain,
+    () => undefined,
+    () => {
+      interacted++;
+    },
+    () => {},
+    () => false,
+    lifecycle.signal,
+  );
+
+  // Browser shortcuts with Ctrl/Meta/Alt must never be hijacked.
+  for (const mod of ['ctrlKey', 'metaKey', 'altKey']) {
+    for (const key of ['q', 'e', 'w', '+', '-', 'Home']) {
+      const ev = Object.assign(new Event('keydown', { cancelable: true }), {
+        key,
+        [mod]: true,
+        repeat: false,
+      });
+      canvas.dispatchEvent(ev);
+      assert.equal(ev.defaultPrevented, false, `${mod}+${key} was hijacked`);
+    }
+  }
+  assert.equal(interacted, 0);
+
+  // Hold Q across the narrow ridge and verify every frame keeps >= MIN_EYE_HEIGHT clearance.
+  let now = 100;
+  const origNow = performance.now.bind(performance);
+  performance.now = () => now;
+  try {
+    canvas.dispatchEvent(
+      Object.assign(new Event('keydown', { cancelable: true }), {
+        key: 'q',
+        repeat: false,
+      }),
+    );
+    for (let i = 0; i < 60; i++) {
+      now += 16;
+      nav.step(now);
+      controls.update();
+      const { x, y, z } = camera.position;
+      assert.ok(
+        y >= terrain.heightAt(x, z) + MIN_EYE_HEIGHT - 1e-6,
+        `Yaw clipped terrain at (${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`,
+      );
+    }
+    canvas.dispatchEvent(
+      Object.assign(new Event('keyup', { cancelable: true }), { key: 'q' }),
+    );
+  } finally {
+    performance.now = origNow;
   }
 });

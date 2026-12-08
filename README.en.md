@@ -58,14 +58,14 @@ npm run preview       # Serve at http://127.0.0.1:4300/gxu-campus-3d/
 - **Python checks and tests**: Python is pinned to 3.12 in [.python-version](.python-version). After installing dev dependencies, run `npm run lint:python`, `npm run format:python`, and `npm run test:data` (data and contract tests).
 - **Browser regressions**: Install Chromium with `npx playwright install chromium`, then run `npm run test:browser` to verify menus, camera controls, and the bilingual interface (supports `-- --only=...` to run individual suites).
 
-Pushes to `dev` trigger CI jobs in parallel by changed paths across frontend, Python, Blender geometry regressions (`npm run test:geometry`), and browser regressions; pushes or PRs to `main` run the full suite, and only pushes to `main` deploy. See [model structure, tests, and rebuilding](docs/MODELING.md) for full setup and options.
+Pushes to `dev` trigger CI jobs in parallel by changed paths across frontend, Python, Blender geometry regressions (`npm run test:geometry`), and browser regressions; pushes or PRs to `main` run the full suite, and only pushes to `main` deploy. See [package.json](package.json) and [pages.yml](.github/workflows/pages.yml) for scripts and CI configuration.
 
-## Data and documentation
+## Data and provenance
 
-The model covers the east, west, and north campus areas. It is not based on an on-site survey; some heights, facades, and layouts are estimated from public sources. Documentation is in Chinese:
+The model covers the east, west, and north campus areas. It is not based on an on-site survey; some heights, facades, and layouts are estimated from public sources.
 
-- [Data sources and accuracy](docs/DATA.md)
-- [Model structure, tests, and rebuilding](docs/MODELING.md) (the full campus Blender source file is not distributed; the website runs without it)
-- [Interface and interactions](docs/DESIGN.md)
+- Summary statistics: [public/data/overview.json](public/data/overview.json)
+- Public source references: [public/data/sources.json](public/data/sources.json) (supplemental archival URLs in [data/provenance-archive.json](data/provenance-archive.json))
+- The full campus Blender source file is not distributed; the website runs without it
 
 Original code, documentation, models, materials, and renders are [MIT-licensed](LICENSE). OpenStreetMap geographic databases and derived databases are licensed under ODbL with attribution to **© OpenStreetMap contributors**. See [third-party notices](licenses/THIRD_PARTY.md) for other assets. Reference photos and videos are not distributed.

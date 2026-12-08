@@ -58,14 +58,14 @@ npm run preview       # 本地预览：http://127.0.0.1:4300/gxu-campus-3d/
 - **Python 检查与测试**：Python 固定为 3.12（见 [.python-version](.python-version)）。安装开发依赖后，可运行 `npm run lint:python`、`npm run format:python` 与 `npm run test:data`（数据与契约测试）。
 - **浏览器回归**：先运行 `npx playwright install chromium`，再执行 `npm run test:browser`，验证菜单交互、相机控制与中英文界面（支持通过 `-- --only=...` 按项单跑）。
 
-向 `dev` 分支推送时，CI 按改动路径并行运行前端、Python、Blender 几何回归（`npm run test:geometry`）与浏览器回归；向 `main` 推送或提 PR 时执行全量检查，仅直接推送 `main` 时自动部署。完整环境、参数与构建说明见[模型结构、测试与重建](docs/MODELING.md)。
+向 `dev` 分支推送时，CI 按改动路径并行运行前端、Python、Blender 几何回归（`npm run test:geometry`）与浏览器回归；向 `main` 推送或提 PR 时执行全量检查，仅直接推送 `main` 时自动部署。完整命令与 CI 流程见 [package.json](package.json) 与 [pages.yml](.github/workflows/pages.yml)。
 
-## 数据与文档
+## 数据与统计
 
 模型涵盖东、西、北三个校园区域。由于未做实地测绘，部分建筑高度、外立面和场地布局依据公开资料估算。
 
-- [数据来源与精度](docs/DATA.md)
-- [模型结构、测试与重建](docs/MODELING.md)（完整校园 Blender 源文件不随仓库分发，运行网页无需该文件）
-- [界面与交互](docs/DESIGN.md)
+- 概览统计：[public/data/overview.json](public/data/overview.json)
+- 公开参考来源：[public/data/sources.json](public/data/sources.json)（补充链接归档见 [data/provenance-archive.json](data/provenance-archive.json)）
+- 完整校园 Blender 源文件不随仓库分发，运行网页无需该文件
 
 项目原创代码、文档、模型、材质和渲染图采用 [MIT](LICENSE) 许可；OpenStreetMap 地理数据库及其衍生数据遵循 ODbL，署名 **© OpenStreetMap contributors**。其余资源的授权见[第三方说明](licenses/THIRD_PARTY.md)，参考照片与视频不随仓库分发。
