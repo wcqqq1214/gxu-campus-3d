@@ -1432,11 +1432,6 @@ if water_removed:
         for entry in water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
-from water_revetment import add_revetments
-
-# Yueya and Zijing have no bank, so their water sheets float above the shore.
-revetted = add_revetments(base, surfaces, ('way/535275551', 'relation/11382821'), C)
-print('Water revetment faces', revetted, flush=True)
 
 
 for k, m in base.items():
