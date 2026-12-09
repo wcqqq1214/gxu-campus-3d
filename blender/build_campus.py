@@ -1131,6 +1131,11 @@ trees, tree_clearance = filter_building_collisions(
 if not retained_fields <= {tuple(row[:2]) for row in trees}:
     raise ValueError('Reviewed field-edge trees missing after building clearance')
 del tree_obstacles
+from tree_terrain_changes import apply_tree_heights, tree_surface_heights
+
+# The trees are grounded on the terrain as it stands here, so the reference
+# surface has to be sampled before any later pass regrades the ground.
+previous_surface = tree_surface_heights(trees, base['terrain'])
 (DATA / 'vegetation.json').write_text(json.dumps(trees, separators=(',', ':')) + '\n')
 for filename in ['overview.json', 'vegetation-zones.json']:
     record = json.loads((DATA / filename).read_text())
@@ -1276,11 +1281,12 @@ apply_terrain_west(base, C)
 apply_terrain_east(base, C)
 apply_terrain_north(base, C)
 
-from tree_terrain_changes import apply_tree_heights, tree_surface_heights
-
 
 def sync_tree_contacts(previous_surface):
     current_surface = tree_surface_heights(trees, base['terrain'])
+    detached = [row[:2] for row, z in zip(trees, current_surface) if z is None]
+    if detached:
+        print('Trees without terrain support keep their height:', detached, flush=True)
     moved_trees = apply_tree_heights(trees, previous_surface, current_surface)
     if moved_trees:
         (DATA / 'vegetation.json').write_text(
@@ -1292,7 +1298,6 @@ def sync_tree_contacts(previous_surface):
     return current_surface
 
 
-previous_surface = tree_surface_heights(trees, base['terrain'])
 from next_roads_east import apply as next_roads_east_apply
 from next_roads_north import apply as next_roads_north_apply
 from next_roads_west import apply as next_roads_west_apply
@@ -1395,6 +1400,38 @@ grade_library_south_road(base, C)
 grade_library_south_terrain(base, C)
 finalize_south_road(base, C)
 previous_surface = sync_tree_contacts(previous_surface)
+from tree_water_clearance import filter_water_footprint
+
+# The water mesh is final here, which the planar no-tree masks cannot see.
+water_input = len(trees)
+trees, water_removed = filter_water_footprint(trees, base['water'])
+if water_removed:
+    (DATA / 'vegetation.json').write_text(
+        json.dumps(trees, separators=(',', ':')) + '\n'
+    )
+    for filename in ['overview.json', 'vegetation-zones.json']:
+        record = json.loads((DATA / filename).read_text())
+        record['trees'] = len(trees)
+        (DATA / filename).write_text(
+            json.dumps(record, ensure_ascii=False, separators=(',', ':')) + '\n'
+        )
+    (REPORTS / 'tree-water-clearance.json').write_text(
+        json.dumps(
+            {
+                'inputTrees': water_input,
+                'retainedTrees': len(trees),
+                'removed': water_removed,
+                'method': 'Final grounded trees versus the final water mesh: a water face over the tree position.',
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + '\n'
+    )
+    if not BASE_ONLY:
+        for entry in water_removed:
+            bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
+print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
 
 for k, m in base.items():
