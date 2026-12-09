@@ -656,6 +656,9 @@ west_court_ids = {f'way/{i}' for _, ids in BANKS for i in ids}
 garden_path_ids = replaced_surface_ids()
 garden_walks = walks()
 correct_water_level(surfaces)
+from lakes_east_bank import grade_banks, lower_water_levels
+
+lower_water_levels(surfaces, base['terrain'])
 for si, original in enumerate(surfaces):
     if (
         original.get('suppressed')
@@ -816,6 +819,7 @@ from lakes_west import apply_lakes as apply_west_lakes
 
 apply_north_lakes(base, surfaces, C)
 apply_east_lakes(base, surfaces, C)
+grade_banks(base, surfaces)
 apply_west_lakes(base, surfaces, C)
 
 from foundation_geometry import build_foundations

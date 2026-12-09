@@ -29,6 +29,7 @@ from site_geometry import inside, mesh_triangles, ring_distance
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / 'data/biyun-lake.json'
 NODE = 'site-biyun-lake'
+SHORE_GAP = 4.0  # Metres from another lake's shore where this band no longer lifts.
 
 
 def load_config():
@@ -276,7 +277,15 @@ def _distance_to(path, x, y):
     return best
 
 
-def restore_shore_band(terrain, ring, band, outlines=()):
+def _shore_rings(surface):
+    """The outer shoreline and any island rings of a water surface."""
+    from lakes_east_bank import _rings
+
+    outer, islands = _rings(surface)
+    return [outer, *islands]
+
+
+def restore_shore_band(terrain, ring, band, outlines=(), others=()):
     """Put the shore band back at the datum this lake's own grading gave it.
 
     Data preparation flattens the ground within 22 m of the water to the
@@ -285,13 +294,27 @@ def restore_shore_band(terrain, ring, band, outlines=()):
     beside the south-west shore raise the lake bed above the corrected water.
     Inside the water the ground must not stand above the band level; on land it
     must not fall below it, except where a building has already graded its own
-    footing.
+    footing. Towards another lake the band fades out: it is lifted in full at
+    this lake's own shore and wherever the other shoreline is a full reach
+    away, and not at all inside that lake or within SHORE_GAP of its shore, so
+    the ground between two lakes falls from one shore to the other instead of
+    ending in a step.
     """
     level = band['level']
     reach = band['reach']
     x0, y0, x1, y1 = band['window']
     xs = [p[0] for p in ring]
     ys = [p[1] for p in ring]
+    near = []
+    for rings in others:
+        outer = rings[0]
+        if not outer:
+            continue
+        if max(min(p[0] for p in outer) - x1, x0 - max(p[0] for p in outer)) > reach:
+            continue
+        if max(min(p[1] for p in outer) - y1, y0 - max(p[1] for p in outer)) > reach:
+            continue
+        near.append(rings)
     for index, (x, y, z) in enumerate(terrain.v):
         if not (min(xs) - reach <= x <= max(xs) + reach):
             continue
@@ -301,11 +324,24 @@ def restore_shore_band(terrain, ring, band, outlines=()):
             if z > level:
                 terrain.v[index] = (x, y, level)
         elif z < level and x0 <= x <= x1 and y0 <= y <= y1:
-            if ring_distance((x, y), ring) > reach:
+            distance = ring_distance((x, y), ring)
+            if distance > reach:
                 continue
             if any(ring_distance((x, y), outline) <= 3.0 for outline in outlines):
                 continue
-            terrain.v[index] = (x, y, level)
+            weight = 1.0
+            for rings in near:
+                if inside((x, y), rings[0]):
+                    weight = 0.0
+                    break
+                gap = min(ring_distance((x, y), r) for r in rings)
+                span = min(distance + gap, reach) - SHORE_GAP
+                if span > 0:
+                    weight = min(weight, max(0.0, (gap - SHORE_GAP) / span))
+                else:
+                    weight = 0.0
+            if weight > 0:
+                terrain.v[index] = (x, y, z + (level - z) * weight)
 
 
 def _crossing(p, q, a, b):
@@ -823,7 +859,15 @@ def add_biyun_lake(base, C, surfaces):
     spec = config['revetment']
     outlines = _outlines_near(water['vertices'], 8.0)
     restore_shore_band(
-        base['terrain'], water['vertices'], config['shoreBand'], outlines
+        base['terrain'],
+        water['vertices'],
+        config['shoreBand'],
+        outlines,
+        [
+            _shore_rings(s)
+            for s in surfaces
+            if s.get('kind') == 'water' and s['id'] != config['waterId']
+        ],
     )
     split_at_shore(base['terrain'], water['vertices'], config['shoreBand']['level'])
     ground = _ground_reader(base['terrain'])

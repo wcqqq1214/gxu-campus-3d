@@ -206,18 +206,39 @@ def _grade(terrain, lines, margin, height):
     _splice(terrain, removed, out)
 
 
-def _island(terrain, ring, level, rise, extra_lines=(), east_tie=None):
+def _island(
+    terrain, ring, level, rise, extra_lines=(), east_tie=None, run=1.5, platform=None
+):
+    """Grade an island inside its shoreline.
+
+    Without a platform the island is a mound that reaches its full rise ``run``
+    metres in from the shore. With one, the ground under the platform is level
+    at the full rise and falls in a straight bank to the water at the shore,
+    however close to it the platform stands.
+    """
+
     def height(xy, z):
         d = ring_distance(xy, ring)
-        if inside(xy, ring):
-            target = level + rise * min(1, d / 1.5)
+        if not inside(xy, ring):
+            target = z + (level - z) * max(0, 1 - d / run)
+        elif platform is None:
+            target = level + rise * min(1, d / run)
+        elif inside(xy, platform):
+            target = level + rise
         else:
-            target = z + (level - z) * max(0, 1 - d / 1.5)
+            gap = ring_distance(xy, platform + platform[:1])
+            target = level + rise * d / (d + gap)
         if east_tie is not None:
             target = z + (target - z) * min(1, max(0, (east_tie - xy[0]) / 3))
         return target
 
     _grade(terrain, [ring + ring[:1], *extra_lines], 2, height)
+
+
+def _yueya_ring(surface):
+    """The mapped outline with the imaged west bay edge spliced in."""
+    original = surface['vertices']
+    return original[:10] + [original[10], *BAY, original[15]] + original[16:]
 
 
 def _west_access(roads, crest, material):
@@ -281,6 +302,8 @@ def _zijing_west_bank(terrain, surface):
 def apply_lakes(base, surfaces, C):
     """Apply to the existing ground, water and road batches after build_shores."""
     water, terrain, roads = (base[k] for k in ('water', 'terrain', 'roads'))
+    from lakes_east_bank import PREPARED_LEVELS
+
     if getattr(water, '_lakes_east_applied', False):
         return
     src = {s['id']: s for s in surfaces if s['id'] in REVISIONS}
@@ -291,9 +314,8 @@ def apply_lakes(base, surfaces, C):
 
     old = _face_ids(water, src[YUEYA], True) | _face_ids(water, src[LVRONG], True)
     path_ids = _face_ids(roads, src[ISLAND_PATH])
-    original = src[YUEYA]['vertices']
-    bay = [original[10], *BAY, original[15]]
-    outer = original[:10] + bay + original[16:]
+    outer = _yueya_ring(src[YUEYA])
+    bay = outer[10 : 12 + len(BAY)]
     updated = _water_patch(src[YUEYA], outer, [], C['water'])
     updated.extend(
         _water_patch(src[LVRONG], src[LVRONG]['vertices'], [LANDING], C['water'])
@@ -313,9 +335,22 @@ def apply_lakes(base, surfaces, C):
     # Existing two bridge spans end on the rectilinear island path at level+1.
     # Raise that same road to their datum, preserving its XY and face materials.
     path = src[ISLAND_PATH]['vertices']
-    z = src[ZIJING]['waterLevel']
+    z = PREPARED_LEVELS.get(ZIJING, src[ZIJING]['waterLevel'])
     _zijing_west_bank(terrain, src[ZIJING])
-    _island(terrain, src[ZIJING]['vertices'][29:], z, 0.96, [path + path[:1]])
+    # The island path and its two bridge spans keep the prepared datum + 1, so a
+    # lowered lake makes the island taller. Its path stands 1.7 m from the shore
+    # at the nearest corner, so the bank falls straight from the path to the
+    # water and is steepest there.
+    island = src[ZIJING]['vertices'][29:]
+    rise = z + 0.96 - src[ZIJING]['waterLevel']
+    _island(
+        terrain,
+        island,
+        src[ZIJING]['waterLevel'],
+        rise,
+        [path + path[:1]],
+        platform=path,
+    )
     for i in path_ids:
         for k in roads.f[i]:
             x, y, _ = roads.v[k]
