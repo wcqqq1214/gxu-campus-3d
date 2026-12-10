@@ -91,7 +91,6 @@ from humanities_facades import (
     rotunda_faces,
     rotunda_shell,
     shaw_front,
-    yulin_front,
 )
 from mechanical_college import BUILDING_ID as MECHANICAL_ID
 from mechanical_college import mechanical_college
@@ -115,6 +114,8 @@ from west22 import WEST22, west22
 from west23 import WEST23, west23
 from west_dorms import NUMBERS as WEST_DORMS
 from west_dorms import west_dorm
+from yulin import prepare as prepare_yulin
+from yulin import yulin_front
 
 
 def compact_form_source(obj):
@@ -1023,11 +1024,7 @@ def ordinary_building(b, z, C, detail):
             ),
         }
     if b['id'] == YULIN and b['form'].get('roofVolumes'):
-        C = {
-            **C,
-            'glass': finish(C, 'yulinGreyGlass', (0.16, 0.175, 0.17), 0.30, 0.23),
-            'pink': finish(C, 'yulinPaleRender', (0.70, 0.62, 0.58), 0.84),
-        }
+        b, C = prepare_yulin(b, C)
     if b['id'] in ('way/759165563', 'way/880089961'):
         # The independent canopy and the west courtyard share a buff stone finish.
         # The college's frontal photograph also shows smoky windows and dark doors.
@@ -1132,8 +1129,8 @@ def ordinary_building(b, z, C, detail):
         m.add_part('三层窗间板与首层竖窗', historic_windows(b, z, C))
     if shaw_entry:
         m.add_part('南廊腰线与邵逸夫楼塔面', shaw_front(b, z, C, shaw_entry))
-    if b['id'] == YULIN and 'roofVolumes' in b['form']:
-        m.add_part('育林楼中央弧饰与重檐', yulin_front(b, z, C, detail))
+    if b['id'] == YULIN and b['form'].get('roofVolumes'):
+        m.add_part('育林楼南立面与文法两翼', yulin_front(b, z, C, detail))
     if glazed_rotunda:
         m.add_part('圆厅柱列与幕墙腰线', rotunda(b, z, C))
     if b['id'] in NEW_EAST_NEIGHBOURS:

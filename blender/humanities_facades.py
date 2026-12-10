@@ -20,66 +20,6 @@ def finish(colors, name, linear_rgb, roughness, metallic=0):
     return colors[name]
 
 
-def yulin_front(building, z, colors, detail):
-    mesh = Mesh()
-    front = next(f for f in building['form']['facades'] if f['edge'] == 4)
-    length, _, _, angle, point = frame(front)
-    top = front['height']
-    # Curved relief over the oculus. The outer roof line is straight in gallery 10.
-    # The straight crown rises above both flanks. Its front face is in
-    # front of the inset rooftop block, so the relief reads against pink plaster.
-    x, y = point(0.5, -0.392)
-    mesh.box(x, y, z + top + 0.96, length * 0.875, 0.78, 1.92, colors['pink'], angle)
-    samples = 32 if detail else 16
-    for i in range(samples):
-
-        def vertex(j, radius, depth):
-            a = math.pi * (0.14 + 0.72 * j / samples)
-            x, y = point(0.5 + math.cos(a) * radius / length, depth)
-            return (x, y, z + top - 1.08 + math.sin(a) * radius * 0.63)
-
-        mesh.face(
-            [
-                vertex(i, 3.45, 0.21),
-                vertex(i + 1, 3.45, 0.21),
-                vertex(i + 1, 3.64, 0.21),
-                vertex(i, 3.64, 0.21),
-            ],
-            colors['white'],
-        )
-        mesh.face(
-            [
-                vertex(i, 3.64, 0.21),
-                vertex(i + 1, 3.64, 0.21),
-                vertex(i + 1, 3.64, 0.10),
-                vertex(i, 3.64, 0.10),
-            ],
-            colors['white'],
-        )
-    for t in (0.11, 0.89):
-        x, y = point(t, 0.15)
-        mesh.box(x, y, z + top - 0.65, length * 0.22, 0.34, 1.3, colors['white'], angle)
-    for up, depth in ((1.40, 0.34), (1.94, 0.54)):
-        x, y = point(0.5, depth / 2)
-        mesh.box(x, y, z + top + up, length * 0.90, depth, 0.17, colors['white'], angle)
-    x, y = point(0.5, 0.22)
-    mesh.extend(
-        inscription(
-            '育林楼',
-            x,
-            y,
-            z + 16.64,
-            5.15,
-            0.83,
-            colors['wood'],
-            False,
-            flat=True,
-            curve_resolution=2,
-        )
-    )
-    return mesh
-
-
 def shaw_front(building, z, colors, entry):
     mesh = Mesh()
     granite = colors['shawPinkGranite']
