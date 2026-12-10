@@ -17,6 +17,7 @@ from preserve_glb_geometry import (
     preserve_geometry,
     replace_compressed_node_parts,
 )
+from terrain_export_faces import omit_collapsed_terrain_triangles
 from terrain_precision_config import load_precision_regions
 
 TERRAIN_BITS = 18
@@ -91,6 +92,7 @@ def replace_precise_terrain(
                 precision_regions,
                 report_directory=planar_report_directory,
                 fit_forecourt=not terrain_only,
+                source_conformed=not terrain_only,
             )
             continue
         bpy.ops.object.select_all(action='DESELECT')
@@ -115,6 +117,9 @@ def replace_precise_terrain(
                     deduplicate_vertices=name in ('terrain', 'roads'),
                     share_position_bounds=name == 'roads',
                 ),
+                omit_collapsed_terrain_triangles()
+                if name == 'terrain'
+                else nullcontext(),
             ):
                 bpy.ops.export_scene.gltf(
                     filepath=str(precise),
