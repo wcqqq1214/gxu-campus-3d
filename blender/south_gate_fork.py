@@ -32,7 +32,8 @@ from south_gate_site import ground
 
 DECK = FILL
 PAINT = 'site-south-gate-fork-markings'
-LAYERS = (PAINT,)
+PAVEMENT = 'site-south-gate-junction-pavement'
+LAYERS = (PAINT, PAVEMENT)
 FORK_BOX = (-34.0, 28.0, -76.0, SOUTH)
 FORECOURT_BOX = (-25.0, 25.0, -61.0, 0.0)
 ISLAND_SHIFT = (1.42, 2.25)
@@ -260,6 +261,10 @@ def refine_forecourt(mesh, colors):
         surface(mesh, grid([*inner, *outer[::-1]], 0.65), apron_top, stone, stone=True)
         edging(mesh, inner, lambda x, y: grade_at(x, y) - 0.055, apron_top, curb)
 
+    from south_gate_junction import trim_aprons
+
+    trim_aprons(mesh, colors)
+
 
 def road_outline(edges):
     west, east = edges
@@ -317,7 +322,7 @@ def crossing_band_samples(on_deck):
     return bands
 
 
-def paint_on_deck(draft, triangles):
+def paint_on_deck(draft, triangles, *, box=(-34, 28, -76, -19)):
     """Cut paint against the deck triangles so it follows their grade at every corner."""
     bins = defaultdict(list)
 
@@ -344,7 +349,7 @@ def paint_on_deck(draft, triangles):
             bins[cell].append(index)
 
     result = Mesh()
-    for _, mat, xyz in bounding_faces(draft, (-34, 28, -76, -19)):
+    for _, mat, xyz in bounding_faces(draft, box):
         poly = xyz[:, :2]
         for i in sorted({i for cell in cells(poly) for i in bins[cell]}):
             plan, a, gradient = decks[i]
@@ -462,3 +467,7 @@ def apply(base, colors):
     finish(base[WALK], colors, ('gatePaving',))
     finish(base[WALKS], colors, ('southGateWalkLightGray',))
     base[PAINT] = paint
+
+    from south_gate_junction import rebuild_junction
+
+    rebuild_junction(base, colors)

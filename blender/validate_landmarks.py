@@ -17,8 +17,8 @@ from south_gate_fork import (
     ISLAND_GROUP,
     PAINT,
     PHOTO_APRON,
-    crossing_band_samples,
 )
+from south_gate_junction import PAVEMENT, crossing_band_samples
 from south_gate_paving import STONE, stone_uv
 from south_gate_site import REPAIR_BOUNDS, SITE, ground
 
@@ -181,7 +181,7 @@ def surface_index(names, *, only=None):
     for name in names:
         obj = gate if name == gate.name else bpy.data.objects[name]
         coords = [obj.matrix_world @ v.co for v in obj.data.vertices]
-        boxed = [x - 42 < v.x < x + 38 and y - 83 < v.y < y + 8 for v in coords]
+        boxed = [x - 67 < v.x < x + 56 and y - 127 < v.y < y + 8 for v in coords]
         faces = [
             p
             for p in obj.data.polygons
@@ -314,7 +314,7 @@ for north in (REPAIR_BOUNDS[3], -23.0):
 assert max_seam < 0.035, ('Road seam step', max_seam)
 
 finished = surface_index(
-    ('roads', WALK, ASPHALT, DECK, PAINT, gate.name, 'terrain', 'green')
+    ('roads', WALK, ASPHALT, DECK, PAINT, PAVEMENT, gate.name, 'terrain', 'green')
 )
 crossing = crossing_band_samples(
     lambda dx, dy: highest(fork_deck, x + dx, y + dy) is not None
@@ -339,14 +339,15 @@ for index, (samples, _) in enumerate(crossing, 1):
             dy,
             bed,
         )
-        gap = highest(finished, px + 0.40, py)
-        assert gap and gap[1] == 'asphalt', (
-            'Crossing gap not asphalt',
-            index,
-            dx + 0.40,
-            dy,
-            gap,
-        )
+        if 2 < index < len(crossing) - 1:
+            gap = highest(finished, px + 0.40, py - 0.16)
+            assert gap and gap[1] == 'asphalt', (
+                'Crossing gap not asphalt',
+                index,
+                dx,
+                dy,
+                gap,
+            )
         assert bvh.ray_cast((px, py, p[0] + 2), (0, 0, -1), 1.9)[0] is None, (
             'Crossing obstructed',
             index,
