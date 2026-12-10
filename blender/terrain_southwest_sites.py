@@ -124,8 +124,7 @@ def paving_surface(base, colors, regions):
     return rim, real
 
 
-def apply(base, colors):
-    buildings = {b['id']: b for b in json.loads((DATA / 'buildings.json').read_text())}
+def apply(base, colors, buildings):
     plaza = next(
         s['vertices']
         for s in json.loads((DATA / 'surfaces.json').read_text())

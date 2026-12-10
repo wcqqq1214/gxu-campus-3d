@@ -845,11 +845,11 @@ for foundation in foundations['foundations']:
 from road_landing_contract import load_landings
 from road_landing_geometry import build_landings
 
+road_landings = load_landings(
+    ROOT, building_elevation=lambda b: round(building_elevation(b), 2)
+)
 base['roads'], road_landing_report = build_landings(
-    load_landings(ROOT, building_elevation=lambda b: round(building_elevation(b), 2)),
-    base['roads'],
-    base['terrain'],
-    C['road'],
+    road_landings, base['roads'], base['terrain'], C['road']
 )
 (REPORTS / 'road-landing-build.json').write_text(
     json.dumps(road_landing_report, ensure_ascii=False, indent=2) + '\n'
@@ -1416,11 +1416,12 @@ from terrain_west_central_sites import apply as grade_west_central_sites
 from terrain_west_slope import grade_physics_verges
 from vehicle_road_grading import apply as grade_vehicle_roads
 
-grade_southwest_sites(base, C)
-grade_west_central_sites(base, C)
+buildings_by_id = {b['id']: b for b in buildings}
+grade_southwest_sites(base, C, buildings_by_id)
+grade_west_central_sites(base, C, buildings_by_id)
 grade_east_sites(base, C)
-grade_north_sites(base, C)
-grade_vehicle_roads(base, C)
+grade_north_sites(base, C, buildings)
+grade_vehicle_roads(base, C, buildings, road_landings)
 grade_road_profiles(base, C)
 apply_window_grades(base)
 seat_lotus_bank(base['terrain'])

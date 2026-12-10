@@ -297,7 +297,7 @@ def roadside_footing(terrain, building, material):
     return mesh
 
 
-def apply(base, colors):
+def apply(base, colors, buildings):
     """Apply after west road, court, shoreline and sidewalk meshes are complete."""
     terrain = base['terrain']
     shores = {
@@ -308,7 +308,6 @@ def apply(base, colors):
     profiles = json.loads(
         Path(__file__).with_name('lakes_west_profiles.json').read_text()
     )
-    buildings = {b['id']: b for b in json.loads((DATA / 'buildings.json').read_text())}
     outlines = {s['id']: s['outline'] for s in profiles}
     beds = [
         LakeBed(

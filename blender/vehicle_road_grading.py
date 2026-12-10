@@ -57,8 +57,7 @@ def kd(points):
     return tree
 
 
-@lru_cache(maxsize=1)
-def layout():
+def layout(buildings, road_landings):
     geography = read('public/data/geography.geojson')
     lon, lat = geography['metadata']['region']['center']
     east = 111320 * math.cos(math.radians(lat))
@@ -195,16 +194,15 @@ def layout():
         ([(x, y), (x + 10.8 * math.sin(angle), y + 10.8 * math.cos(angle))], 4.1)
     )
     footings = []
-    for record in public('buildings'):
+    for record in buildings:
         for polygon in record.get('polygons', ()):
             ring = polygon[0]
             footings.append((ring + ring[:1], 0.8))
     # Civil platform and forecourt are late export splits of base['roads'].
     # Their distinct junctions therefore participate in the very same solve.
-    from road_landing_contract import load_landings
     from road_landing_geometry import world
 
-    for entry in load_landings(ROOT):
+    for entry in road_landings:
         half = entry['halfWidth'] + entry['sideFeather']
         anchors.append(([world(entry, -half, 1), world(entry, half, 1)], 3.5))
     return axes, anchors, footings, footways
@@ -465,10 +463,10 @@ class JoinOffsets:
 
 
 class Network:
-    def __init__(self, mesh, colors):
+    def __init__(self, mesh, colors, buildings, road_landings):
         self.existing = road_surface(mesh, colors)
         self.joins = JoinOffsets(self.existing)
-        axes, anchors, footings, stairs = layout()
+        axes, anchors, footings, stairs = layout(buildings, road_landings)
         self.stairs = Pins(stairs)
         _, entry = north_entrance()
         axes = axes + [('north/east-entrance', 'entrance', 18, entry)]
@@ -981,7 +979,7 @@ def _apply_mesh(mesh, colors, network, bed, mode):
     return moved, split
 
 
-def apply(base, colors):
+def apply(base, colors, buildings, road_landings):
     """After the regional grades, before turf clearance, seam repair and tree sync."""
     from vehicle_underpass import extend_underpass_approaches
 
@@ -989,7 +987,7 @@ def apply(base, colors):
     if getattr(mesh, 'vehicle_road_graded', False):
         return extend_underpass_approaches(base, colors)
     source = driving_mesh(base, colors)
-    network = Network(source, colors)
+    network = Network(source, colors, buildings, road_landings)
     bed = Roadbed(network, source, colors)
     changes = {}
     for key, component in base.items():

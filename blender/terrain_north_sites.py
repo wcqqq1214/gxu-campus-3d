@@ -132,10 +132,9 @@ def local_ground(mesh, box):
 
 
 class SiteGrades:
-    def __init__(self):
+    def __init__(self, buildings):
         self.near = defaultdict(list)
         self.shore_edges = defaultdict(list)
-        buildings = json.loads((DATA / 'buildings.json').read_text())
         campus = json.loads((DATA / 'north-campus.json').read_text())
         for b in buildings:
             if (
@@ -570,12 +569,12 @@ def clear_paving_crests(ground, paths, material):
                     paths.v[index] = (x, y, z + lift)
 
 
-def apply(base, colors):
+def apply(base, colors, buildings):
     """Apply after the final road fits, before the last terrain/tree contact sync."""
     terrain = base['terrain']
     if getattr(terrain, 'north_sites_graded', False):
         return
-    grades = SiteGrades()
+    grades = SiteGrades(buildings)
     roads = base['roads']
     paths = base['north-campus-roads']
     road_z = road_reference(
