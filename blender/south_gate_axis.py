@@ -20,9 +20,10 @@ SOURCES = ('roads', FILL, WALK, 'site-mainwalk--1--3')
 LAYERS = (ASPHALT, PAINT, WALKS)
 BEARING = -0.01761
 HALF_ROAD = 7.65
-SOUTH = -8.0
+SOUTH = -23.0
+STRAIGHT_START = -13.0
 JUNCTION = 75.85
-ROAD_BOX = (-12.0, 11.0, SOUTH, JUNCTION)
+ROAD_BOX = (-13.0, 12.0, SOUTH, JUNCTION)
 JUNCTION_CUT = 72.0
 ROAD_MATERIALS = ('road', 'asphalt', 'roadWhite', 'roadYellow', 'curb')
 GRAY = 'southGateWalkLightGray'
@@ -50,11 +51,11 @@ WALK_STATIONS = {
         (76.5, 19.12, 5.3),
     ),
 }
-# Existing isolated red finishes on the inner east and west shoulders.
-RED_BOXES = ((6.5, 11.1, 13.10, 55.60), (-11.4, -7.8, 13.10, 20.10))
 # The old outer asphalt edges are used to map lateral elevation samples from
 # the existing road. They are also the tie points along the unchanged south cut.
 PREVIOUS_EDGES = (
+    (-23, -10.77, 7.02),
+    (-15, -9.24, 5.639),
     (-8, -8.90, 5.639),
     (-3, -8.68, 5.65),
     (0, -8.54, 6.46),
@@ -72,14 +73,15 @@ PREVIOUS_EDGES = (
 
 def road_edges(y):
     west, east = y * BEARING - HALF_ROAD, y * BEARING + HALF_ROAD
-    if y >= 0:
+    if y >= STRAIGHT_START:
         return west, east
-    # Hermite easing against the unchanged split approach.
-    t = (y - SOUTH) / -SOUTH
+    # Match the old split approach north of the island nose. Both road edges
+    # have the bearing of the gate axis where the blend meets the straight.
+    t = (y - SOUTH) / (STRAIGHT_START - SOUTH)
     blend = t * t * (3 - 2 * t)
     return (
-        (1 - blend) * (-8.90 + 0.042 * (y - SOUTH)) + blend * west,
-        (1 - blend) * 5.639 + blend * east,
+        (1 - blend) * (-10.77 + 0.19 * (y - SOUTH)) + blend * west,
+        (1 - blend) * (7.02 - 0.17 * (y - SOUTH)) + blend * east,
     )
 
 
@@ -294,7 +296,7 @@ def markings(deck, C):
         for tri in strips(rows):
             add(mesh, tri, C[mat])
 
-    for j, start in ((0, -3.6), (1, SOUTH)):
+    for j, start in ((0, SOUTH + 0.10), (1, SOUTH + 0.10)):
         stripe(
             start,
             65.9,
@@ -303,9 +305,11 @@ def markings(deck, C):
             'roadWhite',
         )
     for offset in (-0.142, 0.142):
-        stripe(-5.7, 65.9, lambda y: BEARING * y + offset, 0.095, 'roadYellow')
+        stripe(
+            STRAIGHT_START, 65.9, lambda y: BEARING * y + offset, 0.095, 'roadYellow'
+        )
     for offset in (-HALF_ROAD / 2, HALF_ROAD / 2):
-        for start in np.arange(2.5, 64, 5.8):
+        for start in np.arange(-11.0, 64.0, 5.8):
             stripe(
                 start,
                 min(start + 2.8, 65.8),
@@ -407,96 +411,95 @@ def walk_contacts(walkway, sections, profile, crossfall, edge):
     return result
 
 
-def walks(ground, walkway, C):
+def trim_gate_aprons(mesh, C):
+    """Trim only the old flank paving in the rebuilt approach, in both LODs."""
+    road = []
+    rows = [(y, *road_edges(y)) for y in stations(SOUTH, -2.90)]
+    for (y0, a, b), (y1, c, d) in zip(rows, rows[1:]):
+        road.append(np.array(((a, y0), (b, y0), (d, y1), (c, y1))))
+    edit(mesh, ROAD_BOX, road, {C['gatePaving'], C['curb']})
+
+    from south_gate_site import SITE, ground
+
+    for side, feature in enumerate(('westApron', 'eastApron')):
+        outline = SITE['features'][feature]['localMeters']
+        y_end = max(y for _, y in outline) - 0.001
+        rows = []
+        for y in stations(SOUTH, y_end, 0.28):
+            crossings = [
+                a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])
+                for a, b in zip(outline, outline[1:] + outline[:1])
+                if min(a[1], b[1]) <= y < max(a[1], b[1])
+            ]
+            if not crossings:
+                continue
+            edge = road_edges(y)[side]
+            old = max(crossings) if side == 0 else min(crossings)
+            # Meet the old paving slightly inside its outline. The inset at
+            # the carriageway closes float32 cracks without creating a stripe.
+            lo, hi = (
+                (min(old - 0.025, edge), edge + 0.012)
+                if side == 0
+                else (edge - 0.012, max(old + 0.025, edge))
+            )
+            if (side == 0 and old >= edge) or (side == 1 and old <= edge):
+                lo, hi = edge, edge
+            rows.append(
+                [(x, y, ground(x + ORIGIN[0], y + ORIGIN[1]) + 0.101) for x in (lo, hi)]
+            )
+        for tri in strips(rows):
+            for face in fan(tri):
+                add(mesh, face, C['gatePaving'])
+
+
+def walks(ground, walkway, deck, C):
+    """Connect the road edge to the inherited outer pedestrian boundary."""
     new = Mesh()
     rings = []
     for side, controls in WALK_STATIONS.items():
-        rows = []
-        outline = []
+        index = 0 if side == 'west' else 1
         sections = interpolate_walk(controls)
-        crossfall = 0.018 if side == 'west' else -0.018
+        crossfall = 0.018 if index == 0 else -0.018
         profile = walk_profile(ground, walkway, sections, crossfall)
-        west = walk_contacts(walkway, sections, profile, crossfall, -1)
-        east = walk_contacts(walkway, sections, profile, crossfall, 1)
-        for y, lo, hi in sections:
-            outline.append(((lo, y), (hi, y)))
-            row = []
-            lift = 0.0
-            for x in np.linspace(lo, hi, 15):
-                fraction = (x - lo) / (hi - lo)
-                contact = west[y] * (1 - fraction) + east[y] * fraction
-                top = profile[y] + crossfall * (x - (lo + hi) / 2) + contact
-                soil = z_at(ground, x, y)
-                if soil is not None:
-                    lift = max(lift, soil + 0.026 - top)
-                row.append((x, y, top))
-            rows.append([(x, y, z + lift) for x, y, z in row])
-        rings.extend(
-            np.asarray((a, b, d, c)) for (a, b), (c, d) in zip(outline, outline[1:])
+        contacts = walk_contacts(
+            walkway, sections, profile, crossfall, -1 if index == 0 else 1
         )
+        rows, outline = [], []
+        for y, lo, hi in sections:
+            if y > JUNCTION:
+                continue
+            outer = lo if index == 0 else hi
+            inner = road_edges(y)[index]
+            if y < 0:
+                # The visible gate apron meets the plaza on the shoulder.
+                outer = min(lo, -19.4) if index == 0 else max(hi, 19.4)
+            road_z = z_at(deck, inner + (0.022 if index == 0 else -0.022), y)
+            if road_z is None:
+                raise ValueError('South Gate promenade misses the road edge')
+            outside_z = profile[y] + crossfall * (outer - (lo + hi) / 2) + contacts[y]
+            soil_heights = []
+            row = []
+            for t in np.linspace(0.0, 1.0, 33):
+                x = inner + (outer - inner) * t
+                top = (road_z + (0.009 if 66.35 <= y <= 69.05 else 0.045)) * (
+                    1 - t
+                ) + outside_z * t
+                soil = z_at(ground, x, y)
+                shape = 4 * t * (1 - t)
+                if soil is not None and 0.08 < t < 0.92:
+                    soil_heights.append((soil + 0.031 - top) / shape)
+                row.append((t, x, top))
+            crown = max(0.0, *soil_heights) if soil_heights else 0.0
+            surface = [(x, y, z + crown * 4 * t * (1 - t)) for t, x, z in row]
+            if index == 0:
+                surface.reverse()
+            rows.append(surface)
+            outline.append((surface[0][:2], surface[-1][:2]))
+        for (a, b), (c, d) in zip(outline, outline[1:]):
+            rings.append(np.array((a, b, d, c)))
         for tri in strips(rows):
             add(new, tri, C[GRAY])
-        for edge, direction in ((0, -1), (-1, 1)):
-            inner_edge = (side == 'west' and edge == -1) or (
-                side == 'east' and edge == 0
-            )
-            for a, b in zip(rows, rows[1:]):
-                p, q = a[edge], b[edge]
-                if inner_edge and p[1] < 69.05 and q[1] > 66.35:
-                    continue
-                ends = []
-                for x, y, z in (p, q):
-                    soil = z_at(ground, x, y)
-                    contact = z_at(walkway, x + 0.08 * direction, y)
-                    levels = [level for level in (soil, contact) if level is not None]
-                    ends.append((x, y, min(z, max(levels) - 0.014) if levels else z))
-                if max(p[2] - ends[0][2], q[2] - ends[1][2]) > 0.075:
-                    add(new, np.asarray((p, ends[0], ends[1], q)), C['curb'])
     return new, rings
-
-
-def crossing_landings(pavement, deck, ground, C):
-    """Join the widened walks to both ends of the northern crossing."""
-    rings = []
-    y0, y1 = 66.35, 69.05
-    primary = tree(
-        [
-            t
-            for _, _, face in bounding_faces(pavement, (-24, 25, 65, 71), {C[GRAY]})
-            for t in fan(face)
-        ]
-    )
-    for side, name in enumerate(('west', 'east')):
-        walk_rows = np.asarray(interpolate_walk(WALK_STATIONS[name]))
-        rows = []
-        outline = []
-        for y in stations(y0, y1, 0.25):
-            edge = road_edges(y)[side]
-            inner = edge + (0.035 if side == 0 else -0.035)
-            edge_z = z_at(deck, inner, y)
-            outside = np.interp(y, walk_rows[:, 0], walk_rows[:, 2 if side == 0 else 1])
-            # Approach the new walkway at its edge grade. Sampling just inside
-            # avoids a BVH miss on a shared edge at machine precision.
-            grade = z_at(primary, outside + (-0.001 if side == 0 else 0.001), y)
-            if grade is None:
-                raise ValueError('South Gate crossing landing misses the widened walk')
-            lo, hi = sorted((outside, edge))
-            outline.append(((lo, y), (hi, y)))
-            row = []
-            for x in np.linspace(lo, hi, 23):
-                blend = abs((x - edge) / (outside - edge))
-                target = edge_z + 0.009 + blend * (grade - edge_z - 0.009)
-                soil = z_at(ground, x, y)
-                if soil is not None and abs(x - edge) > 0.075:
-                    target = max(target, soil + 0.021)
-                row.append((x, y, target))
-            # Across a sheared edge each pair needs the same triangulation.
-            rows.append(row)
-        for (a, b), (c, d) in zip(outline, outline[1:]):
-            rings.append(np.asarray((a, b, d, c)))
-        for tri in strips(rows):
-            add(pavement, tri, C[GRAY])
-    return rings
 
 
 def apply(base, C):
@@ -528,8 +531,7 @@ def apply(base, C):
         ]
     )
     roadway, deck = road_mesh(road_grade, soil, C)
-    pavement, rings = walks(walk_soil, walk_grade, C)
-    rings += crossing_landings(pavement, deck, soil, C)
+    pavement, rings = walks(walk_soil, walk_grade, deck, C)
     road_mats = {C[k] for k in ROAD_MATERIALS}
     x0, x1, y0, y1 = ROAD_BOX
     low_west, low_east = road_edges(JUNCTION_CUT)
@@ -548,19 +550,12 @@ def apply(base, C):
     edit(inputs, ROAD_BOX, [throat_cut, north_cut], {C['asphalt']})
     edit(roads, frame, rings, {C['path'], C['curb'], C['yucaiSidewalkAggregate']})
     edit(base[WALK], frame, rings, {C['gatePaving'], C['curb']})
-    all_red = (-11.4, 11.1, 13.10, 55.60)
-    edit(
-        base['site-mainwalk--1--3'],
-        all_red,
-        [rect(b) for b in RED_BOXES],
-        {C['yucaiSidewalkAggregate']},
-        (pavement, C[GRAY]),
-    )
     edit(
         base['site-mainwalk--1--3'],
         frame,
         rings,
         {C['curb'], C['yucaiSidewalkAggregate']},
     )
+    edit(base['green'], frame, rings, {C['green']})
     roadway.extend(curb(deck, C))
     base.update({ASPHALT: roadway, PAINT: markings(deck, C), WALKS: pavement})

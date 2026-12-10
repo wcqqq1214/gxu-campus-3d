@@ -329,6 +329,9 @@ def forecourt(x, y, C, detail):
                     ],
                     C['curb'],
                 )
+    from south_gate_axis import trim_gate_aprons
+
+    trim_gate_aprons(island, C)
     m.add_part('门前铺装分流岛 · 低路缘与留白拍照区', island)
     pots = Mesh()
     rng = random.Random(20241010)
