@@ -381,6 +381,32 @@ def walk_profile(ground, walkway, sections, crossfall):
     return dict(zip(chainage, grade))
 
 
+def walk_contacts(walkway, sections, profile, crossfall, edge):
+    """Bring the slab edge to intersecting walkways without picking up individual steps."""
+    samples = []
+    for y, lo, hi in sections:
+        x = lo if edge < 0 else hi
+        z = z_at(walkway, x + edge * 0.09, y)
+        if z is not None:
+            slab = profile[y] + crossfall * (x - (lo + hi) / 2)
+            samples.append((y, z - slab))
+    if not samples:
+        return dict.fromkeys(profile, 0.0)
+    north, delta = np.asarray(samples).T
+    result = {}
+    for y in profile:
+        distance = abs(north - y)
+        closest = min(distance)
+        if closest >= 2.5:
+            result[y] = 0.0
+            continue
+        match = distance < min(2.5, closest + 0.85)
+        weights = 1 / (0.04 + distance[match] ** 2)
+        taper = (1 + math.cos(math.pi * closest / 2.5)) * 0.5
+        result[y] = float(np.average(delta[match], weights=weights) * taper)
+    return result
+
+
 def walks(ground, walkway, C):
     new = Mesh()
     rings = []
@@ -390,14 +416,21 @@ def walks(ground, walkway, C):
         sections = interpolate_walk(controls)
         crossfall = 0.018 if side == 'west' else -0.018
         profile = walk_profile(ground, walkway, sections, crossfall)
+        west = walk_contacts(walkway, sections, profile, crossfall, -1)
+        east = walk_contacts(walkway, sections, profile, crossfall, 1)
         for y, lo, hi in sections:
             outline.append(((lo, y), (hi, y)))
-            rows.append(
-                [
-                    (x, y, profile[y] + crossfall * (x - (lo + hi) / 2))
-                    for x in np.linspace(lo, hi, 15)
-                ]
-            )
+            row = []
+            lift = 0.0
+            for x in np.linspace(lo, hi, 15):
+                fraction = (x - lo) / (hi - lo)
+                contact = west[y] * (1 - fraction) + east[y] * fraction
+                top = profile[y] + crossfall * (x - (lo + hi) / 2) + contact
+                soil = z_at(ground, x, y)
+                if soil is not None:
+                    lift = max(lift, soil + 0.026 - top)
+                row.append((x, y, top))
+            rows.append([(x, y, z + lift) for x, y, z in row])
         rings.extend(
             np.asarray((a, b, d, c)) for (a, b), (c, d) in zip(outline, outline[1:])
         )
