@@ -1424,6 +1424,9 @@ grade_north_sites(base, C, buildings)
 grade_vehicle_roads(base, C, buildings, road_landings)
 grade_road_profiles(base, C)
 apply_window_grades(base)
+from east_residence_road import apply as fit_east_residence_road
+
+fit_east_residence_road(base)
 seat_lotus_bank(base['terrain'])
 base['terrain'] = grade_physics_verges(base['terrain'], C['grass'])
 fair_pond_banks(base['terrain'], base['roads'])

@@ -204,6 +204,9 @@ def main():
         'way/759140894',
         'way/759132929',
         'way/759185166',
+        'way/1474800684',
+        'way/760176683',
+        'way/760176685',
         # Facades with panels, rebuilt with the relief of facade_panels.py.
         'way/671978896',
         'way/759090364',
