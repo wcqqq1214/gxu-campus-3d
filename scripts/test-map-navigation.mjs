@@ -417,8 +417,7 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
   const end = 20 + bytes.readUInt32LE(12);
   const doc = JSON.parse(bytes.toString('utf8', 20, end));
   const decode = await createPrimitiveDecoder(doc, bytes.subarray(end + 8));
-  function loadNode(name) {
-    const node = doc.nodes.find((n) => n.name === name);
+  function loadNode(node) {
     const root = new Group();
     root.userData = node.extras;
     for (const primitive of doc.meshes[node.mesh].primitives)
@@ -427,7 +426,11 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
   }
   const terrain = createNavigationGround(-22);
   const supports = new Group();
-  supports.add(loadNode('terrain'), loadNode('terrain-liangfeng-bed'));
+  const groundNodes = doc.nodes.filter(
+    (node) => node.extras?.layer === 'terrain',
+  );
+  assert.ok(groundNodes.some((node) => node.name === 'terrain-liangfeng-bed'));
+  supports.add(...groundNodes.map(loadNode));
   terrain.attach(supports);
   for (const [east, south] of [
     [-158, 819],
@@ -436,7 +439,9 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
     const bed = terrain.heightAt(east, south);
     assert.ok(bed > 1 && bed < (south === 819 ? 2.87 : 3.34));
   }
-  const crossing = loadNode('navigation-liangfeng-deck');
+  const crossing = loadNode(
+    doc.nodes.find((node) => node.name === 'navigation-liangfeng-deck'),
+  );
   crossing.visible = false;
   supports.add(crossing);
   terrain.attach(supports);
@@ -482,7 +487,7 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
   const b = JSON.parse(
     await readFile(new URL('../public/data/buildings.json', import.meta.url)),
   ).find((b) => b.id === 'east-north/faculty-1');
-  const buildingRoot = loadNode(b.chunk);
+  const buildingRoot = loadNode(doc.nodes.find((node) => node.name === b.chunk));
   const above = new Vector3(b.center[0], 180, -b.center[1]),
     down = new Vector3(0, -1, 0);
   const roof = orbitSurfaceDistance(above, down, 180, [buildingRoot]);
