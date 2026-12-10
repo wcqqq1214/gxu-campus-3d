@@ -1,6 +1,7 @@
 """Geometric regression checks against the saved source, not just catalogue flags."""
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -10,7 +11,8 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
-from south_gate_site import CROSSING_CENTRES, REPAIR_BOUNDS, SITE, ground
+from south_gate_access import FILL, ORIGIN, WALK, crossing_paint_top, crossing_stripes
+from south_gate_site import REPAIR_BOUNDS, SITE, ground
 
 bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
 catalog = json.loads((ROOT / 'public/data/landmarks.json').read_text())
@@ -257,30 +259,107 @@ for xx in [-6, -3, 0, 3]:
         heights.append(p.z)
     max_seam = max(max_seam, abs(heights[0] - heights[1]))
 assert max_seam < 0.035, ('Road seam step', max_seam)
-# Read back the saved crossing paint and asphalt gaps along its oblique extent.
+# Read the highest finished surface, including landings and the planted island.
+# A ray hitting only the paint object could otherwise pass over a grass cut,
+# or report a white stripe covered by a higher surface.
+fill = bpy.data.objects[FILL]
+paint = fill.data
+surface_objects = [(road, rays), (gate, bvh)]
+for name in (FILL, WALK, 'terrain', 'green', 'site-mainwalk--1--3'):
+    obj = bpy.data.objects.get(name)
+    if obj is None:
+        continue
+    coords = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    near = [x - 27 < point.x < x + 16 and y - 57 < point.y < y - 32 for point in coords]
+    faces = [p for p in obj.data.polygons if any(near[i] for i in p.vertices)]
+    surface_objects.append(
+        (obj, BVHTree.FromPolygons(coords, [p.vertices for p in faces]), faces)
+    )
+
+
+def crossing_surface(px, py, top=15):
+    hits = []
+    for obj, tree, *selection in surface_objects:
+        hit, _, index, _ = tree.ray_cast((px, py, top), (0, 0, -1), top + 20)
+        if hit is not None:
+            face = selection[0][index] if selection else obj.data.polygons[index]
+            material = obj.data.materials[face.material_index].name
+            hits.append((hit.z, material, obj.name))
+    return max(hits, default=None)
+
+
+surface_faces = [
+    p.vertices
+    for p in paint.polygons
+    if paint.materials[p.material_index].name == 'roadWhite'
+]
+for face in surface_faces:
+    points = [paint.vertices[i].co for i in face]
+    left = min(p.x for p in points) - ORIGIN[0]
+    width = max(p.x for p in points) - ORIGIN[0] - left
+    high = max(p.y for p in points) - ORIGIN[1]
+    assert high < crossing_paint_top(left, width) + 0.0002, (
+        'Crossing marking enters the island hatch',
+        left,
+        high,
+    )
+paint_rays = BVHTree.FromPolygons([v.co for v in paint.vertices], surface_faces)
 crossing_hits = []
-for dx, dy in CROSSING_CENTRES:
-    p, _, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'roadWhite'
-    ), ('Missing crossing stripe', dx, dy)
+for index, (dx, dy, width, length) in enumerate(crossing_stripes()):
+    px, py = x + dx + width / 2, y + dy - length / 2
+    if index < 6:
+        # At the west flare start, use a surviving interior part of the bar.
+        count = math.ceil(length / 0.30)
+        points = sorted(
+            (y + dy - (j + 0.5) * length / count for j in range(count)),
+            key=lambda sample_y: abs(sample_y - py),
+        )
+        interior = [
+            sample_y
+            for sample_y in points
+            if paint_rays.ray_cast((px, sample_y, 15), (0, 0, -1), 30)[0] is not None
+        ]
+        if not interior:
+            # An empty clipped stripe is only valid where the whole bar and its
+            # adjoining half-gap have no asphalt section available.
+            assert not any(
+                all(
+                    (ground_hit := crossing_surface(xx, yy))
+                    and ground_hit[1] == 'asphalt'
+                    for xx in (px - width / 2, px + width / 2, px + width / 2 + 0.23)
+                    for yy in (
+                        sample_y - length / (2 * count),
+                        sample_y + length / (2 * count),
+                    )
+                )
+                for sample_y in points
+            ), ('Missing stripe on west flare asphalt', px, py)
+            continue
+        py = interior[0]
+    p, _, _, _ = paint_rays.ray_cast((px, py, 15), (0, 0, -1), 30)
+    visible = crossing_surface(px, py)
+    assert p is not None and visible and visible[1:] == ('roadWhite', FILL), (
+        'Missing or covered crossing stripe',
+        px,
+        py,
+        visible,
+    )
+    bed = crossing_surface(px, py, p.z - 0.005)
+    assert bed and bed[1] == 'asphalt' and p.z - bed[0] < 0.05, (
+        'Crossing stripe lacks asphalt support',
+        px,
+        py,
+        bed,
+    )
     crossing_hits.append(p)
     assert (
-        bvh.ray_cast(Vector((x + dx, y + dy, p.z + 2)), Vector((0, 0, -1)), 1.9)[0]
-        is None
+        bvh.ray_cast(Vector((px, py, p.z + 2)), Vector((0, 0, -1)), 1.9)[0] is None
     ), ('Crossing obstructed', dx, dy)
-for dx, dy in SITE['crossingGapCenters']:
-    p, _, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'asphalt'
-    ), ('Crossing gap not asphalt', dx, dy)
+    gap = crossing_surface(px + 0.44, py)
+    assert gap and gap[1] == 'asphalt', ('Crossing gap not asphalt', px + 0.44, py, gap)
 # Its right end must lie farther south; do not regress to a horizontal strip.
 left = [v.y for v in crossing_hits if v.x < x - 14]
-right = [v.y for v in crossing_hits if v.x > x + 9]
+right = [v.y for v in crossing_hits if v.x > x + 6]
 assert left and right and sum(left) / len(left) - sum(right) / len(right) > 8, (
     'Crossing lost its diagonal alignment'
 )
@@ -312,7 +391,7 @@ report['pottedDisplayOnPavedIsland'] = True
 report['pairedLanternDimensionsMeters'] = pair_dimensions
 report['drumLampBottomElevationsMeters'] = lamp_bottoms
 report['roundedIslandNose'] = True
-report['crosswalkStripes'] = len(CROSSING_CENTRES)
+report['crosswalkStripes'] = len(crossing_hits)
 report['siteImageryCapturedAt'] = SITE['capturedAt']
 report['continuousStreetJunction'] = True
 report['sideGateApproachesWithoutBarriers'] = True

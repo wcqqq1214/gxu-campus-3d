@@ -1462,6 +1462,10 @@ if water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
+from south_gate_access import apply as refine_south_gate_access
+
+refine_south_gate_access(base, C)
+
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
