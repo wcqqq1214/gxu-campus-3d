@@ -10,7 +10,7 @@ AUXILIARY_LAYERS = {BED: 'terrain', NAV: 'navigation'}
 
 
 def hide_native_navigation(obj):
-    if obj.name == NAV:
+    if obj.get('layer') == 'navigation' or obj.name == NAV:
         obj.hide_render = True
         obj.hide_set(True)
 

@@ -12,6 +12,9 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+# Site paving and its matching west-campus walk surface update together.
+SITE_MESH_PREFIXES = ('site-', 'navigation-west-walk-')
+
 
 def check_blend_growth(before, after):
     """Road and court updates bound growth on top of the editable baseline."""

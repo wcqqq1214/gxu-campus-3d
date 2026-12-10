@@ -1463,9 +1463,10 @@ if water_removed:
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
 from south_gate_access import apply as refine_south_gate_access
+from west_walk_connections import add_west_walk_connections, walk_layer
 
 refine_south_gate_access(base, C)
-
+add_west_walk_connections(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
@@ -1502,6 +1503,8 @@ for k, m in base.items():
         if k.startswith('site-'):
             props.update(site_properties(k))
         props.update(office_garden.FEATURES.get(k, {}))
+        if layer := walk_layer(k):
+            props['layer'] = layer
         obj = m.object(k, GROUND, props)
         hide_native_navigation(obj)
         if k == 'roads':
@@ -1545,6 +1548,7 @@ scene.unit_settings.scale_length = 1
 def export(name, groups):
     from office_garden import FEATURES as office_features
     from site_geometry import site_properties
+    from west_walk_connections import walk_layer
 
     if name == 'base.glb':
         from paving_geometry import split_grounded_road_exports
@@ -1608,6 +1612,8 @@ def export(name, groups):
         if key.startswith('site-'):
             props.update(site_properties(key))
         props.update(office_features.get(key, {}))
+        if layer := walk_layer(key):
+            props['layer'] = layer
         o = mesh.object(key, EXPORT, props)
         o.select_set(True)
         objs.append(o)

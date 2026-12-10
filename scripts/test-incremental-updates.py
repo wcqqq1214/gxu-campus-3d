@@ -103,7 +103,9 @@ for kind in args.kinds:
     selected = {'roads', 'terrain', 'green', 'water', *AUXILIARY_LAYERS} | {
         n
         for n in names
-        if n.startswith(('site-', 'shore-', 'paving-', 'vegetation-low-'))
+        if n.startswith(
+            ('site-', 'navigation-west-walk-', 'shore-', 'paving-', 'vegetation-low-')
+        )
     }
     if kind == 'new_east_gate':
         selected = {'landmark-new-east-gate'}

@@ -10,6 +10,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
+from incremental_update import SITE_MESH_PREFIXES
 from liangfeng_bed import AUXILIARY_LAYERS
 
 args = dict(a[2:].split('=', 1) for a in sys.argv if a.startswith('--') and '=' in a)
@@ -52,7 +53,7 @@ def updated(obj):
         'water',
         *AUXILIARY_LAYERS,
     } or name.startswith(
-        ('树木示意-', 'site-', 'shore-', 'paving-', 'vegetation-low-')
+        ('树木示意-', *SITE_MESH_PREFIXES, 'shore-', 'paving-', 'vegetation-low-')
     ):
         return True
     if obj.get('siteId') or obj.get('pavingId'):

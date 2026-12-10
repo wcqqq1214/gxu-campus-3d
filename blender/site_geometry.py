@@ -139,16 +139,25 @@ def sync_source_sites(base):
     """Keep editable site meshes paired with a regenerated base export."""
     import bpy
 
+    from incremental_update import SITE_MESH_PREFIXES
+    from liangfeng_bed import hide_native_navigation
+
     collection = bpy.data.objects['roads'].users_collection[0]
     for old in list(bpy.context.scene.objects):
-        if old.get('siteId') or old.name.startswith('site-'):
+        if old.get('siteId') or old.name.startswith(SITE_MESH_PREFIXES):
             data = old.data
             bpy.data.objects.remove(old, do_unlink=True)
             if data is not None and data.users == 0:
                 bpy.data.meshes.remove(data)
     for key, mesh in base.items():
-        if key.startswith('site-'):
-            mesh.object(key, collection, site_properties(key))
+        if key.startswith(SITE_MESH_PREFIXES):
+            props = (
+                site_properties(key)
+                if key.startswith('site-')
+                else {'layer': 'navigation'}
+            )
+            obj = mesh.object(key, collection, props)
+            hide_native_navigation(obj)
 
 
 def build_sites(data, C, elevation, terrain, roads):

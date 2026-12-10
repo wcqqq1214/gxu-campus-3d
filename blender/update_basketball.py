@@ -19,6 +19,7 @@ from geometry import MATERIALS
 from incremental_glb import splice_nodes, validate_retained
 from incremental_materials import material_records, restore_materials
 from incremental_update import (
+    SITE_MESH_PREFIXES,
     check_blend_growth,
     diff_base_glb_nodes,
     replace_blend_object,
@@ -47,7 +48,13 @@ selected = {'terrain', 'roads', 'sports', 'green', 'water', *AUXILIARY_LAYERS} |
     k
     for k in names
     if k.startswith(
-        ('basketball-bank-', 'site-', 'shore-', 'paving-', 'vegetation-low-')
+        (
+            'basketball-bank-',
+            *SITE_MESH_PREFIXES,
+            'shore-',
+            'paving-',
+            'vegetation-low-',
+        )
     )
 }
 path.write_bytes(splice_nodes(previous_base, generated, selected))
