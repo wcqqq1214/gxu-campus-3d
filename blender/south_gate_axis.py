@@ -354,40 +354,71 @@ def interpolate_walk(rows):
     return stations_out
 
 
+def walk_profile(ground, walkway, sections, crossfall):
+    """Grade continuous slabs from actual soil and walk levels."""
+    floors = []
+    for y, lo, hi in sections:
+        center = (lo + hi) / 2
+        soil = [
+            z - crossfall * (x - center) + 0.045
+            for x in np.linspace(lo, hi, 17)
+            if (z := z_at(ground, x, y)) is not None
+        ]
+        existing = [
+            z - crossfall * dx
+            for dx in (-0.65, 0.0, 0.65)
+            for dy in (-1.25, -0.65, 0.0, 0.65, 1.25)
+            if (z := z_at(walkway, center + dx, y + dy)) is not None
+        ]
+        if not soil and not existing:
+            raise ValueError('No grade for the widened South Gate walk')
+        preferred = float(np.median(existing)) if existing else -math.inf
+        floors.append(max(preferred, *soil) if soil else preferred)
+    chainage = np.array([row[0] for row in sections])
+    # Propagate short grade highs along the walk rather than copying the old
+    # path's isolated steps into individual triangles of the new pavement.
+    grade = np.max(np.array(floors) - 0.092 * abs(chainage[:, None] - chainage), axis=1)
+    return dict(zip(chainage, grade))
+
+
 def walks(ground, walkway, C):
     new = Mesh()
     rings = []
     for side, controls in WALK_STATIONS.items():
         rows = []
         outline = []
-        for y, lo, hi in interpolate_walk(controls):
-            old_x = np.interp(
-                y,
-                (0, 65, 76.5),
-                ((-16.63, -17.35, -19.84) if side == 'west' else (16.57, 15.42, 19.12)),
-            )
-            reference = z_at(walkway, old_x, y)
+        sections = interpolate_walk(controls)
+        crossfall = 0.018 if side == 'west' else -0.018
+        profile = walk_profile(ground, walkway, sections, crossfall)
+        for y, lo, hi in sections:
             outline.append(((lo, y), (hi, y)))
-            row = []
-            for x in np.linspace(lo, hi, 15):
-                existing = z_at(walkway, x, y)
-                soil = z_at(ground, x, y)
-                top = reference if existing is None else existing
-                if top is None:
-                    if soil is None:
-                        raise ValueError(
-                            f'No South Gate walking grade at {x:.2f},{y:.2f}'
-                        )
-                    top = soil + 0.055
-                if soil is not None:
-                    top = max(top, soil + 0.025)
-                row.append((x, y, top))
-            rows.append(row)
+            rows.append(
+                [
+                    (x, y, profile[y] + crossfall * (x - (lo + hi) / 2))
+                    for x in np.linspace(lo, hi, 15)
+                ]
+            )
         rings.extend(
             np.asarray((a, b, d, c)) for (a, b), (c, d) in zip(outline, outline[1:])
         )
         for tri in strips(rows):
             add(new, tri, C[GRAY])
+        for edge, direction in ((0, -1), (-1, 1)):
+            inner_edge = (side == 'west' and edge == -1) or (
+                side == 'east' and edge == 0
+            )
+            for a, b in zip(rows, rows[1:]):
+                p, q = a[edge], b[edge]
+                if inner_edge and p[1] < 69.05 and q[1] > 66.35:
+                    continue
+                ends = []
+                for x, y, z in (p, q):
+                    soil = z_at(ground, x, y)
+                    contact = z_at(walkway, x + 0.08 * direction, y)
+                    levels = [level for level in (soil, contact) if level is not None]
+                    ends.append((x, y, min(z, max(levels) - 0.014) if levels else z))
+                if max(p[2] - ends[0][2], q[2] - ends[1][2]) > 0.075:
+                    add(new, np.asarray((p, ends[0], ends[1], q)), C['curb'])
     return new, rings
 
 
@@ -398,7 +429,7 @@ def crossing_landings(pavement, deck, ground, C):
     primary = tree(
         [
             t
-            for _, _, face in bounding_faces(pavement, (-24, 25, 65, 71))
+            for _, _, face in bounding_faces(pavement, (-24, 25, 65, 71), {C[GRAY]})
             for t in fan(face)
         ]
     )
@@ -451,7 +482,10 @@ def apply(base, C):
     grades += sample(inputs, approach, {C['asphalt']})
     road_grade = tree(grades)
     frame = (-24.0, 25.0, -6.0, 79.0)
-    soil = tree(sample(base['terrain'], frame, None))
+    terrain = sample(base['terrain'], frame, None)
+    soil = tree(terrain)
+    landscape = sample(base['green'], frame, None)
+    walk_soil = tree(terrain + landscape)
     walk_mats = {C[k] for k in ('path', 'gatePaving', 'yucaiSidewalkAggregate')}
     walk_grade = tree(
         [
@@ -461,7 +495,7 @@ def apply(base, C):
         ]
     )
     roadway, deck = road_mesh(road_grade, soil, C)
-    pavement, rings = walks(soil, walk_grade, C)
+    pavement, rings = walks(walk_soil, walk_grade, C)
     rings += crossing_landings(pavement, deck, soil, C)
     road_mats = {C[k] for k in ROAD_MATERIALS}
     x0, x1, y0, y1 = ROAD_BOX
