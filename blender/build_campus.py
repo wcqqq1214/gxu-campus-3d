@@ -1466,9 +1466,11 @@ if water_removed:
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
 from south_gate_access import apply as refine_south_gate_access
+from south_gate_axis import apply as align_south_gate_axis
 from west_walk_connections import add_west_walk_connections, walk_layer
 
 refine_south_gate_access(base, C)
+align_south_gate_axis(base, C)
 add_west_walk_connections(base, C)
 
 for k, m in base.items():
