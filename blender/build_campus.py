@@ -1395,7 +1395,7 @@ from basketball_edge_grade import grade_vertices
 base['terrain'].v = list(
     map(tuple, grade_vertices(base['terrain'].v, basketball['banks']))
 )
-sync_tree_contacts(previous_surface)
+previous_surface = sync_tree_contacts(previous_surface)
 
 from library_south_road import apply as grade_library_south_road
 from library_south_terrain import apply as grade_library_south_terrain
@@ -1403,7 +1403,31 @@ from library_south_terrain import apply as grade_library_south_terrain
 grade_library_south_road(base, C)
 grade_library_south_terrain(base, C)
 finalize_south_road(base, C)
-previous_surface = sync_tree_contacts(previous_surface)
+
+from terrain_building_contacts import apply_window_grades
+from terrain_east_sites import apply as grade_east_sites
+from terrain_lotus_bank import seat_lotus_bank
+from terrain_north_sites import apply as grade_north_sites
+from terrain_pond_banks import fair_pond_banks
+from terrain_road_profiles import apply as grade_road_profiles
+from terrain_seams import conform_native_terrain
+from terrain_southwest_sites import apply as grade_southwest_sites
+from terrain_west_central_sites import apply as grade_west_central_sites
+from terrain_west_slope import grade_physics_verges
+from vehicle_road_grading import apply as grade_vehicle_roads
+
+grade_southwest_sites(base, C)
+grade_west_central_sites(base, C)
+grade_east_sites(base, C)
+grade_north_sites(base, C)
+grade_vehicle_roads(base, C)
+grade_road_profiles(base, C)
+apply_window_grades(base)
+seat_lotus_bank(base['terrain'])
+base['terrain'] = grade_physics_verges(base['terrain'], C['grass'])
+fair_pond_banks(base['terrain'], base['roads'])
+conform_native_terrain(base['terrain'])
+sync_tree_contacts(previous_surface)
 from tree_water_clearance import filter_water_footprint
 
 # The water mesh is final here, which the planar no-tree masks cannot see.
