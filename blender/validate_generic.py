@@ -17,10 +17,12 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
+from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
 from campus_offices import IDS as OFFICE_IDS
 from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
+from civil_bld_refinements import CIVIL, fit_west_link
 from college_facades import BUILDERS as COLLEGE_FACADES
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
 from engineering_training import BUILDING_ID as TRAINING_ID
@@ -134,6 +136,8 @@ def samples(b):
     if b['id'] in HALL_IDS:
         return hall_samples(b)
     form = b['form']
+    if b['id'] == CIVIL:
+        form = fit_west_link(form)
     z = b['elevation']
     points = []
     if b['id'] == BEI:
@@ -619,6 +623,15 @@ def check_samples(b, trees, tolerance):
         if error > tolerance:
             raise AssertionError((b['id'], p, actual, error, tolerance))
         result.append({'kind': p['kind'], 'errorMeters': round(error, 6)})
+    if b['id'] == CIVIL:
+        # Inside the former roof strip, clear from the roof down to the datum.
+        for y in (-809.0, -815.0, -821.0):
+            origin = Vector((-518.0, y, b['elevation'] + 16.0))
+            assert all(
+                tree.ray_cast(origin, Vector((0, 0, -1)), 16.0)[0] is None
+                for tree in trees
+            ), (b['id'], 'covered west courtyard', y)
+        result.append(dict(kind='open-west-courtyard', rays=3))
     if b['id'] in HALL_IDS:
         entry = b['form']['entrances'][0]
         angle = math.radians(entry['bearing'])
@@ -772,6 +785,7 @@ def check_editable_source(bs, authored, zones, report):
     }
     MATERIALS[:] = list(bpy.data.materials)
     C = {mat.name: i for i, mat in enumerate(MATERIALS)}
+    ensure_building_finishes(C)
     # The neighbour update rebuilds whole chunks from unrounded terrain elevations.
     neighbour_chunk_members = {
         fid
@@ -1049,6 +1063,7 @@ def main():
     ]
     C = {k: i for i, k in enumerate(colors)}
     MATERIALS[:] = [bpy.data.materials.new('generic-check-' + name) for name in colors]
+    ensure_building_finishes(C)
     generated = []
     authored_ids = (
         RESIDENCE_IDS

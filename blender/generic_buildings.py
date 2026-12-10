@@ -10,9 +10,12 @@ from chemical_college import BUILDING_ID as CHEMICAL_ID
 from chemical_college import chemical_college
 from civil_bld_refinements import IDS as CIVIL_BLD
 from civil_bld_refinements import (
+    AERIAL_ROOF_DECKS,
+    AERIAL_ROOF_FINISH,
     civil_annex_front,
     civil_bld_facades,
     civil_design_institute,
+    fit_west_link,
 )
 from civil_bld_refinements import suppresses as civil_bld_suppresses
 from college_annexes import (
@@ -332,6 +335,8 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
             roof_material = (
                 C['red']
                 if b['id'] == XIU
+                else C[AERIAL_ROOF_FINISH]
+                if b['id'] == CIVIL and part.get('id') in AERIAL_ROOF_DECKS
                 else C['blueRoof']
                 if roof.get('finish') == 'blue-metal'
                 else C['paleRoof']
@@ -973,11 +978,14 @@ def ordinary_building(b, z, C, detail):
     if b['id'] in CIVIL_BLD:
         # Photographed rules for the facades the catalogue still leaves generic.
         # Rebind a copy: the catalogue object stays the product of data:prepare.
+        form = b['form']
+        if b['id'] == CIVIL:
+            form = fit_west_link(form)
         b = {
             **b,
             'form': {
-                **b['form'],
-                'facades': civil_bld_facades(b['form']['facades']),
+                **form,
+                'facades': civil_bld_facades(form['facades']),
             },
         }
     if b['id'] == PHYSICS:

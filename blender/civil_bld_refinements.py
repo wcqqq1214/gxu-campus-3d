@@ -18,6 +18,15 @@ IDS = (CIVIL, SHAW)
 ANNEX = 'southwest-annex'
 TERRACE = 'southwest-terrace'
 NORTH = 'north-rear'
+WEST_LINK = 'west-connector'
+
+# The north aerial shows charcoal roof decks on the main block and east link,
+# with light parapets and a red tiled roof on the separate north wing.
+AERIAL_ROOF_DECKS = ('south-main', 'east-connector')
+AERIAL_ROOF_FINISH = 'civilCharcoalRoof'
+
+# Common east roof edge from the registered north oblique and satellite views.
+WEST_LINK_COURT_EASTING = -523.5
 
 # The north wing's open ground-floor colonnade and its two upper corridors.
 # The north street view shows six bays between the two end blocks, square
@@ -119,6 +128,31 @@ def north_wing(facades):
         f['edge']: f
         for f in facades
         if f['part'] == NORTH and f.get('ring', 0) == 0
+    }
+
+
+def fit_west_link(form):
+    """Narrow the west link on its courtyard side, keeping both end joints."""
+    part = next(p for p in form['parts'] if p['id'] == WEST_LINK)
+    ring = part['polygons'][0][0]
+    west_south, old_south, old_north, west_north = ring[:4]
+    x = WEST_LINK_COURT_EASTING
+    south, north = [
+        [x, west[1] + (east[1] - west[1]) * (x - west[0]) / (east[0] - west[0])]
+        for west, east in ((west_south, old_south), (west_north, old_north))
+    ]
+    # The original roof triangulation still spans the same ordered corners.
+    fitted = {**part, 'polygons': [[[west_south, south, north, *ring[3:]]]]}
+    facades = [
+        {**f, 'start': north, 'end': south, 'normal': [1.0, 0.0]}
+        if f['part'] == WEST_LINK and f['start'] == old_north and f['end'] == old_south
+        else f
+        for f in form['facades']
+    ]
+    return {
+        **form,
+        'parts': [fitted if p is part else p for p in form['parts']],
+        'facades': facades,
     }
 
 

@@ -11,6 +11,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
+from civil_bld_refinements import AERIAL_ROOF_FINISH, CIVIL
 from geometry import Mesh
 from site_geometry import split_convex
 
@@ -60,8 +61,8 @@ BANDS = {
         band(10.7, 'metal', 'white'),
         band(19.26, 'white', 'shadeGlass'),
     ],
-    'relation/12875606': [
-        band(26.4, 'paleRoof', 'stone'),
+    CIVIL: [
+        band(26.4, AERIAL_ROOF_FINISH, 'paleRoof', 'stone'),
         band(10.17, 'white', 'glass'),
         band(12.7, 'white', 'glass'),
     ],
