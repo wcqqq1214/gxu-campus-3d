@@ -332,7 +332,7 @@ def forecourt(x, y, C, detail):
     from south_gate_axis import trim_gate_aprons
 
     trim_gate_aprons(island, C)
-    m.add_part('门前铺装分流岛 · 低路缘与留白拍照区', island)
+    m.add_part('南门两翼既有铺装', island)
     pots = Mesh()
     rng = random.Random(20241010)
     segments, rings = (7, 4) if detail else (4, 2)
@@ -438,4 +438,7 @@ def forecourt(x, y, C, detail):
             )
     # Side-gate approaches remain open, per user direction. Only flower edging stays.
     m.add_part('盆栽前沿白色矮栅', rails)
+    from south_gate_fork import refine_forecourt
+
+    refine_forecourt(m, C)
     return m

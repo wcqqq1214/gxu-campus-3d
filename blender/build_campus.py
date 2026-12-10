@@ -1465,12 +1465,18 @@ if water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
+from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
 from south_gate_access import apply as refine_south_gate_access
+from south_gate_axis import WALKS as SOUTH_GATE_AXIS_WALKS
 from south_gate_axis import apply as align_south_gate_axis
+from south_gate_fork import DECK as SOUTH_GATE_FORK_DECK
+from south_gate_fork import LAYERS as SOUTH_GATE_FORK_LAYERS
+from south_gate_fork import apply as refine_south_gate_fork
 from west_walk_connections import add_west_walk_connections, walk_layer
 
 refine_south_gate_access(base, C)
 align_south_gate_axis(base, C)
+refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 
 for k, m in base.items():
@@ -1635,6 +1641,7 @@ def export(name, groups):
             'east-gate.glb',
             'new-east-gate.glb',
             'south-side-gate.glb',
+            'south-gate.glb',
             'west-gate.glb',
         }
         or any(
@@ -1676,9 +1683,17 @@ def export(name, groups):
         from incremental_glb import splice_nodes
 
         for obj in objs:
-            if obj.name == 'site-sidewalk-west-market-north' or obj.get('landmark') in {
+            key = obj.name.partition('.')[0]
+            if key in {
+                'site-sidewalk-west-market-north',
+                SOUTH_GATE_AXIS_WALKS,
+                SOUTH_GATE_ACCESS_WALKS,
+                SOUTH_GATE_FORK_DECK,
+                *SOUTH_GATE_FORK_LAYERS,
+            } or obj.get('landmark') in {
                 'east-gate',
                 'new-east-gate',
+                'south-gate',
                 'south-side-gate',
                 'west-gate',
             }:
@@ -1689,7 +1704,7 @@ def export(name, groups):
                     )
                     path.write_bytes(
                         splice_nodes(
-                            path.read_bytes(), precise.read_bytes(), {obj.name}
+                            path.read_bytes(), precise.read_bytes(), {key}
                         )
                     )
         from liangfeng_water_export import join_exported_lakes
