@@ -128,6 +128,13 @@ def contact_road(roads, triangles, outline, outer_outline, overlap, burial):
     return rest, contact
 
 
+def site_properties(key):
+    site_id = key.removeprefix('site-')
+    # Both LODs of way/759494025 share this footing in the base model.
+    layer = 'buildings' if site_id == 'west-residence-retaining-wall' else 'roads'
+    return {'siteId': site_id, 'layer': layer}
+
+
 def sync_source_sites(base):
     """Keep editable site meshes paired with a regenerated base export."""
     import bpy
@@ -141,7 +148,7 @@ def sync_source_sites(base):
                 bpy.data.meshes.remove(data)
     for key, mesh in base.items():
         if key.startswith('site-'):
-            mesh.object(key, collection, {'layer': 'roads', 'siteId': key[5:]})
+            mesh.object(key, collection, site_properties(key))
 
 
 def build_sites(data, C, elevation, terrain, roads):

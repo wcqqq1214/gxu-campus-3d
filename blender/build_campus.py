@@ -786,7 +786,7 @@ base['terrain'], base['roads'], early_meshes, early_report = build_pavings(
 )
 for mesh in early_meshes.values():
     base['roads'].extend(mesh)
-from site_geometry import build_sites
+from site_geometry import build_sites, site_properties
 
 base['terrain'], base['roads'], site_meshes, site_report = build_sites(
     sites, C, elevation, base['terrain'], base['roads']
@@ -1496,7 +1496,7 @@ for k, m in base.items():
                 layer='vegetation', plantingId=k.removeprefix('vegetation-low-')
             )
         if k.startswith('site-'):
-            props['siteId'] = k[5:]
+            props.update(site_properties(k))
         props.update(office_garden.FEATURES.get(k, {}))
         obj = m.object(k, GROUND, props)
         hide_native_navigation(obj)
@@ -1540,6 +1540,7 @@ scene.unit_settings.scale_length = 1
 # Export aggregated geometry for low draw-call counts, retain individual editable source objects above.
 def export(name, groups):
     from office_garden import FEATURES as office_features
+    from site_geometry import site_properties
 
     if name == 'base.glb':
         from paving_geometry import split_grounded_road_exports
@@ -1601,7 +1602,7 @@ def export(name, groups):
                 otherMaterialTexcoordQuantizationBits=12,
             )
         if key.startswith('site-'):
-            props['siteId'] = key[5:]
+            props.update(site_properties(key))
         props.update(office_features.get(key, {}))
         o = mesh.object(key, EXPORT, props)
         o.select_set(True)
