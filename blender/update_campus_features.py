@@ -220,6 +220,7 @@ def main():
         # Ordinary college buildings with their own photo-based generators.
         'way/759079683',
         'way/759079685',
+        'way/880036328',
         # Buildings the forecourt grade seats on its context pads.
         'way/759096561',
         'way/759096563',

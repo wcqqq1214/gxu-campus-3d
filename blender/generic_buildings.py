@@ -40,7 +40,7 @@ from college_refinements import (
     materials_screen,
     physics_fronts,
 )
-from computer_college import RESEARCH_WING, computer_west_wing
+from computer_college import RESEARCH_WING, computer_west_outline, computer_west_wing
 from dining_halls import (
     BEI,
     BI,
@@ -948,7 +948,7 @@ COLLEGE_CUSTOM_EDGES = {
     FOOD_ID: {3, 4, 5, 6, 7, 8, 9, 10, 12},
     ELECTRICAL_ID: {1},
     LIGHTNING: {3},
-    RESEARCH_WING: {2, 3},
+    RESEARCH_WING: {2, 3, 4},
     INORGANIC: {9, 11},
     FOOD_ANNEX: {3, 4, 5, 6},
     ELECTRIC_CENTER: {*range(11), 16, 17},
@@ -1058,6 +1058,8 @@ def ordinary_building(b, z, C, detail):
         entrance = Mesh()
     if b['id'] == BI:
         b = bihuyuan_shell(b)
+    if b['id'] == RESEARCH_WING:
+        b = computer_west_outline(b)
     shaw_entry = None
     if b['id'] == SHAW and any(p['id'] == 'stair-core' for p in b['form']['parts']):
         shaw_entry = ShawEntrance(b)

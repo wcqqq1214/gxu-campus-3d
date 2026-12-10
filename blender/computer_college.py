@@ -79,14 +79,18 @@ def pier(mesh, x, y, w, d, bottom, top, finish):
     mesh.box(x, y, (foot + top) / 2, w, d, top - foot, finish)
 
 
-def open_wall(mesh, a, b, p, q, bottom, top, finish):
-    """Replace the wall quad of ring edge a-b by the parts a-p and q-b."""
+def remove_wall(mesh, a, b):
     index = next(
         i
         for i, face in enumerate(mesh.f)
         if {tuple(mesh.v[k][:2]) for k in face} == {tuple(a), tuple(b)}
     )
     del mesh.f[index], mesh.m[index]
+
+
+def open_wall(mesh, a, b, p, q, bottom, top, finish):
+    """Replace the wall quad of ring edge a-b by the parts a-p and q-b."""
+    remove_wall(mesh, a, b)
     for start, end in ((a, p), (q, b)):
         mesh.face(
             [(*start, bottom), (*end, bottom), (*end, top), (*start, top)], finish
@@ -100,8 +104,131 @@ def plinth_stone(C):
     return C['computerPlinth']
 
 
+def roof_membrane(C):
+    if 'computerRoofMembrane' not in C:
+        C['computerRoofMembrane'] = material(
+            'computerRoofMembrane', rgb('#625e57'), 0.92
+        )
+    return C['computerRoofMembrane']
+
+
+def western_roof_field(mesh, C):
+    """Split the main roof at the darker field seen behind the west cap."""
+    from forecourt_road_bed import signed_area, split_convex
+
+    ring = [(-235.8, -767.1), (-226.9, -767.1), (-226.9, -752.2), (-235.8, -752.2)]
+    roof = C['paleRoof']
+    membrane = roof_membrane(C)
+    for index in reversed(range(len(mesh.f))):
+        if mesh.m[index] != roof:
+            continue
+        points = [mesh.v[i] for i in mesh.f[index]]
+        covered, remainder = split_convex(points, ring)
+        if abs(signed_area(covered)) < 1e-8:
+            continue
+        del mesh.f[index], mesh.m[index]
+        for piece in remainder:
+            if abs(signed_area(piece)) >= 1e-8:
+                mesh.face(piece, roof)
+        mesh.face(covered, membrane)
+
+
+def inset_coping(mesh, points, z, C, height=0.43):
+    """Miter a narrow roof-edge upstand inside a clockwise roof outline."""
+    normals = []
+    for a, b in zip(points, points[1:]):
+        length = math.dist(a, b)
+        normals.append(((b[1] - a[1]) / length, (a[0] - b[0]) / length))
+    inside = []
+    for p, a, b in zip(points, normals[:1] + normals, normals + normals[-1:]):
+        scale = 0.23 / (1 + math.fsum(x * y for x, y in zip(a, b)))
+        inside.append(tuple(v + scale * (x + y) for v, x, y in zip(p, a, b)))
+    top = z + height
+    for a, b, c, d in zip(points, points[1:], inside[1:], inside):
+        mesh.face([(*a, z), (*b, z), (*b, top), (*a, top)], C['gateStone'])
+        mesh.face([(*c, z), (*d, z), (*d, top), (*c, top)], C['gateStone'])
+        mesh.face([(*b, top), (*a, top), (*d, top), (*c, top)], C['gateTrim'])
+    for a, b in ((inside[0], points[0]), (points[-1], inside[-1])):
+        mesh.face([(*a, z), (*b, z), (*b, top), (*a, top)], C['gateStone'])
+
+
+def recessed_window_rows(mesh, a, b, bottom, top, rows, lights, wall, C, depth):
+    """Build the spandrels, jambs, reveals and glazing of one existing wall."""
+    length = math.dist(a, b)
+    tx, ty = ((b[i] - a[i]) / length for i in range(2))
+
+    def point(u, z, d=0):
+        return (a[0] + tx * u + ty * d, a[1] + ty * u - tx * d, z)
+
+    def panel(left, right, low, high, finish, d=0):
+        mesh.face(
+            [
+                point(left, low, d),
+                point(right, low, d),
+                point(right, high, d),
+                point(left, high, d),
+            ],
+            finish,
+        )
+
+    last_head = bottom
+    frame = C['libraryMullion']
+    for sill, head in rows:
+        panel(0, length, last_head, sill, wall)
+        last_right = 0
+        for left, right in lights:
+            panel(last_right, left, sill, head, wall)
+            corners = ((left, sill), (right, sill), (right, head), (left, head))
+            for start, end in zip(corners, corners[1:] + corners[:1]):
+                mesh.face(
+                    [
+                        point(*start),
+                        point(*start, depth),
+                        point(*end, depth),
+                        point(*end),
+                    ],
+                    C['gateTrim'],
+                )
+            transom = sill + (head - sill) * 0.67
+            jamb = 0.055
+            glass = C['residenceGlass']
+            panel(left, right, sill, sill + jamb, frame, depth)
+            panel(left, right, head - jamb, head, frame, depth)
+            panel(left, left + jamb, sill + jamb, head - jamb, frame, depth)
+            panel(right - jamb, right, sill + jamb, head - jamb, frame, depth)
+            panel(
+                left + jamb,
+                right - jamb,
+                transom - 0.025,
+                transom + 0.025,
+                frame,
+                depth,
+            )
+            panel(
+                left + jamb,
+                right - jamb,
+                sill + jamb,
+                transom - 0.025,
+                glass,
+                depth,
+            )
+            panel(
+                left + jamb,
+                right - jamb,
+                transom + 0.025,
+                head - jamb,
+                glass,
+                depth,
+            )
+            last_right = right
+        panel(last_right, length, sill, head, wall)
+        last_head = head
+    panel(0, length, last_head, top, wall)
+
+
 def computer_college(landmark, b, z, C, detail):
     m = shell(b, z, 32.4, C['gateStone'], C['paleRoof'])
+    western_roof_field(m, C)
     f = Mesh()
     # Gallery 25 and the 180 degree view are taken NORTH of the building:
     # the pink mass on the left of the photograph is the geographic east end.
@@ -381,34 +508,33 @@ def computer_college(landmark, b, z, C, detail):
         0.6,
         C['gateTrim'],
     )
-    # Preserve side and return windows on the mapped polygon (the old cuboid
-    # obscured the adjacent institute and filled the southwest setback). The
-    # south and west returns are hidden in every reference and stay generic.
-    for a, c in zip(ring, ring[1:]):
-        dx, dy = c[0] - a[0], c[1] - a[1]
-        length = math.hypot(dx, dy)
-        if (
-            min(a[1], c[1]) > north - 0.1
-            or max(a[0], c[0]) < -236
-            or min(a[0], c[0]) > -195
-        ):
-            continue
-        normal = (-dy / length, dx / length)  # clockwise exterior
+    # The shallow reveals follow the visible side windows. The west return
+    # retains its mapped setbacks and previously inferred bay centres.
+    rear = Mesh()
+    returns = [*ring[4:], ring[1]]
+    for a, c in zip(returns, returns[1:]):
+        remove_wall(m, a, c)
+        length = math.dist(a, c)
         n = max(1, round(length / 4))
+        width = min(2.15, length / n - 0.55)
+        lights = []
         for j in range(n):
-            t = (j + 0.5) / n
-            for h in STOREYS:
-                pane(
-                    f,
-                    a[0] + dx * t,
-                    a[1] + dy * t,
-                    z + h,
-                    2.15,
-                    1.8,
-                    normal,
-                    C,
-                    False,
-                )
+            centre = length * (j + 0.5) / n
+            lights.append((centre - width / 2, centre + width / 2))
+        recessed_window_rows(
+            rear,
+            a,
+            c,
+            z - 0.5,
+            z + 32.4,
+            [(z + h - 0.9, z + h + 0.9) for h in STOREYS],
+            lights,
+            C['gateStone'],
+            C,
+            0.26,
+        )
+    inset_coping(rear, returns, z + 32.4, C)
+    m.add_part('主楼折翼窗洞与后檐', rear)
     # The glazed core's own plinth replaces the exposed wall along its bays.
     east_index = ring.index(ne)
     bed_exposed_walls(
@@ -479,15 +605,84 @@ def computer_college(landmark, b, z, C, detail):
 
 
 RESEARCH_WING = 'way/880036328'
+RESEARCH_WING_SETBACK = 1.55
+
+
+def computer_west_outline(b):
+    """Use the surveyed separation for both the shell and its window grid."""
+    ring = b['polygons'][0][0]
+    # The north photo shows a joint at the frontage, while the aerial shows
+    # separate roof edges behind it. OSM uses one shared edge for both walls.
+    outline = [
+        (x - RESEARCH_WING_SETBACK, y) if i in (3, 4) else (x, y)
+        for i, (x, y) in enumerate(ring)
+    ]
+    return {**b, 'polygons': [[outline]]}
 
 
 def computer_west_wing(b, z, C, detail):
-    """Separate mapped footprint attached to the computer building's north frontage."""
+    """Keep the photographed north join and recess the wall behind it."""
     h = 30.5
-    m = shell(b, z, h, C['pink'], C['paleRoof'])
+    west, seam_n, seam_s = b['polygons'][0][0][2:5]
+    m = shell(b, z, h, C['pink'], roof_membrane(C))
+    # Set back the face of the join from the two frontages. Its concealed
+    # depth and the wall setback are estimates from the aerial roof break.
+    join = Mesh()
+    left, right = seam_n[0] - 0.06, seam_s[0] + RESEARCH_WING_SETBACK + 0.06
+    north, south = seam_n[1] - 0.70, seam_n[1] - 4.00
+    bottom, top = z - 0.50, z + 29.25
+    join.box(
+        (left + right) / 2,
+        (north + south) / 2,
+        (bottom + top) / 2,
+        right - left,
+        north - south,
+        top - bottom,
+        C['gateStone'],
+    )
+    m.add_part('西邻楼北侧退进接缝', join)
+    rear = Mesh()
+    rear_end, west_return = b['polygons'][0][0][:2]
+    remove_wall(m, seam_s, rear_end)
+    # The university's fourth-teaching-building photo shows groups of three
+    # narrow, transomed lights between wider pink masonry piers.
+    length = math.dist(seam_s, rear_end)
+    group_pitch = (length - 0.9) / 3
+    light_pitch = group_pitch * 0.77 / 3
+    lights = []
+    for group in range(3):
+        centre = 0.45 + (group + 0.5) * group_pitch
+        for bay in (-1, 0, 1):
+            mid = centre + bay * light_pitch
+            width = light_pitch - 0.20
+            lights.append((mid - width / 2, mid + width / 2))
+    recessed_window_rows(
+        rear,
+        seam_s,
+        rear_end,
+        z - 0.5,
+        z + h,
+        [(z + 0.75 + level * 3.69, z + 2.97 + level * 3.69) for level in range(8)],
+        lights,
+        C['pink'],
+        C,
+        0.31,
+    )
+    inset_coping(rear, (seam_s, rear_end, west_return, west), z + h, C)
+    # Two small roof enclosures at the courtyard side appear in all three
+    # aerials. Their roof edges establish plan; height is estimated.
+    rear.box(
+        -264.4, -764.05, z + h + 0.33, 5.5, 4.45, 0.66, C['gateStone'], bottom=False
+    )
+    rear.box(-264.4, -764.05, z + h + 0.72, 5.7, 4.65, 0.14, roof_membrane(C))
+    rear.box(
+        -257.2, -763.90, z + h + 0.67, 5.6, 4.4, 1.34, C['gateStone'], bottom=False
+    )
+    rear.box(-257.2, -763.90, z + h + 1.40, 5.8, 4.6, 0.14, C['paleRoof'])
+    m.add_part('西邻内院三联窗与屋面收边', rear)
     f = Mesh()
-    x0, y = -267.94, -750.36
-    width = 31.65
+    x0, y = west
+    width = seam_n[0] - x0
     spacing = width / 9
     for level in range(8):
         wall_z = z + 1.42 + level * 3.81
