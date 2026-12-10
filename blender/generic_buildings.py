@@ -8,15 +8,17 @@ from attached_gallery import add_attached_gallery
 from attached_portico import add_attached_portico
 from chemical_college import BUILDING_ID as CHEMICAL_ID
 from chemical_college import chemical_college
-from civil_bld_refinements import IDS as CIVIL_BLD
 from civil_bld_refinements import (
     AERIAL_ROOF_DECKS,
     AERIAL_ROOF_FINISH,
+    SOUTH_TOWER_PANEL,
     civil_annex_front,
     civil_bld_facades,
     civil_design_institute,
     fit_west_link,
+    south_tower_curtain,
 )
+from civil_bld_refinements import IDS as CIVIL_BLD
 from civil_bld_refinements import suppresses as civil_bld_suppresses
 from college_annexes import (
     ELECTRIC_CENTER,
@@ -592,10 +594,11 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
         add_roof_edge_frames(top, form['roofEdgeFrames'], z, C['white'])
     if 'roofEave' in form:
         add_roof_eave(top, form['roofEave'], z, C['white'])
+    civil_tower = b['id'] == CIVIL and 'roofCrown' in form
     if 'roofCrown' in form:
         from roof_crown import add_roof_crown
 
-        add_roof_crown(top, form['roofCrown'], z, C)
+        add_roof_crown(top, form['roofCrown'], z, C, front_glazing=not civil_tower)
     if 'gableScreen' in form:
         from gable_screen import add_gable_screen
 
@@ -605,6 +608,21 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
             add_attached_gallery(body, facade, z, wall, C)
         if 'panels' in facade['rule'] and not facade['rule'].get('panelsInFronts'):
             panel_colors = C
+            panel_facade = facade
+            if civil_tower and any(
+                p.get('id') == SOUTH_TOWER_PANEL for p in facade['rule']['panels']
+            ):
+                panel_facade = {
+                    **facade,
+                    'rule': {
+                        **facade['rule'],
+                        'panels': [
+                            p
+                            for p in facade['rule']['panels']
+                            if p.get('id') != SOUTH_TOWER_PANEL
+                        ],
+                    },
+                }
             if b['id'] == YULIN and any(
                 p['type'] == 'round-window-wall' for p in facade['rule']['panels']
             ):
@@ -622,7 +640,7 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                     'glass': C['shawCurtainGlass'],
                     'dark': C['shawGlazingFrame'],
                 }
-            add_panels(panels, facade, z, panel_colors, detail)
+            add_panels(panels, panel_facade, z, panel_colors, detail)
         if 'windowGrid' in facade['rule']:
             add_grid_pilasters(body, facade, z, C)
         if 'windowBands' in facade['rule']:
@@ -898,6 +916,8 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
     result.add_part('03_入口与平台', entrance)
     if panels.f:
         result.add_part('05_立面专项', panels)
+    if civil_tower:
+        result.add_part('东南玻璃塔南立面', south_tower_curtain(form, z, C, detail))
     return result
 
 

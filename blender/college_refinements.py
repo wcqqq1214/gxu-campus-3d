@@ -384,17 +384,18 @@ def civil_details(b, z, C, detail):
         m.face([pad_xyz[i] for i in tri], C['gateStone'])
     for a, e in zip(pad_xyz, pad_xyz[1:] + pad_xyz[:1]):
         m.face([(a[0], a[1], z - 0.18), (e[0], e[1], z - 0.18), e, a], C['gateStone'])
-    # Alternating open lights on the existing tower.
-    for col, row in ((1, 10), (4, 9), (2, 7), (4, 5), (1, 3), (3, 2)):
-        m.box(
-            -491.75 + col * 2.5,
-            -838.21,
-            z + 8.64 + row * 1.50,
-            0.84,
-            0.09,
-            1.16,
-            C['dark'],
-        )
+    # Older catalogue forms without a crown still use the entrance's lights.
+    if 'roofCrown' not in b['form']:
+        for col, row in ((1, 10), (4, 9), (2, 7), (4, 5), (1, 3), (3, 2)):
+            m.box(
+                -491.75 + col * 2.5,
+                -838.21,
+                z + 8.64 + row * 1.50,
+                0.84,
+                0.09,
+                1.16,
+                C['dark'],
+            )
     return m, finish
 
 

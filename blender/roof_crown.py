@@ -29,7 +29,7 @@ def side_wall_blocks_window(c, x, y, nx, ny, width, bottom, top):
     return center + width / 2 > c['depth'] and center - width / 2 < rear
 
 
-def add_roof_crown(mesh, c, z, C):
+def add_roof_crown(mesh, c, z, C, *, front_glazing=True):
     a, u, v = c['corner'], c['u'], c['v']
 
     def at(s, t, h):
@@ -71,10 +71,10 @@ def add_roof_crown(mesh, c, z, C):
         c['screenThickness'] - projection,
         C['white'],
     )
-    for direction, normal, length, end, columns in [
-        (u, [-v[0], -v[1]], c['width'], c['frontEnd'], c['columns']),
-        (v, [-u[0], -u[1]], c['depth'], c['sideEnd'], c['sideColumns']),
-    ]:
+    glazing = [(v, [-u[0], -u[1]], c['depth'], c['sideEnd'], c['sideColumns'])]
+    if front_glazing:
+        glazing.insert(0, (u, [-v[0], -v[1]], c['width'], c['frontEnd'], c['columns']))
+    for direction, normal, length, end, columns in glazing:
         facade = dict(
             start=a,
             end=[a[k] + direction[k] * length for k in (0, 1)],

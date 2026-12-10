@@ -28,6 +28,140 @@ AERIAL_ROOF_FINISH = 'civilCharcoalRoof'
 # Common east roof edge from the registered north oblique and satellite views.
 WEST_LINK_COURT_EASTING = -523.5
 
+SOUTH_TOWER_PANEL = 'upper-entry-glazing'
+SOUTH_TOWER_COLUMNS = 12
+SOUTH_TOWER_ROWS = 14
+# The archive shows three vertical stacks of operable panes, indexed east to
+# west and top to bottom. Capture the clearly open positions in that view.
+SOUTH_TOWER_RECESSES = {
+    1: (6, 10),
+    3: (2, 6, 10),
+    5: (6, 10),
+    9: (2, 6, 10),
+    11: (6, 10),
+}
+
+
+def south_tower_curtain(form, z, C, detail):
+    """One continuous south curtain wall across the main wall and roof crown."""
+    crown = form['roofCrown']
+    panel = next(
+        p
+        for facade in form['facades']
+        for p in facade['rule'].get('panels', ())
+        if p.get('id') == SOUTH_TOWER_PANEL
+    )
+    mesh = Mesh()
+    a, u, v = crown['corner'], crown['u'], crown['v']
+    left, right = 0.10, crown['frontEnd']
+    top, bottom = crown['glassTop'], panel['bottom']
+    cell_width = (right - left) / SOUTH_TOWER_COLUMNS
+    row_height = (top - bottom) / SOUTH_TOWER_ROWS
+    pane_depth, recess_depth = 0.24, 0.06
+
+    def at(s, h, out):
+        return (a[0] + u[0] * s - v[0] * out, a[1] + u[1] * s - v[1] * out, z + h)
+
+    def rectangle(s0, s1, lo, hi, depth):
+        return [
+            at(s0, lo, depth),
+            at(s0, hi, depth),
+            at(s1, hi, depth),
+            at(s1, lo, depth),
+        ]
+
+    # Far glazing and its frame share a plane. Wider flat strips preserve the
+    # grid at aerial scale without overlapping the pane faces.
+    far_bar_width = 0.12
+    half_bar = far_bar_width / 2
+
+    def strip(center, low, high):
+        start = min(high - far_bar_width, max(low, center - half_bar))
+        return start, start + far_bar_width
+
+    columns = [
+        strip(left + col * cell_width, left, right)
+        for col in range(SOUTH_TOWER_COLUMNS + 1)
+    ]
+    rows = [
+        strip(top - row * row_height, bottom, top)
+        for row in range(SOUTH_TOWER_ROWS + 1)
+    ]
+
+    def pane(first, last, lo, hi):
+        mesh.face(
+            rectangle(
+                left + first * cell_width, left + last * cell_width, lo, hi, pane_depth
+            ),
+            C['glass'],
+        )
+
+    for row in range(SOUTH_TOWER_ROWS):
+        hi, lo = top - row * row_height, top - (row + 1) * row_height
+        recesses = SOUTH_TOWER_RECESSES.get(row, ())
+        if not detail:
+            for col in range(SOUTH_TOWER_COLUMNS):
+                if col not in recesses:
+                    mesh.face(
+                        rectangle(
+                            columns[col][1], columns[col + 1][0],
+                            rows[row + 1][1], rows[row][0], pane_depth,
+                        ),
+                        C['glass'],
+                    )
+        first = 0
+        for col in recesses:
+            if detail:
+                pane(first, col, lo, hi)
+            s0, s1 = left + col * cell_width, left + (col + 1) * cell_width
+            front = rectangle(s0, s1, lo, hi, pane_depth)
+            back = rectangle(s0, s1, lo, hi, recess_depth)
+            mesh.face(back, C['dark'])
+            for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+                mesh.face([front[i], front[j], back[j], back[i]], C['dark'])
+            first = col + 1
+        if detail:
+            pane(first, SOUTH_TOWER_COLUMNS, lo, hi)
+
+    # Turn the outer frame back to the original wall plane at the glazing edges.
+    rim = rectangle(left, right, bottom, top, pane_depth)
+    wall = rectangle(left, right, bottom, top, 0)
+    for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+        mesh.face([rim[j], rim[i], wall[i], wall[j]], C['dark'])
+
+    if detail:
+        angle = math.atan2(u[1], u[0])
+        bar_width = 0.07
+
+        def bar(s, h, width, height):
+            x, y, zz = at(s, h, pane_depth)
+            mesh.box(x, y, zz, width, 0.09, height, C['dark'], angle)
+
+        for col in range(SOUTH_TOWER_COLUMNS + 1):
+            s = min(
+                right - bar_width / 2,
+                max(left + bar_width / 2, left + col * cell_width),
+            )
+            bar(s, (top + bottom) / 2, bar_width, top - bottom)
+        for row in range(SOUTH_TOWER_ROWS + 1):
+            h = min(
+                top - bar_width / 2, max(bottom + bar_width / 2, top - row * row_height)
+            )
+            # Individual runs meet the vertical mullions without coplanar overlap.
+            for col in range(SOUTH_TOWER_COLUMNS):
+                start = left + col * cell_width + bar_width * (0.5 if col else 1)
+                end = left + (col + 1) * cell_width
+                end -= bar_width * (1 if col == SOUTH_TOWER_COLUMNS - 1 else 0.5)
+                bar((start + end) * 0.5, h, end - start, bar_width)
+    else:
+        for start, end in columns:
+            mesh.face(rectangle(start, end, bottom, top, pane_depth), C['dark'])
+        for lo, hi in rows:
+            for (_, start), (end, _) in zip(columns, columns[1:]):
+                mesh.face(rectangle(start, end, lo, hi, pane_depth), C['dark'])
+    return mesh
+
+
 # The north wing's open ground-floor colonnade and its two upper corridors.
 # The north street view shows six bays between the two end blocks, square
 # ground columns, slim posts above and solid beige balustrades with planters.
