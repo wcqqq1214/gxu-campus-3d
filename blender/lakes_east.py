@@ -21,6 +21,11 @@ LVRONG = 'way/685589479'
 BIYUN = 'way/760093710'
 ZIJING = 'relation/11382821'
 ISLAND_PATH = 'way/834160221'
+BANK_SLOPE = 0.28  # Rise per metre of the bank that falls from a platform to the water.
+ISLAND_FREEBOARD = 0.03  # The island's lowest ground stands this far above the water.
+ISLAND_MARGIN = 0.5  # Metres past its shore that the island grade sets.
+# Islands whose bank starts at a platform, by ring: (platform outline, its ground).
+ISLAND_PLATFORMS = {}
 # Indexed rings / bridge ends below are tied to this OSM snapshot. Biyun's is
 # the snapshot after data/biyun-lake.json trims its shore to the road corridor;
 # the peninsula indexed at [13:34] is untouched by that trim.
@@ -206,6 +211,11 @@ def _grade(terrain, lines, margin, height):
     _splice(terrain, removed, out)
 
 
+def _ring_key(ring):
+    """A ring as a hashable key, on its plan position alone."""
+    return tuple((p[0], p[1]) for p in ring)
+
+
 def _island(
     terrain, ring, level, rise, extra_lines=(), east_tie=None, run=1.5, platform=None
 ):
@@ -213,25 +223,35 @@ def _island(
 
     Without a platform the island is a mound that reaches its full rise ``run``
     metres in from the shore. With one, the ground under the platform is level
-    at the full rise and falls in a straight bank to the water at the shore,
-    however close to it the platform stands.
+    at the full rise and falls from the platform edge at ``BANK_SLOPE`` all the
+    way to the water, so the waterline stands ``rise / BANK_SLOPE`` from the
+    platform however close to the mapped shore that is. Where the mapped shore
+    is farther from the platform than that, the ground between stays just
+    above the water. The lake grade carries the same bank on past the ring.
     """
 
     def height(xy, z):
         d = ring_distance(xy, ring)
-        if not inside(xy, ring):
-            target = z + (level - z) * max(0, 1 - d / run)
-        elif platform is None:
-            target = level + rise * min(1, d / run)
+        if platform is None:
+            if not inside(xy, ring):
+                target = z + (level - z) * max(0, 1 - d / run)
+            else:
+                target = level + rise * min(1, d / run)
         elif inside(xy, platform):
             target = level + rise
+        elif d > ISLAND_MARGIN and not inside(xy, ring):
+            target = z  # Past its shore the lake grade sets the bank.
         else:
             gap = ring_distance(xy, platform + platform[:1])
-            target = level + rise * d / (d + gap)
+            target = level + rise - BANK_SLOPE * gap
+            if d <= 1e-6 or inside(xy, ring):
+                target = max(level + ISLAND_FREEBOARD, target)
         if east_tie is not None:
             target = z + (target - z) * min(1, max(0, (east_tie - xy[0]) / 3))
         return target
 
+    if platform is not None:
+        ISLAND_PLATFORMS[_ring_key(ring)] = (list(platform), level + rise)
     _grade(terrain, [ring + ring[:1], *extra_lines], 2, height)
 
 
@@ -339,8 +359,8 @@ def apply_lakes(base, surfaces, C):
     _zijing_west_bank(terrain, src[ZIJING])
     # The island path and its two bridge spans keep the prepared datum + 1, so a
     # lowered lake makes the island taller. Its path stands 1.7 m from the shore
-    # at the nearest corner, so the bank falls straight from the path to the
-    # water and is steepest there.
+    # at the nearest corner, so the bank runs from the path at BANK_SLOPE and
+    # the waterline moves out past the mapped ring.
     island = src[ZIJING]['vertices'][29:]
     rise = z + 0.96 - src[ZIJING]['waterLevel']
     _island(
@@ -351,6 +371,8 @@ def apply_lakes(base, surfaces, C):
         [path + path[:1]],
         platform=path,
     )
+    # That bank reaches past the mapped ring, and the lake grade trims the
+    # water back to where the bank meets it.
     for i in path_ids:
         for k in roads.f[i]:
             x, y, _ = roads.v[k]
