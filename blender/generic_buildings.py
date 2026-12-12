@@ -92,9 +92,6 @@ from humanities_facades import (
     new_east_gatehouse,
     physics_lobby,
     red_house_ends,
-    rotunda,
-    rotunda_faces,
-    rotunda_shell,
     shaw_front,
 )
 from mechanical_college import BUILDING_ID as MECHANICAL_ID
@@ -466,13 +463,6 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                 add_corridor_openings(part_body, facade, z, opening_colors)
         if podium_entry:
             podium_entry.face_returns(part_body, C['shawPinkGranite'])
-        custom_rotunda = (
-            b['id'] == MANAGEMENT
-            and part.get('id') == 'main'
-            and any(f['rule'].get('panels') for f in form.get('facades', []))
-        )
-        if custom_rotunda:
-            rotunda_shell(part_body, b, z, C)
         if b['id'] == PHYSICS and part.get('id') == 'body':
             open_physics_portal(part_body, b, z, C)
         body.extend(part_body)
@@ -522,11 +512,6 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                 if b['id'] == colleges.LAB and part['id'].endswith('-top')
                 else 0.8
             )
-            if custom_rotunda:
-                curved = {
-                    (tuple(f['start']), tuple(f['end'])) for f in rotunda_faces(b)
-                }
-                edges = [(a, c) for a, c in edges if (tuple(a), tuple(c)) not in curved]
             for a, c in edges:
                 if replaces_parapet(form.get('roofEave'), part.get('id', 'body'), a, c):
                     continue
@@ -1017,6 +1002,10 @@ def ordinary_building(b, z, C, detail):
     from student_water_tower import TOWER_ID, water_tower
 
     wuzhi_source = b
+    if b['id'] == MANAGEMENT:
+        from management_colleges import build
+
+        return build(b, z, C, detail)
     if b['id'] == GATE and b['form']['levels'] == 1:
         return new_east_gatehouse(b, z, C, detail)
     if b['id'] in WEST_DORMS:
@@ -1112,17 +1101,6 @@ def ordinary_building(b, z, C, detail):
         for f in b['form'].get('facades', [])
     ):
         entrance = Mesh()
-    glazed_rotunda = (
-        b['id'] == MANAGEMENT
-        and any(p['id'] == 'main' for p in b['form']['parts'])
-        and any(f['rule'].get('panels') for f in b['form'].get('facades', []))
-    )
-    if glazed_rotunda:
-        C = {
-            **C,
-            'glass': finish(C, 'managementGreenGlass', (0.18, 0.27, 0.25), 0.27, 0.36),
-        }
-        entrance = Mesh()
     builder = COLLEGE_MODELS.get(b['id'])
     college = builder is not None or b['id'] == TRAINING_ID
     if builder:
@@ -1161,8 +1139,6 @@ def ordinary_building(b, z, C, detail):
         m.add_part('南廊腰线与邵逸夫楼塔面', shaw_front(b, z, C, shaw_entry))
     if b['id'] == YULIN and b['form'].get('roofVolumes'):
         m.add_part('育林楼南立面与文法两翼', yulin_front(b, z, C, detail))
-    if glazed_rotunda:
-        m.add_part('圆厅柱列与幕墙腰线', rotunda(b, z, C))
     if b['id'] in NEW_EAST_NEIGHBOURS:
         facades = facade_segments(b)
         if (
@@ -1514,7 +1490,9 @@ def ordinary_building(b, z, C, detail):
     if b['id'] == CIVIL:
         m.add_part('土木附楼挑檐、墩柱与圆窗', civil_annex_front(b, z, C, detail))
     if b['id'] == CIVIL:
-        m.add_part('设计院北翼柱廊、入口与铭牌', civil_design_institute(b, z, C, detail))
+        m.add_part(
+            '设计院北翼柱廊、入口与铭牌', civil_design_institute(b, z, C, detail)
+        )
     if b['id'] == PHYSICS:
         m.add_part('沿街深色窗墙与东门台阶', physics_fronts(b, z, C, detail))
         if detail:
