@@ -218,6 +218,15 @@ function needsFloatColor(meshes: THREE.Mesh[]) {
   return false;
 }
 
+// mergeGeometries and BatchedMesh.addGeometry copy into their own buffers.
+// Keep the temporary attribute table private and borrow read-only inputs.
+function batchInput(source: THREE.BufferGeometry) {
+  const input = new THREE.BufferGeometry();
+  input.setIndex(source.index);
+  input.attributes = { ...source.attributes };
+  return input;
+}
+
 function prepareGeometry(
   mesh: THREE.Mesh,
   kind: BucketKind,
@@ -225,15 +234,16 @@ function prepareGeometry(
   rootInverse?: THREE.Matrix4,
   floatColor = false,
 ): THREE.BufferGeometry {
-  const geom = mesh.geometry.clone();
-  if (rootInverse) {
-    const rel = new THREE.Matrix4().multiplyMatrices(
-      rootInverse,
-      mesh.matrixWorld,
-    );
-    if (!rel.equals(IDENTITY)) geom.applyMatrix4(rel);
-  } else if (!mesh.matrixWorld.equals(IDENTITY)) {
-    geom.applyMatrix4(mesh.matrixWorld);
+  const geom = batchInput(mesh.geometry);
+  const transform = rootInverse
+    ? new THREE.Matrix4().multiplyMatrices(rootInverse, mesh.matrixWorld)
+    : mesh.matrixWorld;
+  if (!transform.equals(IDENTITY)) {
+    for (const name of ['position', 'normal', 'tangent']) {
+      const attribute = geom.getAttribute(name);
+      if (attribute) geom.setAttribute(name, attribute.clone());
+    }
+    geom.applyMatrix4(transform);
   }
   if (geom.hasAttribute('windowLight')) geom.deleteAttribute('windowLight');
 
@@ -304,8 +314,6 @@ function prepareGeometry(
     geom.setAttribute('campusRM', new THREE.BufferAttribute(rm, 2, true));
   }
 
-  geom.computeBoundingBox();
-  geom.computeBoundingSphere();
   return geom;
 }
 
@@ -669,7 +677,7 @@ export function batchSportsSurfaces(root: THREE.Object3D) {
     for (const meshes of buckets.values()) {
       if (meshes.length < 2) continue;
       const inputs = meshes.map((mesh) => {
-        const geometry = mesh.geometry.clone();
+        const geometry = batchInput(mesh.geometry);
         const colour = (mesh.material as THREE.MeshStandardMaterial).color;
         const count = geometry.getAttribute('position').count;
         const rgb = new Float32Array(count * 3);

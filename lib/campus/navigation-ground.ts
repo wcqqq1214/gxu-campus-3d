@@ -6,6 +6,7 @@ import {
   Mesh,
   Ray,
   Vector3,
+  type BufferGeometry,
   type Object3D,
 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -21,30 +22,54 @@ export interface NavigationGround {
   ): number;
 }
 
+interface Surface {
+  geometry: BufferGeometry;
+  bounds: Box3;
+  world: Matrix4;
+  inverse: Matrix4;
+  tree?: MeshBVH;
+}
+
+function treeFor(surface: Surface) {
+  return (surface.tree ??= new MeshBVH(surface.geometry, { indirect: true }));
+}
+
 /** Index the final decoded terrain without changing the indices used by the renderer. */
 export function createNavigationGround(floorY: number) {
-  const surfaces: { tree: MeshBVH; world: Matrix4; inverse: Matrix4 }[] = [];
-  const ray = new Ray(),
+  const surfaces: Surface[] = [];
+  const path = new Ray(),
+    ray = new Ray(),
     point = new Vector3(),
     above = new Vector3();
   const down = new Vector3(0, -1, 0);
   let ceiling = floorY + 1;
-  function distance(
-    origin: Vector3,
-    direction: Vector3,
-    limit: number,
-    twoSided: boolean,
-  ) {
+  function reaches(box: Box3, far: number) {
+    // intersectBox returns the exit when the ray starts inside.
+    return (
+      box.containsPoint(path.origin) ||
+      (path.intersectBox(box, point) !== null &&
+        point.distanceToSquared(path.origin) <= far * far)
+    );
+  }
+  function distance(limit: number, twoSided: boolean) {
+    const { origin, direction } = path;
     let nearest = Infinity;
     if (direction.y < 0) {
       const floor = (floorY - origin.y) / direction.y;
       if (floor >= 0 && floor <= limit) nearest = floor;
     }
-    for (const { tree, world, inverse } of surfaces) {
-      ray.set(origin, direction).applyMatrix4(inverse);
-      const hit = tree.raycastFirst(ray, twoSided ? DoubleSide : FrontSide);
+    for (const surface of surfaces) {
+      if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
+      ray.copy(path).applyMatrix4(surface.inverse);
+      const hit = treeFor(surface).raycastFirst(
+        ray,
+        twoSided ? DoubleSide : FrontSide,
+      );
       if (!hit) continue;
-      const d = point.copy(hit.point).applyMatrix4(world).distanceTo(origin);
+      const d = point
+        .copy(hit.point)
+        .applyMatrix4(surface.world)
+        .distanceTo(origin);
       if (d <= limit) nearest = Math.min(nearest, d);
     }
     return nearest;
@@ -56,13 +81,17 @@ export function createNavigationGround(floorY: number) {
     direction: Vector3,
     limit: number,
   ) {
-    let nearest = distance(origin, direction, limit, false);
+    path.set(origin, direction);
+    let nearest = distance(limit, false);
     if (Math.hypot(direction.x, direction.z) < 1e-10) return nearest;
-    const path = new Ray(origin, direction);
     const box = new Box3(),
       a = new Vector3(),
       b = new Vector3(),
       c = new Vector3();
+    function reachesProjection() {
+      box.min.y = -Infinity;
+      return reaches(box, Math.min(nearest, limit));
+    }
     function checkEdge(start: Vector3, end: Vector3) {
       const ex = end.x - start.x,
         ez = end.z - start.z;
@@ -80,19 +109,14 @@ export function createNavigationGround(floorY: number) {
       )
         nearest = t;
     }
-    for (const { tree, world } of surfaces) {
-      tree.shapecast({
+    for (const surface of surfaces) {
+      const { world } = surface;
+      box.copy(surface.bounds);
+      if (!reachesProjection()) continue;
+      treeFor(surface).shapecast({
         intersectsBounds(bounds) {
           box.copy(bounds).applyMatrix4(world);
-          const far = Math.min(nearest, limit);
-          const bottom = Math.min(origin.y, origin.y + direction.y * far);
-          if (box.max.y < bottom) return false;
-          box.min.y = Math.min(box.min.y, bottom);
-          return (
-            box.containsPoint(origin) ||
-            (path.intersectBox(box, point) !== null &&
-              point.distanceToSquared(origin) <= far * far)
-          );
+          return reachesProjection();
         },
         intersectsTriangle(triangle) {
           a.copy(triangle.a).applyMatrix4(world);
@@ -118,19 +142,31 @@ export function createNavigationGround(floorY: number) {
         let owner: Object3D | null = mesh;
         while (owner && !owner.userData.layer) owner = owner.parent;
         if (!['terrain', 'navigation'].includes(owner?.userData.layer)) return;
-        const tree = new MeshBVH(mesh.geometry, { indirect: true });
+        const { geometry } = mesh;
         const world = mesh.matrixWorld.clone();
-        const box = tree.getBoundingBox(new Box3()).applyMatrix4(world);
-        ceiling = Math.max(ceiling, box.max.y + 1);
-        surfaces.push({ tree, world, inverse: world.clone().invert() });
+        // glTF accessor bounds can miss decoded vertices. Allow for rounding
+        // at transformed faces and segment endpoints in the broad phase only.
+        const bounds = new Box3()
+          .setFromBufferAttribute(geometry.attributes.position)
+          .applyMatrix4(world)
+          .expandByScalar(1e-8);
+        ceiling = Math.max(ceiling, bounds.max.y + 1);
+        surfaces.push({
+          geometry,
+          bounds,
+          world,
+          inverse: world.clone().invert(),
+        });
       });
     },
     heightAt(x: number, z: number) {
       above.set(x, ceiling, z);
-      return ceiling - distance(above, down, Infinity, true);
+      path.set(above, down);
+      return ceiling - distance(Infinity, true);
     },
     hitDistance(origin: Vector3, direction: Vector3, limit: number) {
-      return distance(origin, direction, limit, false);
+      path.set(origin, direction);
+      return distance(limit, false);
     },
   };
 }

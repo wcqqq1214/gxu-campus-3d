@@ -28,29 +28,50 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     const positions = geometry.getAttribute('position');
     const index = geometry.getIndex();
     if (!positions || !index || index.count % 3) return;
-    const retained: number[] = [];
+    const indices = index.array;
+    let collapsed: Uint8Array | undefined;
+    let dropped = 0;
+    let maxIndex = 0;
     for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i),
-        b = index.getX(i + 1),
-        c = index.getX(i + 2);
-      const ux = positions.getX(b) - positions.getX(a);
-      const uy = positions.getY(b) - positions.getY(a);
-      const uz = positions.getZ(b) - positions.getZ(a);
-      const vx = positions.getX(c) - positions.getX(a);
-      const vy = positions.getY(c) - positions.getY(a);
-      const vz = positions.getZ(c) - positions.getZ(a);
+      const a = indices[i],
+        b = indices[i + 1],
+        c = indices[i + 2];
+      const x = positions.getX(a),
+        y = positions.getY(a),
+        z = positions.getZ(a);
+      const ux = positions.getX(b) - x;
+      const uy = positions.getY(b) - y;
+      const uz = positions.getZ(b) - z;
+      const vx = positions.getX(c) - x;
+      const vy = positions.getY(c) - y;
+      const vz = positions.getZ(c) - z;
       // No area tolerance: even tiny nonzero triangles remain unchanged.
       if (
         uy * vz - uz * vy === 0 &&
         uz * vx - ux * vz === 0 &&
         ux * vy - uy * vx === 0
-      )
+      ) {
+        collapsed ??= new Uint8Array(index.count / 3);
+        collapsed[i / 3] = 1;
+        dropped++;
         continue;
-      retained.push(a, b, c);
+      }
+      maxIndex = Math.max(maxIndex, a, b, c);
     }
-    if (retained.length === index.count) return;
-    removed += (index.count - retained.length) / 3;
-    geometry.setIndex(retained);
+    if (!collapsed) return;
+    // Match Three's fixed primitive restart reservation for index 65535.
+    const IndexArray = maxIndex >= 65535 ? Uint32Array : Uint16Array;
+    const retained = new IndexArray(index.count - dropped * 3);
+    let write = 0;
+    for (let face = 0; face < collapsed.length; face++) {
+      if (collapsed[face]) continue;
+      const i = face * 3;
+      retained[write++] = indices[i];
+      retained[write++] = indices[i + 1];
+      retained[write++] = indices[i + 2];
+    }
+    removed += dropped;
+    geometry.setIndex(new THREE.BufferAttribute(retained, 1));
     // Keep attributes and bounds: surviving vertices, shading, UVs and culling
     // are identical, and there is no retained GPU index buffer before upload.
   });
