@@ -1404,7 +1404,9 @@ grade_library_south_road(base, C)
 grade_library_south_terrain(base, C)
 finalize_south_road(base, C)
 
+from physics_block_grade import apply as grade_physics_block
 from terrain_building_contacts import apply_window_grades
+from terrain_dry_plats import grade_dry_plats
 from terrain_east_sites import apply as grade_east_sites
 from terrain_lotus_bank import seat_lotus_bank
 from terrain_north_sites import apply as grade_north_sites
@@ -1430,6 +1432,8 @@ fit_east_residence_road(base)
 seat_lotus_bank(base['terrain'])
 base['terrain'] = grade_physics_verges(base['terrain'], C['grass'])
 fair_pond_banks(base['terrain'], base['roads'])
+grade_physics_block(base, C)
+grade_dry_plats(base['terrain'])
 conform_native_terrain(base['terrain'])
 sync_tree_contacts(previous_surface)
 from tree_water_clearance import filter_water_footprint
