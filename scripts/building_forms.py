@@ -68,7 +68,40 @@ def fallback_entrances(polygons):
     return entrances
 
 
+# On these joined wings the longest wall meets another building. Place the
+# estimated door at the midpoint of a clear exterior edge instead.
+EXPOSED_ENTRIES = {
+    'way/880089950': 2,
+    'way/880089951': 0,
+    'way/880089954': 0,
+    'way/880669502': 1,
+    'way/1544361463': 0,
+    'way/1544361464': 2,
+}
+
+
 def building_entrances(b):
+    if b['id'] in EXPOSED_ENTRIES:
+        edge = EXPOSED_ENTRIES[b['id']]
+        a, end = b['polygons'][0][0][edge : edge + 2]
+        entry = fallback_entrances(b['polygons'])[0]
+        entry.update(
+            center=[(a[k] + end[k]) / 2 for k in (0, 1)],
+            bearing=math.degrees(math.atan2(a[1] - end[1], end[0] - a[0])) % 360,
+            basis='避开共墙，入口估设在外露墙段中点。',
+        )
+        if b['id'] == 'way/1544361464':
+            entry['landingHeight'] = 0.5
+        return [entry]
+    if b['id'] == 'way/759147049':
+        # The midpoint falls on the shared wall with the adjoining north wing.
+        entries = fallback_entrances(b['polygons'])
+        door = entries[0]
+        angle = math.radians(door['bearing'])
+        x, y = door['center']
+        door['center'] = [x + 2.6 * math.cos(angle), y - 2.6 * math.sin(angle)]
+        door['basis'] = '南苑餐厅北门沿墙向东移 2.6 米以避开共墙，门位为估算。'
+        return entries
     if b['id'] not in ('way/948683814', 'way/957503104'):
         return fallback_entrances(b['polygons'])
     ring = b['polygons'][0][0]
