@@ -76,9 +76,8 @@ const catalogue = JSON.parse(await readFile(buildingsPath, 'utf8'));
 const buildings = runtimeBuildings(catalogue);
 await writeFile(buildingsPath, JSON.stringify(buildings));
 
-const excluded = new Set(
-  catalogue.filter((b) => !b.insideCampus).map((b) => b.id),
-);
+const offCampus = catalogue.filter((b) => !b.insideCampus);
+const excluded = new Set(offCampus.map((b) => b.id));
 const geoPath = path.join(out, 'data/geography.geojson');
 const geo = JSON.parse(await readFile(geoPath, 'utf8'));
 geo.features = geo.features.filter((feature) => !excluded.has(feature.id));
@@ -90,13 +89,14 @@ const overview = JSON.parse(await readFile(overviewPath, 'utf8'));
 overview.buildings = overview.layers.buildings = buildings.length;
 overview.contextBuildings = 0;
 delete overview.contextDistanceMeters;
-const campus = catalogue.filter((b) => b.insideCampus);
-overview.estimatedHeights = campus.filter(
-  (b) => b.heightBasis === '按类型估算',
+// The prepared total includes north-campus estimates. Public records omit
+// heightBasis, but the excluded OSM buildings retain their source tags.
+overview.estimatedHeights -= offCampus.filter(
+  ({ tags }) => !('height' in tags || 'building:levels' in tags),
 ).length;
 overview.editYears = {};
-for (const b of campus) {
-  if (!b.osmEditedAt) continue;
+for (const b of catalogue) {
+  if (!b.insideCampus || !b.osmEditedAt) continue;
   const year = b.osmEditedAt.slice(0, 4);
   overview.editYears[year] = (overview.editYears[year] ?? 0) + 1;
 }
