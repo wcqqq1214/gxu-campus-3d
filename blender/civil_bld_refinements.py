@@ -387,6 +387,8 @@ def annex_front(b):
 
 def suppresses(b, facade):
     """True where a photographed opening replaces the generic window grid."""
+    if b['id'] == CIVIL and facade.get('ring') == 1:
+        return True
     if b['id'] == CIVIL and frontage(facade) in REPLACEMENTS:
         return True
     if b['id'] == CIVIL and 'roofCrown' in b['form'] and south_window_wall(facade):
@@ -606,18 +608,20 @@ def civil_annex_front(b, z, C, detail):
         )
     mid = (south + north) / 2
     round_window(m, east, mid, z + WINDOW_CENTER, 1, 0, C, detail)
-    door(
-        m,
-        east,
-        mid + STAIR_DOOR_OFFSET,
-        1,
-        0,
-        z + TERRACE_FLOOR,
-        STAIR_DOOR_WIDTH,
-        STAIR_DOOR_HEIGHT,
-        C,
-        detail,
-    )
+    # Closed double doors sit just behind the outer edges of the stone jambs.
+    y = mid + STAIR_DOOR_OFFSET
+    floor = z + TERRACE_FLOOR
+    height = STAIR_DOOR_HEIGHT
+    width = STAIR_DOOR_WIDTH
+    m.box(east + 0.04, y, floor + height / 2, 0.1, width, height, C['wood'])
+    m.box(east + 0.09, y, floor + height / 2, 0.04, 0.04, height, C['dark'])
+    for side in (-1, 1):
+        m.box(east, y + side * 1.04, floor + height / 2, 0.26, 0.14, height, C['stone'])
+        if detail:
+            m.box(
+                east + 0.13, y + side * 0.13, floor + 1.13, 0.1, 0.06, 0.52, C['metal']
+            )
+    m.box(east, y, floor + height + 0.08, 0.26, width + 0.22, 0.16, C['stone'])
     return m
 
 

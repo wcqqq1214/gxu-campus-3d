@@ -998,6 +998,10 @@ def ordinary_building(b, z, C, detail):
     from student_water_tower import TOWER_ID, water_tower
 
     wuzhi_source = b
+    if b['id'] == 'way/957404988':
+        from civil_platform import build
+
+        return build(b, z, C, detail, shared_form)
     if b['id'] == MANAGEMENT:
         from management_colleges import build
 
@@ -1495,7 +1499,10 @@ def ordinary_building(b, z, C, detail):
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
     if b['id'] == CIVIL:
+        from civil_court import civil_court
         from civil_elevations import civil_elevations
+
+        m.add_part('土木内庭、穿厅与附楼台阶', civil_court(m, b, z, C, detail))
 
         m.add_part('土木端墙、附楼西窗与沿街立面', civil_elevations(b, z, C, detail))
         m.add_part('土木附楼挑檐、墩柱与圆窗', civil_annex_front(b, z, C, detail))
