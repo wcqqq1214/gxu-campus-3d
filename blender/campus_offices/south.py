@@ -6,8 +6,11 @@ from copy import deepcopy
 from geometry import Mesh
 from humanities_facades import finish
 
+from .office_equipment import condenser
+
 ID = 'way/759132930'
 SOFFIT, TOP = 4.75, 10.69
+TERRACE_NORTH, TERRACE_SOUTH = -648.55, -670.95
 
 
 def prepare(building, colors):
@@ -32,8 +35,7 @@ def prepare(building, colors):
         if face['part'] == portico['id']:
             face.update(height=portico['height'], minimumHeight=SOFFIT)
         if face['part'] == 'main' and (
-            face['edge'] in (1, 2, 5)
-            or (face['edge'] is None and face['normal'][0] < -0.99)
+            face['edge'] in (0, 1, 2, 3, 5, 7) or face['edge'] is None
         ):
             face['rule']['windows'] = False
     east_terrace(b)
@@ -68,39 +70,39 @@ def add_west(b, z, C, detail):
     cap = finish(C, 'officeSouthCoping', (0.38, 0.375, 0.36), 0.73)
     frame = finish(C, 'officeSouthAluminium', (0.49, 0.50, 0.49), 0.52, 0.28)
     pane = finish(C, 'officeSouthWestGlass', (0.105, 0.135, 0.145), 0.28, 0.23)
-    # Upper two bands with six lights between the two raised ends.
+    # Coping above the portico and a narrow light soffit under the fascia.
+    box(0, 0.96, SOFFIT - 0.045, 24.72, 2.32, 0.09, wall)
+    box(0, 0.025, TOP + 0.05, 24.78, 0.61, 0.10, cap)
+    # Six bays span the recess between the two stair towers (booklet p.35).
+    span = 24.64
+    pitch = span / 6
+    for h in (12.52, 15.74, 18.32, 20.34, 21.17):
+        box(0, 4.10, h, span, 0.62, 0.13, wall)
     for h in (12.65, 15.87):
-        panel(0, 4.32, h, 22.2, 2.21, pane)
+        panel(0, 4.32, h, span, 2.21, pane)
         for hh in (h, h + 2.21):
-            box(0, 4.26, hh, 22.25, 0.13, 0.11, frame)
-        for i in range(1, 6):
-            box(-11.1 + i * 3.7, 4.22, h + 1.1, 0.22, 0.22, 2.27, wall)
+            box(0, 4.26, hh, span, 0.13, 0.11, frame)
         if detail:
-            box(0, 4.23, h + 1.52, 22.15, 0.12, 0.066, frame)
-            for i in range(6):
-                for j in (1, 2):
-                    box(
-                        -11.1 + (i + j / 3) * 3.7,
-                        4.25,
-                        h + 1.1,
-                        0.055,
-                        0.10,
-                        2.14,
-                        frame,
-                    )
-    for i in range(1, 6):
-        box(-11.1 + i * 3.7, 4.22, 15.83, 0.19, 0.26, 8.25, wall)
+            box(0, 4.23, h + 1.52, span, 0.12, 0.066, frame)
+            for i in range(-8, 9):
+                if i % 3:
+                    box(i * pitch / 3, 4.25, h + 1.1, 0.055, 0.10, 2.14, frame)
+    for i in range(-2, 3):
+        box(i * pitch, 4.22, 15.53, 0.22, 0.26, 9.62, wall)
     # The paired ends have narrow, faceted bay windows, a raised rectangular
     # head and a projecting flat coping. Side depth is estimated.
     for sign in (-1, 1):
-        u = sign * 12.40
-        box(u, 4.0, (SOFFIT + 25.40) / 2, 4.02, 7.30, 25.40 - SOFFIT, wall)
-        box(sign * 13.9, 2.65, SOFFIT / 2, 2.0, 4.6, SOFFIT, wall)
-        box(u, 4.0, 25.63, 4.83, 7.95, 0.46, cap)
-        box(u, 4.0, 25.15, 4.30, 7.48, 0.15, wall)
-        # Front shell of each oriel projects in three facets rather than
-        # assuming a flat strip on the existing stair wall.
-        profile = [(-0.98, 0.35), (-0.61, -0.20), (0.61, -0.20), (0.98, 0.35)]
+        # Align each raised end with the 3.91 m stair wall. The projecting
+        # lights sit towards the portico, clear of the old ground-floor wall.
+        tower = sign * 14.33
+        box(tower, 3.77, 12.70, 4.02, 7.70, 25.40, wall)
+        box(tower, 3.77, 25.63, 4.83, 8.80, 0.46, cap)
+        for h, projection in ((24.92, 0.13), (25.25, 0.24)):
+            box(
+                tower, 3.77, h, 4.02 + 2 * projection, 7.70 + 2 * projection, 0.14, wall
+            )
+        u = sign * 13.34
+        profile = [(-0.98, -0.06), (-0.61, -0.61), (0.61, -0.61), (0.98, -0.06)]
         for (l, dl), (r, dr) in zip(profile, profile[1:]):
             m.face(
                 [
@@ -126,7 +128,11 @@ def add_west(b, z, C, detail):
                     ],
                     frame,
                 )
-        box(u, 0.03, 2.80, 2.02, 0.81, 0.16, cap)
+        if detail:
+            box(u, -0.639, 11.10, 0.052, 0.065, 16.47, frame)
+            for h in (5.3, 9.85, 14.53, 19.33):
+                box(u, -0.63, h, 1.38, 0.23, 0.09, cap)
+        box(u, -0.33, 2.80, 2.09, 0.88, 0.16, cap)
     # The rear lobby wall replaces the generic recessed glazing via its
     # building-specific hook. The original stair/landing generator still runs.
     return m
@@ -159,8 +165,12 @@ def lobby(m, entry, z, C):
         box(u, 1.88, 0.13, 2.57, 0.21, mat('DoorBronze'))
     for h in (0.66, 1.71, 3.15):
         box(0, h, 7.16, 0.125, 0.21, mat('DoorBronze'))
-    for u in (-3.57, -1.19, 1.19, 3.57):
-        box(u, 3.69, 0.09, 0.94, 0.17, mat('DoorBronze'))
+    box(0, 3.76, 23.52, 0.90, 0.11, mat('WestGlass'))
+    for sign in (-1, 1):
+        for u in (1.19, 3.57, 4.21, 6.07, 7.93, 9.79, 11.65):
+            box(sign * u, 3.76, 0.09, 0.94, 0.17, mat('DoorBronze'))
+    for u in (-0.18, 0.18):
+        box(u, 1.70, 0.045, 0.68, 0.262, mat('LobbyPanel'))
     box(0, 3.22, 23.64, 0.15, 0.22, mat('DoorBronze'))
 
 
@@ -178,8 +188,8 @@ def east_terrace(b):
         t = (y - north[1]) / (south[1] - north[1])
         return [north[0] + t * (south[0] - north[0]), y]
 
-    n = edge_at(-648.55)
-    s = edge_at(-670.95)
+    n = edge_at(TERRACE_NORTH)
+    s = edge_at(TERRACE_SOUTH)
     ni = [n[0] - 8.0, n[1]]
     si = [s[0] - 8.0, s[1]]
     outline = ring[:2] + [n, ni, si, s] + ring[2:]
@@ -205,6 +215,15 @@ def east_terrace(b):
     new_s = [old_s[0] + 2.19, old_s[1]]
     outline = [new_n if q is old_n else new_s if q is old_s else q for q in outline]
     set_ring(body, outline)
+    # The stair walls continue up past the main roof. A generic parapet would
+    # cut across the two front faces and the inner returns at 20.4 m.
+    towers = ring[5:7] + ring[9:11]
+    perimeter = body['polygons'][0][0]
+    body['parapetEdges'] = [
+        (a, c)
+        for a, c in zip(perimeter, perimeter[1:])
+        if a not in towers and c not in towers
+    ]
     backing = dict(
         id='west-lobby-backing',
         height=TOP - 0.8,
@@ -234,9 +253,8 @@ def side_walls(b, z, C, detail):
     frame = finish(C, 'officeSouthAluminium', (0.49, 0.50, 0.49), 0.52, 0.28)
     glass = finish(C, 'officeSouthWestGlass', (0.105, 0.135, 0.145), 0.28, 0.23)
     sill = finish(C, 'officeSouthGreenSill', (0.164, 0.197, 0.18), 0.68)
-    wing_edge = (-670.95, -648.55)
     for face in b['form']['facades']:
-        if face['part'] != 'main' or face['edge'] not in (1, 2):
+        if face['part'] != 'main' or face['edge'] not in (0, 1, 2, 3, 7):
             continue
         east = face['edge'] == 1
         x0, y0 = face['start']
@@ -272,14 +290,59 @@ def side_walls(b, z, C, detail):
         intervals = [(0, length)]
         if east:
             intervals = [
-                (0, (wing_edge[1] - y0) / uy),
-                ((wing_edge[0] - y0) / uy, length),
+                (0, (TERRACE_NORTH - y0) / uy),
+                ((TERRACE_SOUTH - y0) / uy, length),
             ]
         openings = (
             [2.15, 6.47, 9.14, 13.05, 16.97, 21.2, 25.3, 29.05, 32.95, 36.35, 39.45]
             if east
             else [2.65, 6.75, 11.3, 15.45, 20.3, 24.75, 28.85]
         )
+        outer_bay = face['edge'] in (3, 7)
+        if outer_bay:
+            openings = [length / 2]
+        # The northeast view shows a light canopy behind the terrace edge.
+        # Depth and window pitch behind the parapet are estimated.
+        if east:
+            left, right = intervals[0][1], intervals[1][0]
+            mid = (left + right) / 2
+            box(left + 3.35, -3.65, 15.20, 6.70, 6.75, 0.13, skirt)
+            for u in (left + 0.15, left + 3.35, left + 6.55):
+                for d in (-0.48, -6.75):
+                    box(u, d, 13.87, 0.08, 0.08, 2.54, frame)
+            for h in (12.6, 16.5):
+                box(mid, -7.98, h + 0.28, right - left, 0.25, 1.24, band)
+                for i in range(6):
+                    u = left + (i + 0.5) * (right - left) / 6
+                    sheet(u, -7.94, h + 0.94, 1.5, 2.13, glass)
+                    box(u, -7.88, h + 2, 0.06, 0.14, 2.16, frame)
+                    box(u, -7.87, h + 2.45, 1.52, 0.15, 0.06, frame)
+            box(mid, -7.91, 19.96, right - left, 0.30, 0.86, band)
+            box(mid, -7.96, 21.23, right - left, 0.54, 0.16, band)
+            for u in (left, right):
+                for h in (13.05, 16.55, 20.01, 21.23):
+                    box(u, -4.0, h, 0.34, 8.0, 0.16 if h > 21 else 0.83, band)
+        for l, r in intervals:
+            for h, d in ((20.34, 0.68), (21.23, 0.54)):
+                box((l + r) / 2, 0.04, h, r - l, d, 0.16, band)
+        if detail and face['edge'] in (1, 2):
+            # The lower units sit between the lights, upper ones on the belts.
+            stations = (
+                (5.0, 11.2, 15.0, 19.0, 23.3, 27.2, 31.0, 37.7)
+                if east
+                else (1.1, 5.0, 9.35, 18.3, 22.5, 26.6)
+            )
+            for u in stations[1::2]:
+                box(u + 0.52, 0.14, 6.28, 0.052, 0.052, 12.32, frame)
+            for u in stations[1:6:2]:
+                for dx in (-0.49, 0.49):
+                    condenser(m, face, z + 2.79, u + dx, band, skirt)
+            for i, u in enumerate(stations):
+                for level, h in enumerate((5.38, 9.29, 13.18, 17.08), 1):
+                    if east and level >= 3 and left < u < right:
+                        continue
+                    if level == 2 or i % 2 == level % 2:
+                        condenser(m, face, z + h, u, band, skirt)
         for j, (low, high) in enumerate(
             [(0, 4.8), (4.8, 8.7), (8.7, 12.6), (12.6, 16.5), (16.5, 20.4)]
         ):
@@ -291,13 +354,17 @@ def side_walls(b, z, C, detail):
                 if j == 0:
                     sheet(mid, 0.048, 0, w, 1.08, skirt)
                 band_base = high - 0.78
-                band_top = high + (0.89 if j < 4 and not (east and j == 2) else 0.04)
+                band_top = high + (0.89 if j < 4 else 0.04)
                 sheet(mid, 0.07, band_base, w, band_top - band_base, band)
                 box(mid, 0.075, band_base, w, 0.16, 0.072, band)
+                if j < 4:
+                    box(mid, 0.09, band_top, w, 0.32, 0.09, band)
                 for idx, u in enumerate(openings):
                     if not l + 0.7 < u < r - 0.7:
                         continue
                     ww = 1.40 if not east or idx not in [1, 8] else 0.84
+                    if outer_bay or (east and idx in (0, 9)):
+                        ww = 2.08
                     bottom = low + (1.15 if j == 0 else 0.90)
                     head = band_base - (0.10 if j == 0 else 0.035)
                     dh = head - bottom
@@ -314,7 +381,7 @@ def side_walls(b, z, C, detail):
                         [bottom + 0.90] if not j else []
                     ):
                         box(u, 0.10, hh, ww, 0.07, 0.058, frame)
-                    if detail:
+                    if j < 3 or outer_bay:
                         for t in (-0.33, -0.17, 0.17, 0.33):
                             box(
                                 u + ww * t,
@@ -325,11 +392,15 @@ def side_walls(b, z, C, detail):
                                 dh,
                                 frame,
                             )
-        if not east:
+        if face['edge'] == 2:
             # Narrow south service doorway and projecting flat cover, below
             # the south-east corner station. Detached equipment is omitted.
             u = 12.95
-            box(u, 0.10, 1.46, 1.25, 0.14, 2.55, skirt)
+            box(u, 0.10, 1.46, 1.25, 0.14, 2.55, C['officeSouthDoorBronze'])
+            for x in (u - 0.67, u + 0.67):
+                box(x, 0.12, 1.53, 0.10, 0.20, 2.72, gray)
+            for h in (2.8, 2.9, 3.0):
+                box(u, 0.12, h, 1.44, 0.19, 0.06, skirt)
             box(u, 0.76, 3.78, 4.5, 1.54, 0.26, band)
             for i in range(2):
                 box(
