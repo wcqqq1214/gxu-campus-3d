@@ -94,6 +94,8 @@ from humanities_facades import (
     red_house_ends,
     shaw_front,
 )
+from materials_south import SOUTH_EDGES as MATERIALS_SOUTH
+from materials_south import south_front as materials_south_front
 from mechanical_college import BUILDING_ID as MECHANICAL_ID
 from mechanical_college import mechanical_college
 from nanyuan import CANTEEN_ID, nanyuan
@@ -144,7 +146,6 @@ def wall_material(b, C):
     if b['id'] in (
         colleges.MEDICINE,
         colleges.LIFE,
-        colleges.SPORTS,
         colleges.SPORTS_WING,
     ):
         return C['white']
@@ -1045,11 +1046,19 @@ def ordinary_building(b, z, C, detail):
     if b['id'] in ('way/759165563', 'way/880089961'):
         # The independent canopy and the west courtyard share a buff stone finish.
         # The college's frontal photograph also shows smoky windows and dark doors.
-        trim = finish(C, 'artsCourtyardStone', (0.49, 0.395, 0.32), 0.79)
+        if detail and b['id'] == 'way/759165563':
+            from geometry import tile_material
+
+            for key, shade in [('biIvoryTile', 'ivory'), ('biRoseTile', 'rose')]:
+                tile_material(C, key, f'bihuyuan-{shade}.png', (0.7, 0.62, 0.51))
+        trim = finish(C, 'artsPorticoLimestone', (0.58, 0.50, 0.39), 0.72)
+        ink = finish(C, 'artsLettering', (0.028, 0.036, 0.058), 0.43, 0.29)
+        finish(C, 'artsRose', (0.52, 0.275, 0.225), 0.81)
         C = {
             **C,
             'glass': finish(C, 'artsCourtyardGlass', (0.074, 0.085, 0.089), 0.27, 0.25),
-            'pink': finish(C, 'artsCourtyardPlaster', (0.63, 0.46, 0.38), 0.86),
+            'pink': finish(C, 'artsPeachCeramic', (0.74, 0.57, 0.47), 0.86),
+            'dark': ink,
             'white': trim,
         }
     hall_fronts = FRONTS.get(b['id'], {})
@@ -1065,7 +1074,6 @@ def ordinary_building(b, z, C, detail):
         entrance, civil_finish = civil_details(b, z, C, detail)
     if b['id'] in (
         colleges.MEDICINE,
-        colleges.SPORTS,
         colleges.SPORTS_WING,
         colleges.LIFE,
         colleges.HALL,
@@ -1116,7 +1124,18 @@ def ordinary_building(b, z, C, detail):
         and any(e.get('shelter') for e in b['form']['entrances'])
         and any(f['rule'].get('windowBands') for f in b['form'].get('facades', []))
     ):
-        m.add_part('西门院名与窗间壁柱', arts_entry_sign(b, z, C))
+        m.add_part('西门院名与窗间壁柱', arts_entry_sign(b, z, C, detail))
+        # The custom court includes the glazing on all three sides and the blind end.
+        form = b['form']
+        facades = [
+            {**f, 'rule': {'windows': False}} if f['edge'] in (9, 10, 11, 12) else f
+            for f in form['facades']
+        ]
+        b = {**b, 'form': {**form, 'facades': facades}}
+    if b['id'] == 'way/880089961':
+        from humanities_facades import arts_canopy_trim
+
+        m.add_part('门廊石材分缝与压顶', arts_canopy_trim(b, z, C, detail))
     if (
         detail
         and b['id'] == 'way/671978896'
@@ -1185,7 +1204,8 @@ def ordinary_building(b, z, C, detail):
         if (
             b['id'] == MATERIALS
             and facade.get('part') == 'high-body'
-            and facade.get('edge') in MATERIALS_REAR
+            and facade['ring'] == 0
+            and facade['edge'] in MATERIALS_REAR | MATERIALS_SOUTH
         ):
             continue
         if b['id'] in CIVIL_BLD and civil_bld_suppresses(b, facade):
@@ -1488,6 +1508,9 @@ def ordinary_building(b, z, C, detail):
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
     if b['id'] == CIVIL:
+        from civil_elevations import civil_elevations
+
+        m.add_part('土木端墙、附楼西窗与沿街立面', civil_elevations(b, z, C, detail))
         m.add_part('土木附楼挑檐、墩柱与圆窗', civil_annex_front(b, z, C, detail))
     if b['id'] == CIVIL:
         m.add_part(
@@ -1507,6 +1530,7 @@ def ordinary_building(b, z, C, detail):
     if b['id'] == MATERIALS:
         m.add_part('东门北塔显示屏与门额', materials_screen(b, z, C, detail))
         m.add_part('西北侧深窗墙', materials_rear(b, z, C, detail))
+        m.add_part('南侧双翼、裙房与次入口', materials_south_front(b, z, C, detail))
     if b['id'] == BEI:
         # The guide identifies the second storey. Position within the hall is approximate.
         door = beiyuan_entry(C, detail)

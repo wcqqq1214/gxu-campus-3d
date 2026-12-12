@@ -239,6 +239,20 @@ def civil_details(b, z, C, detail):
         ux, uy = vx / span, vy / span
         nx, ny = uy, -ux
         if detail:
+            for h, finish_name in (
+                (soffit + 0.06, 'gateJoint'),
+                (top - 0.045, 'gateStone'),
+            ):
+                finish.box(
+                    (a[0] + e[0]) / 2 + nx * 0.03,
+                    (a[1] + e[1]) / 2 + ny * 0.03,
+                    h,
+                    span,
+                    0.12,
+                    0.09,
+                    C[finish_name],
+                    math.atan2(vy, vx),
+                )
             for j in range(1, round(span)):
                 t = j / round(span)
                 finish.box(
@@ -283,6 +297,9 @@ def civil_details(b, z, C, detail):
     # North/south blade centred on the tip, plaque stack faces the east walk.
     py = nose_y + 0.79
     m.box(nose_x, py, z + 4.66, 0.77, 1.93, 9.35, C['huicuiWall'])
+    if detail:
+        for i in range(1, 14):
+            finish.box(nose_x, py, z + i * 0.67, 0.798, 1.958, 0.023, C['gateJoint'])
     for i in range(8):
         m.box(
             nose_x + 0.404,
@@ -291,7 +308,7 @@ def civil_details(b, z, C, detail):
             0.06,
             1.40,
             0.53,
-            C['courtMetal'],
+            C['metal'] if i in (3, 4, 6) else C['courtMetal'],
         )
     # Four stone piers enclose three bays and the transom. Their bottoms in
     # the 356° view align with the long wing, independently of the two eaves.
@@ -318,21 +335,43 @@ def civil_details(b, z, C, detail):
             head - floor,
             C['huicuiFrame'],
         )
-        for col in range(3):
-            fx = mid + (col - 1) * 1.09
-            m.box(
-                fx,
-                wall_y - 0.243,
-                z + 1.38,
-                1.03,
-                0.08,
-                2.54,
-                C['dark'] if j == 1 else C['libraryMullion'],
-            )
-            m.box(fx, wall_y - 0.24, z + 4.73, 1.03, 0.08, 3.94, C['huicuiFrame'])
+        m.box(
+            mid,
+            wall_y - 0.24,
+            z + 1.38,
+            3.27,
+            0.08,
+            2.54,
+            C['dark'] if j == 1 else C['glass'],
+        )
+        m.box(mid, wall_y - 0.24, z + 4.73, 3.27, 0.08, 3.94, C['huicuiFrame'])
         m.box(mid, wall_y - 0.30, z + 2.71, 3.27, 0.10, 0.14, C['dark'])
-        for u in (-1.64, -0.545, 0.545, 1.64):
-            m.box(mid + u, wall_y - 0.30, z + 3.47, 0.061, 0.075, 6.72, C['dark'])
+        if detail:
+            # Four door leaves, a dark panel over the middle pair of doors,
+            # and a lighter row of transom lights on either side.
+            for u in (-0.82, 0, 0.82):
+                finish.box(
+                    mid + u, wall_y - 0.295, z + 3.47, 0.061, 0.075, 6.72, C['dark']
+                )
+            if j == 1:
+                finish.box(mid, wall_y - 0.351, z + 3.40, 3.27, 0.07, 1.22, C['dark'])
+            else:
+                finish.box(
+                    mid, wall_y - 0.29, z + 3.09, 3.27, 0.045, 0.59, C['courtMetal']
+                )
+                finish.box(mid, wall_y - 0.30, z + 3.43, 3.27, 0.10, 0.09, C['dark'])
+            for u in (-1.23, -0.41, 0.41, 1.23):
+                finish.box(
+                    mid + u, wall_y - 0.337, z + 1.16, 0.77, 0.12, 0.065, C['metal']
+                )
+            for u in (-0.10, 0.10):
+                finish.box(
+                    mid + u, wall_y - 0.395, z + 1.26, 0.048, 0.065, 0.72, C['metal']
+                )
+            for h in (0.18, 2.57, 5.52):
+                finish.box(
+                    mid, wall_y - 0.31, z + h, 3.27, 0.08, 0.084, C['courtMetal']
+                )
     # Side glazing turns north into the east wall. The two-storey stone beam
     # and flat paved sill are visible under the canopy at heading 281°.
     back = 4.60
@@ -399,42 +438,247 @@ def civil_details(b, z, C, detail):
     return m, finish
 
 
+class MaterialsWall:
+    """Distances along the clockwise exterior and out from the mapped wall."""
+
+    def __init__(self, mesh, facade, z, colors):
+        self.mesh = mesh
+        self.z = z
+        self.colors = colors
+        self.a = facade['start']
+        self.length = math.dist(self.a, facade['end'])
+        self.nx, self.ny = facade['normal']
+        self.angle = math.atan2(-self.nx, self.ny)
+
+    def point(self, s, out, h):
+        return (
+            self.a[0] + self.ny * s + self.nx * out,
+            self.a[1] - self.nx * s + self.ny * out,
+            self.z + h,
+        )
+
+    def box(self, s, out, h, w, d, height, finish):
+        self.mesh.box(
+            *self.point(s, out, h), w, d, height, self.colors[finish], self.angle
+        )
+
+    def face(self, s, out, h, width, height, finish):
+        self.mesh.face(
+            [
+                self.point(s + dx * width, out, h + dh * height)
+                for dx, dh in ((-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5))
+            ],
+            self.colors[finish],
+        )
+
+
+def materials_tower(wall, facade, detail):
+    """Return the stone fascia around the existing, asymmetrical east lights."""
+    north = facade['rule']['segment'] == 0
+    length = wall.length
+    box = wall.box
+    # The stone surrounds turn around the inner slit on both towers. The
+    # street-level frame links the two sides across the entry below the pergola.
+    for h, thickness, projection in (
+        (18.0, 0.72, 0.59),
+        (21.86, 0.65, 0.92),
+        (47.86, 0.93, 0.85),
+    ):
+        box(
+            length / 2,
+            projection / 2 - 0.04,
+            h,
+            length,
+            projection,
+            thickness,
+            'gateStone',
+        )
+    inside = (0.96 if north else 0.05) * length
+    box(
+        inside,
+        0.25,
+        34.79,
+        (0.08 if north else 0.10) * length,
+        0.62,
+        25.21,
+        'gateStone',
+    )
+    # Stone jambs beside the round portal supports.
+    box(
+        inside,
+        0.15,
+        10.815,
+        (0.08 if north else 0.10) * length,
+        0.44,
+        13.65,
+        'gateStone',
+    )
+    strip, *lights = facade['rule']['panels']
+    s = (strip['from'] + strip['to']) * length / 2
+    width = (strip['to'] - strip['from']) * length
+    storey = facade['height'] / facade['levels']
+    for level in range(1 if north else 5, 11):
+        box(s, 0.17, level * storey, width, 0.34, 0.75, 'metal')
+    # The grey window matrix is recessed behind the buff frame. Use the
+    # catalogue openings as clear sizes, including the different lower bays.
+    for p in lights:
+        left, right = p['from'] * length, p['to'] * length
+        lo, hi = p['bottom'], p['top']
+        if lo < 21.86 and north:
+            continue
+        pier = length * (0.06 if north else 0.08)
+        box(right + pier / 2, 0.14, (lo + hi) / 2, pier, 0.38, hi - lo, 'metal')
+        if p['from'] == 0.1:
+            box(left - pier / 2, 0.14, (lo + hi) / 2, pier, 0.38, hi - lo, 'metal')
+        span = right - left + 2 * pier if p['from'] == 0.1 else right - left + pier
+        gap = storey - (hi - lo)
+        box(right + pier - span / 2, 0.13, lo - gap / 2, span, 0.32, gap, 'metal')
+        if detail:
+            wall.face(
+                (left + right) / 2, 0.172, hi - 0.52, right - left, 0.06, 'huicuiFrame'
+            )
+    if north:
+        # The display stops clear of the stair slit and hangs directly
+        # below the beam, with a slim aluminium bezel and a shaded return.
+        width = length * 0.765
+        s = width / 2 + 0.095
+        box(s, 0.25, 14.43, width, 0.56, 6.26, 'metal')
+        wall.face(s, 0.56, 14.43, width - 0.30, 5.97, 'gateJoint')
+        if detail:
+            box(s, 0.39, 11.31, width, 0.46, 0.09, 'huicuiFrame')
+    else:
+        # A ribbon window over the two lower bays continues to the edge
+        # of the otherwise blind south shaft.
+        box(length * 0.61, 0.05, 19.93, length * 0.69, 0.23, 2.95, 'glass')
+        if detail:
+            for j in range(9):
+                box(
+                    length * (0.265 + 0.69 * j / 8),
+                    0.18,
+                    19.93,
+                    0.072,
+                    0.09,
+                    2.95,
+                    'dark',
+                )
+            for h in (19.18, 20.64):
+                wall.face(length * 0.61, 0.20, h, length * 0.69, 0.08, 'dark')
+            for i in range(1, 8):
+                wall.face(
+                    length * 0.635,
+                    0.035,
+                    22.2 + i * 3.16,
+                    length * 0.73,
+                    0.033,
+                    'gateJoint',
+                )
+            for i in range(1, 6):
+                wall.face(
+                    length * (0.27 + 0.73 * i / 6),
+                    0.05,
+                    34.78,
+                    0.035,
+                    25.14,
+                    'gateJoint',
+                )
+
+
+def materials_link(wall, detail):
+    """Four glazed bays across the recessed link above the main staircase."""
+    span = wall.length
+    pitch = span / 4
+    # Keep the gallery and its clear ceiling below the curtain wall.
+    base = 14.55
+    floor = (48.1 - base) / 8
+    for i in range(5):
+        s = 0.26 + (span - 0.52) * i / 4
+        wall.box(s, 0.28, (48.1 + base) / 2, 0.52, 0.65, 48.1 - base, 'stoneCool')
+    for k in range(8):
+        h = base + k * floor
+        wall.box(span / 2, 0.25, h + 0.56, span, 0.61, 1.12, 'stoneCool')
+        wall.face(
+            span / 2,
+            0.38,
+            h + (floor + 1.12) / 2,
+            span,
+            floor - 1.12,
+            'glass' if k >= 2 else 'dark',
+        )
+        if detail:
+            wall.face(span / 2, 0.46, h + floor - 0.85, span, 0.08, 'huicuiFrame')
+            for j in range(4):
+                wall.face(
+                    (j + 0.5) * pitch,
+                    0.43,
+                    h + (floor + 1.12) / 2,
+                    0.09,
+                    floor - 1.12,
+                    'huicuiFrame',
+                )
+    wall.box(span / 2, 0.31, 48.03, span, 0.72, 0.40, 'gateStone')
+
+
 def materials_screen(b, z, C, detail):
     m = Mesh()
-    # College English exterior: screen on the north/right pier as seen
-    # facing west, below the three-column upper glazing in the existing form.
-    m.box(-510.04, -884.99, z + 12.23, 0.26, 10.23, 6.23, C['gateTrim'])
-    m.box(-509.88, -884.99, z + 12.23, 0.14, 9.88, 5.89, C['libraryMullion'])
-    # Real lettering stands above the front grille between the two white shafts.
+    for facade in b['form']['facades']:
+        if facade['edge'] == 10 and facade['part'] == 'high-body':
+            materials_tower(MaterialsWall(m, facade, z, C), facade, detail)
+        if facade['ring'] == 3 and facade['edge'] == 3:
+            materials_link(MaterialsWall(m, facade, z, C), detail)
     e = next(e for e in b['form']['entrances'] if 'recessedStairEntry' in e)
-    ex, ey = e['center']
     canopy = e['recessedStairEntry']['canopy']
-    fx = ex + canopy['frontOffset']
-    top = z + canopy['topHeight']
-    m.box(fx + 0.11, ey, top + 0.07, 0.23, 9.72, 0.14, C['dark'])
+    portal = next(
+        f
+        for f in b['form']['facades']
+        if f['part'] == 'east-open-frame' and f['edge'] == 10
+    )
+    wall = MaterialsWall(m, portal, z, C)
+    s = wall.length / 2
+    front = canopy['frontOffset']
+    top = canopy['topHeight']
+    beam = canopy['portalBeam']
+    wall.box(
+        s,
+        0.065,
+        beam['topHeight'] - beam['thickness'] / 2,
+        wall.length,
+        0.93,
+        beam['thickness'],
+        'gateStone',
+    )
+    wall.box(s, 0.40, 21.86, wall.length, 0.98, 0.65, 'gateTrim')
+    wall.box(
+        s, front - canopy['columnInset'], 21.07, wall.length, 0.82, 0.32, 'gateTrim'
+    )
+    # The graduation photo shows a dark beam running past both front
+    # shafts, a stepped nose and white shafts continuing above the lintel.
+    wall.box(s, front - 0.52, top - 0.68, wall.length, 0.48, 0.56, 'huicuiFrame')
+    wall.box(s, front + 0.13, top - 0.41, 9.12, 0.29, 0.31, 'huicuiFrame')
+    wall.box(s, front + 0.11, top + 0.07, 10.68, 0.23, 0.14, 'dark')
+    for cx, cy in e['recessedStairEntry']['columns'][::2]:
+        m.cylinder(
+            cx, cy, z + 19.86, canopy['columnDiameter'] / 2, 2.12, C['white'], n=16
+        )
     if detail:
-        sign(
-            m,
-            '资源环境与材料学院',
-            fx + 0.24,
-            ey,
-            top + 0.64,
-            9.64,
-            1.00,
-            C['gateTrim'],
-            math.pi / 2,
-        )
-        sign(
-            m,
-            'SCHOOL OF RESOURCES ENVIRONMENT AND MATERIALS',
-            fx + 0.25,
-            ey,
-            top + 0.16,
-            9.68,
-            0.21,
-            C['gateTrim'],
-            math.pi / 2,
-        )
+        for h in (0.17, 0.39):
+            wall.box(s, front + 0.12, top + h, 9.77, 0.09, 0.055, 'huicuiFrame')
+        for i in range(-4, 5):
+            wall.box(
+                s + i * 1.02, front + 0.08, top + 0.54, 0.044, 0.08, 0.85, 'huicuiFrame'
+            )
+        for text, lift, height in (
+            ('资源环境与材料学院', 0.74, 0.84),
+            ('SCHOOL OF RESOURCES ENVIRONMENT AND MATERIALS', 0.26, 0.19),
+        ):
+            sign(
+                m,
+                text,
+                *wall.point(s, front + 0.26, top + lift),
+                9.64,
+                height,
+                C['white'],
+                wall.angle + math.pi,
+            )
     return m
 
 
@@ -442,70 +686,121 @@ MATERIALS_REAR = {4, 5, 9}
 
 
 def materials_rear(b, z, C, detail):
-    """North-facing wings and west return visible from the 154-degree street station."""
+    """North-facing wings and west return at the 154-degree street station."""
     m = Mesh()
     for f in b['form']['facades']:
         if f['edge'] not in MATERIALS_REAR or f['part'] != 'high-body':
             continue
-        a, c = f['start'], f['end']
-        nx, ny = f['normal']
-        length = math.dist(a, c)
-        ux, uy = (c[0] - a[0]) / length, (c[1] - a[1]) / length
-        angle = math.atan2(uy, ux)
-
-        def box(s, out, h, w, d, ht, material):
-            m.box(
-                a[0] + ux * s + nx * out,
-                a[1] + uy * s + ny * out,
-                z + h,
-                w,
-                d,
-                ht,
-                C[material],
-                angle,
-            )
-
-        bays = max(3, round(length / 3.85))
-        spacing = length / bays
-        for low, high in ((3.95, 17.48), (21.86, 47.36)):
-            box(
-                length / 2,
-                0.13,
-                (low + high) / 2,
-                length,
-                0.32,
-                high - low,
-                'huicuiFrame',
-            )
-            for end in (0.56, length - 0.56):
-                box(end, 0.32, (low + high) / 2, 1.12, 0.73, high - low, 'gateStone')
-            for h in (low, high):
-                box(length / 2, 0.38, h, length + 0.34, 0.85, 0.56, 'gateStone')
-        for k in range(11):
-            h = (k + 0.52) * 48.1 / 11
-            for j in range(bays):
-                s = (j + 0.5) * spacing
-                if k == 4:
-                    box(s, 0.22, h, spacing * 0.88, 0.32, 2.33, 'libraryMullion')
-                    box(s, 0.43, h, spacing * 0.79, 0.14, 2.14, 'residenceGlass')
-                else:
-                    box(s, 0.337, h, spacing * 0.67, 0.18, 2.58, 'dark')
-                    box(
-                        s, 0.443, h + 0.12, spacing * 0.60, 0.09, 2.01, 'residenceGlass'
-                    )
-                    box(s, 0.443, h - 1.05, spacing * 0.60, 0.09, 0.33, 'courtMetal')
-                if detail:
-                    for shift in (-0.13, 0.13):
-                        box(
-                            s + shift * spacing,
-                            0.502,
-                            h + 0.12,
-                            0.065,
-                            0.052,
-                            1.99,
-                            'huicuiFrame',
+        wall = MaterialsWall(m, f, z, C)
+        length = wall.length
+        box, face = wall.box, wall.face
+        bays = {4: 9, 5: 6, 9: 17}[f['edge']]
+        # The dark ground floor and the continuous fifth-floor ribbon turn
+        # the corner. Keep their main vertical divisions even in the base.
+        for lo, hi in ((0.0, 3.72), (17.87, 21.46)):
+            h = (lo + hi) / 2
+            if f['edge'] == 5:
+                box(-0.19, 0.19, h, 0.38, 0.38, hi - lo, 'huicuiFrame')
+            face(length / 2, 0.14, h, length, hi - lo, 'glass')
+            for j in range(bays + 1):
+                s = 0.12 + (length - 0.24) * j / bays
+                box(s, 0.19, h, 0.23, 0.42, hi - lo, 'huicuiFrame')
+                if detail and j < bays:
+                    for k in (1, 2):
+                        face(
+                            s + (length - 0.24) * k / (3 * bays),
+                            0.19,
+                            h,
+                            0.063,
+                            hi - lo,
+                            'dark',
                         )
-                    box(s, 0.502, h + 0.54, spacing * 0.60, 0.052, 0.08, 'huicuiFrame')
-        for h in (17.48, 21.86):
-            box(length / 2, 0.32, h, length, 0.67, 0.47, 'gateStone')
+            if detail:
+                face(length / 2, 0.22, hi - 0.74, length, 0.085, 'dark')
+        for bottom, top, floors in ((3.72, 17.87, 3), (21.46, 48.30, 6)):
+            cap = 1.20 if floors == 6 else 0.78
+            lo, hi = bottom + 0.64, top - cap
+            if f['edge'] == 5:
+                # Close the outside corner shared with the west return.
+                box(
+                    -0.35,
+                    0.35,
+                    (bottom + top) / 2,
+                    0.70,
+                    0.70,
+                    top - bottom,
+                    'gateStone',
+                )
+            box(length / 2, 0.36, bottom + 0.32, length, 0.80, 0.64, 'gateStone')
+            box(length / 2, 0.36, top - cap / 2, length, 0.80, cap, 'gateStone')
+            jamb = 3.65 if f['edge'] == 4 else 0.96
+            for s in (jamb / 2, length - jamb / 2):
+                box(s, 0.32, (lo + hi) / 2, jamb, 0.73, hi - lo, 'gateStone')
+            pitch = (length - 2 * jamb) / bays
+            storey = (hi - lo) / floors
+            # One continuous pier per stack; recessed lights are single
+            # outward faces. No hidden window boxes behind the concrete.
+            pier = pitch * 0.23
+            for j in range(1, bays):
+                box(jamb + j * pitch, 0.22, (lo + hi) / 2, pier, 0.49, hi - lo, 'metal')
+            balcony_count = int(f['edge'] == 9 and floors == 6)
+            start = jamb + balcony_count * pitch
+            end = length - jamb
+            for k in range(floors):
+                floor = lo + k * storey
+                box(
+                    (start + end) / 2,
+                    0.19,
+                    floor + 0.425,
+                    end - start,
+                    0.42,
+                    0.85,
+                    'metal',
+                )
+                box(
+                    (start + end) / 2,
+                    0.18,
+                    floor + storey - 0.175,
+                    end - start,
+                    0.40,
+                    0.35,
+                    'huicuiFrame',
+                )
+            for j in range(bays):
+                left = jamb + j * pitch + (pier / 2 if j else 0)
+                right = jamb + (j + 1) * pitch - (pier / 2 if j + 1 < bays else 0)
+                s, width = (left + right) / 2, right - left
+                for k in range(floors):
+                    floor = lo + k * storey
+                    if j < balcony_count:
+                        face(s, 0.08, floor + storey / 2, width, storey, 'huicuiFrame')
+                        box(s, 0.29, floor + 0.40, width, 0.62, 0.80, 'stoneCool')
+                        if detail:
+                            box(s, 0.53, floor + 1.08, width, 0.08, 0.07, 'dark')
+                            for side in (-1, 1):
+                                box(
+                                    s + side * width * 0.46,
+                                    0.53,
+                                    floor + 0.93,
+                                    0.06,
+                                    0.08,
+                                    0.26,
+                                    'dark',
+                                )
+                        continue
+                    sill = floor + 0.85
+                    head = floor + storey - 0.35
+                    face(s, 0.10, (sill + head) / 2, width, head - sill, 'glass')
+                    if detail:
+                        for dx in (-1 / 6, 1 / 6):
+                            face(
+                                s + dx * width,
+                                0.15,
+                                (sill + head) / 2,
+                                0.075,
+                                head - sill,
+                                'dark',
+                            )
+                        face(s, 0.19, head - 0.66, width, 0.084, 'dark')
+                        face(s, 0.19, sill + 0.47, width, 0.065, 'huicuiFrame')
     return m

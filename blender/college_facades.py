@@ -3,11 +3,9 @@
 import math
 
 from campus_offices.faculty import animal as reproduction_institute
-from campus_offices.faculty import sports
 from geometry import Mesh
 
 MEDICINE = 'way/759096577'
-SPORTS = 'way/948683812'
 SPORTS_WING = 'way/948683813'
 LIFE = 'relation/12874251'
 LAB = 'relation/20369638'
@@ -617,13 +615,8 @@ def agriculture_wings(m, b, z, C, detail):
     # Older prepared data has no side-door anchors.
     if 'east-wing-door' not in entries or 'west-north-door' not in entries:
         return
-    from geometry import material, tile_material
+    from agr_facades import condenser, sash, strip, tile
 
-    tile_material(C, 'dongWestTile', 'dong-west-tile.png', (0.66, 0.56, 0.47))
-    if 'collegePlinthStone' not in C:
-        C['collegePlinthStone'] = material(
-            'collegePlinthStone', (0.25, 0.21, 0.16), 0.92
-        )
     for key, edge in [('east-wing-door', 4), ('west-north-door', 15)]:
         side = Mesh()
         frame = wall_frame(ring, edge)
@@ -631,17 +624,7 @@ def agriculture_wings(m, b, z, C, detail):
         wall_height = next(f['height'] for f in form['facades'] if f['edge'] == edge)
         # These end and side walls show small square tiles, clearly visible on
         # the sunlit west gable. Keep the UV scale independent of the wall size.
-        surface = [
-            (-width / 2, 1.04),
-            (width / 2, 1.04),
-            (width / 2, wall_height),
-            (-width / 2, wall_height),
-        ]
-        side.face(
-            [(u, -0.014, h) for u, h in surface],
-            C['dongWestTile'],
-            uvs=[(u / 0.72, h / 0.72) for u, h in surface],
-        )
+        tile(side, -width / 2, width / 2, 1.04, wall_height, C, -0.055)
         door = entries[key]
         x = (0.5 - door['t']) * width
         for sign in (-1, 1):
@@ -676,24 +659,24 @@ def agriculture_wings(m, b, z, C, detail):
             )
             if detail:
                 for course in (0.34, 0.68):
-                    side.box(
+                    strip(
+                        side,
                         (left + right) / 2,
-                        -0.116,
+                        -0.122,
                         course,
                         right - left,
-                        0.018,
                         0.025,
                         C['slate'],
                     )
                 for row in range(3):
                     offset = 0.38 if row % 2 else 0.76
                     while left + offset < right:
-                        side.box(
+                        strip(
+                            side,
                             left + offset,
-                            -0.118,
+                            -0.122,
                             0.17 + row * 0.34,
                             0.022,
-                            0.021,
                             0.31,
                             C['slate'],
                         )
@@ -710,29 +693,21 @@ def agriculture_wings(m, b, z, C, detail):
                     if bay == 0 and storey == 0:
                         continue
                     height = 3.3 * storey + 1.89
-                    pane(side, center, height, 2.44, 1.63, C, detail)
+                    sash(
+                        side,
+                        center,
+                        -0.17,
+                        height,
+                        2.44,
+                        1.63,
+                        2,
+                        C,
+                        detail,
+                        bars=storey < 2,
+                    )
                     side.box(center, -0.21, height + 0.88, 2.70, 0.44, 0.13, C['stone'])
-                    if detail and storey < 2:
-                        for bar in range(-5, 6):
-                            side.box(
-                                center + bar * 0.20,
-                                -0.206,
-                                height,
-                                0.029,
-                                0.06,
-                                1.60,
-                                C['metal'],
-                            )
                     if detail and bay % 3 == 1 and storey in (1, 2):
-                        side.box(
-                            center + 0.56,
-                            -0.32,
-                            height - 1.20,
-                            0.80,
-                            0.5,
-                            0.51,
-                            C['paleRoof'],
-                        )
+                        condenser(side, center + 0.56, -0.25, height - 1.20, C)
                 side.box(center + 1.46, -0.12, 8.05, 0.27, 0.25, 16.10, C['stone'])
         else:
             # The north end of the west wing has blank returns on either side
@@ -776,49 +751,18 @@ def agriculture_wings(m, b, z, C, detail):
 
 
 def agriculture(b, z, C, detail):
-    """South portico, rooftop script and grille banks in the college front photograph."""
+    from agr_facades import agriculture_portal, agriculture_range
     from geometry import material
-    from south_gate import inscription
 
-    if 'collegeBronze' not in C:
-        C['collegeBronze'] = material('collegeBronze', (0.60, 0.39, 0.10), 0.37, 0.55)
-    m = Mesh()
-    frame = wall_frame(b['polygons'][0][0], 9)
-    front = Mesh()
-    # The LED display hangs under the canopy; the bronze name rises above it.
-    front.box(0, 0.8, 3.13, 8.1, 0.20, 0.46, C['dark'])
-    if detail:
-        front.extend(
-            inscription('农学院', 0, -0.25, 4.87, 8.05, 1.48, C['collegeBronze'], False)
+    if 'collegePlinthStone' not in C:
+        C['collegePlinthStone'] = material(
+            'collegePlinthStone', (0.25, 0.21, 0.16), 0.92
         )
-    # The admissions film shows a dark inset surface inside a pale coping.
-    w = frame[3]
-    d = b['form']['entrances'][0]['recess']
-    front.box(0, d / 2, 4.035, w - 0.26, d - 0.30, 0.06, C['dark'])
-    front.box(0, 0, 3.76, w + 0.18, 0.24, 0.70, C['stone'])
-    front.box(0, -0.035, 4.10, w + 0.30, 0.32, 0.15, C['paleRoof'])
-    for x in (-w / 2, w / 2):
-        front.box(x, d / 2, 4.10, 0.19, d, 0.16, C['paleRoof'])
-    if detail:
-        entry = b['form']['entrances'][0]
-        for i in range(9):
-            x = (i / 8 - 0.5) * (w - 0.20)
-            front.box(x, -0.126, 3.75, 0.016, 0.018, 0.54, C['slate'])
-        for x in (-8.25, -4.63, 4.63, 8.25):
-            front.box(x, 0.44, 3.21, 0.98, 0.98, 0.33, C['stone'])
-            front.box(x, 0.43 + d / 2, 3.29, 0.32, d - 0.50, 0.21, C['stone'])
-        for x in (-4.63, 4.63):
-            front.box(x, -0.025, 1.87, 0.29, 0.075, 1.75, C['collegeBronze'])
-        for x in (-8.25, 8.25):
-            front.box(x, -0.06, 2.23, 0.34, 0.15, 0.20, C['collegeBronze'])
-        # Inset glazed leaves, headlight and the piers on the rear door line.
-        half = entry['width'] / 2
-        for x in (-half, -half / 2, 0, half / 2, half):
-            front.box(x, d - 0.16, 1.85, 0.095, 0.11, 2.79, C['metal'])
-        front.box(0, d - 0.16, 2.67, entry['width'], 0.11, 0.11, C['metal'])
-        for x in (-half - 0.28, half + 0.28):
-            front.box(x, d - 0.18, 1.91, 0.46, 0.51, 2.9, C['stone'])
-    attach(m, front, frame, z)
+
+    m = Mesh()
+    ring = b['polygons'][0][0]
+    front = agriculture_portal(b['form']['entrances'][0], C, detail)
+    attach(m, front, wall_frame(ring, 9), z)
     # The west roof falls twice in the anniversary aerial. Represent the dark
     # waterproof surface on the intermediate range and the two low terrace covers.
     west = next((p for p in b['form']['parts'] if p['id'] == 'west-four-storeys'), None)
@@ -842,200 +786,44 @@ def agriculture(b, z, C, detail):
             )
             cover.box(at, depth, terrace['height'] + 1.5, 2.16, 1.7, 0.14, C['dark'])
         attach(m, cover, face, z)
-    # Air conditioners appear between upper windows, above the continuous ledges.
-    # Only a sparse sample is modelled, not equipment on every window.
-    if detail:
-        for edge in (7, 11):
-            side = Mesh()
-            frame = wall_frame(b['polygons'][0][0], edge)
-            # On the photographed straight wings the lower two rows carry
-            # projecting metal grilles, with paired stacks of split AC units.
-            facade = next(
-                f
-                for f in b['form']['facades']
-                if f.get('edge') == edge and f['part'] == 'main-five-storeys'
-            )
-            panels = facade['rule'].get('panels', [])
-            for panel in panels:
-                if panel.get('type') != 'glazing' or panel['bottom'] > 10:
-                    continue
-                x = (0.5 - (panel['from'] + panel['to']) / 2) * frame[3]
-                width = (panel['to'] - panel['from']) * frame[3]
-                for j in range(1, 8):
-                    side.box(
-                        x + (j / 8 - 0.5) * width,
-                        -0.22,
-                        (panel['top'] + panel['bottom']) / 2,
-                        0.034,
-                        0.10,
-                        panel['top'] - panel['bottom'],
-                        C['metal'],
-                    )
-            for fraction, floor in [(-0.34, 2), (-0.15, 3), (0.14, 2), (0.35, 1)]:
-                side.box(
-                    fraction * frame[3],
-                    -0.27,
-                    3.3 * floor + 0.85,
-                    0.80,
-                    0.46,
-                    0.53,
-                    C['paleRoof'],
-                )
-            attach(m, side, frame, z)
     agriculture_wings(m, b, z, C, detail)
+    for edge in (7, 11):
+        frame = wall_frame(ring, edge)
+        attach(m, agriculture_range(frame[3], edge == 7, C, detail), frame, z)
     return m
 
 
 def animal_science(b, z, C, detail):
-    from south_gate import inscription
+    from agr_facades import animal_core, animal_gallery
 
     m = Mesh()
-    frame = wall_frame(b['polygons'][0][0], 11)
-    front = Mesh()
-    front.box(0, -0.33, 3.81, frame[3] + 0.12, 0.66, 1.28, C['paleRoof'])
-    front.box(0, 0.65, 2.88, 8.1, 0.15, 0.57, C['dark'])
-    for x in (-4.7, 4.7):
-        front.box(x, 0.45, 1.66, 0.64, 0.64, 2.68, C['paleRoof'])
-    if 'collegeBronze' not in C:
-        from geometry import material
-
-        C['collegeBronze'] = material('collegeBronze', (0.60, 0.39, 0.10), 0.37, 0.55)
-
-    if detail:
-        front.extend(
-            inscription(
-                '动物科学技术学院',
-                0,
-                -0.70,
-                3.83,
-                10.20,
-                0.68,
-                C['collegeBronze'],
-                False,
-                flat=True,
-            )
-        )
-    attach(m, front, frame, z)
+    ring = b['polygons'][0][0]
+    for f in b['form']['facades']:
+        if f['ring'] == 0 and f['edge'] in (1, 9, 11):
+            frame = wall_frame(ring, f['edge'])
+            if f['edge'] == 11:
+                front = animal_core(frame[3], f['rule']['windowGrid'], C, detail)
+            else:
+                front = animal_gallery(frame[3], f, C, detail)
+            attach(m, front, frame, z)
     return m
 
 
 def forestry(b, z, C, detail):
-    # Two perforated fascia courses and a broad raised cap in the 26° view.
+    from agr_facades import forestry_front
+
     m = Mesh()
     entry = b['form']['entrances'][0]
-    portico = entry['attachedPortico']
-    angle = wall_frame(b['polygons'][0][0], 5)[2]
-    w, d = portico['width'], portico['depth']
-    frame = (*entry['center'], angle, w)
-    front = Mesh()
-    from geometry import material
-
-    if 'forestrySandstone' not in C:
-        C['forestrySandstone'] = material('forestrySandstone', (0.56, 0.43, 0.28), 0.86)
-    sand = C['forestrySandstone']
-    soffit = portico['clearHeight']
-    top = soffit + portico['slabThickness'] + portico['parapetHeight']
-    # The photograph shows two deep horizontal openings between solid stone rails.
-    for height in (soffit + 0.22, (soffit + top) / 2, top - 0.12):
-        front.box(0, -d - 0.04, height, w + 0.18, 0.40, 0.36, sand)
-        for x in (-w / 2, w / 2):
-            front.box(x, -d / 2, height, 0.32, d, 0.36, sand)
-    front.box(0, -d / 2 - 0.33, top + 0.17, w + 1.7, d + 2.0, 0.28, sand)
-    for x in (
-        -w / 2 + portico['columnInset'],
-        -w * 0.32,
-        w * 0.32,
-        w / 2 - portico['columnInset'],
-    ):
-        front.box(
-            x,
-            -d + portico['columnInset'],
-            (top + portico['platformHeight']) / 2,
-            portico['columnWidth'] + 0.05,
-            portico['columnWidth'] + 0.05,
-            top - portico['platformHeight'],
-            sand,
-        )
-        if detail:
-            front.box(
-                x,
-                -d + portico['columnInset'] - portico['columnWidth'] / 2 - 0.04,
-                2.30,
-                0.22,
-                0.07,
-                1.90,
-                C['dark'],
-            )
-    # The blue glass strip behind the doorway separates the two tiled wings.
-    front.box(0, -0.42, 12.1, 4.65, 0.18, 11.8, C['residenceGlass'])
-    for x in (-1.15, 0, 1.15):
-        front.box(x, -0.55, 12.1, 0.045, 0.12, 11.8, C['metal'])
-    for h in (7.4, 9.7, 12.0, 14.3, 16.6):
-        front.box(0, -0.55, h, 4.65, 0.12, 0.08, C['metal'])
-    for x in (-1.54, 0, 1.54):
-        front.box(x, -0.17, 1.99, 0.085, 0.14, 2.71, C['metal'])
-    front.box(0, -0.16, 2.81, 4.2, 0.15, 0.09, C['metal'])
-    # Long barred bays and blue tile courses flank the portico in the close view.
-    edge_frame = wall_frame(b['polygons'][0][0], 5)
-    wall = Mesh()
-    for bay in range(12):
-        x = (bay - 5.5) * edge_frame[3] / 12
-        wx = edge_frame[0] + x * math.cos(edge_frame[2])
-        wy = edge_frame[1] + x * math.sin(edge_frame[2])
-        if math.dist((wx, wy), entry['center']) < w / 2 + 0.6:
-            continue
-        pane(wall, x, 2.02, edge_frame[3] / 12 - 0.38, 1.82, C, detail, bars=True)
-    for h in (3.25, 6.6, 9.85, 13.15, 16.48):
-        wall.box(0, -0.17, h, edge_frame[3], 0.33, 0.16, C['slate'])
-    attach(m, wall, edge_frame, z)
-    attach(m, front, frame, z)
+    _, _, angle, width = wall_frame(b['polygons'][0][0], 5)
+    front = forestry_front(entry, width, C, detail)
+    attach(m, front, (*entry['center'], angle, width), z)
     return m
 
 
 def mathematics(b, z, C, detail):
-    # East gable viewed from the footpath at 269 degrees: tiled and blind
-    # down to a contrasting grey block plinth. Rear returns retain existing data.
-    m = Mesh()
-    frame = wall_frame(b['polygons'][0][0], 4)
-    wall = Mesh()
-    wall.box(0, -0.055, 0.56, frame[3], 0.11, 1.12, C['paleRoof'])
-    if detail:
-        for row in range(4):
-            wall.box(0, -0.112, 0.06 + row * 0.29, frame[3], 0.016, 0.021, C['dark'])
-            for j in range(8):
-                x = (j - 3.75 + (row % 2) * 0.5) * frame[3] / 8
-                wall.box(x, -0.115, 0.19 + row * 0.29, 0.019, 0.017, 0.27, C['dark'])
-    attach(m, wall, frame, z)
-    portal = wall_frame(b['polygons'][0][0], 7)
-    entry = next(e for e in b['form']['entrances'] if e['primary'])
-    doors = Mesh()
-    bay = entry['width'] / entry['doorFrame']['bays']
-    floor = entry['landingHeight']
-    for center in (-bay, 0, bay):
-        doors.box(center, -0.24, floor + 1.30, 0.06, 0.08, 2.60, C['metal'])
-        doors.box(center, -0.24, floor + 2.15, bay - 0.55, 0.08, 0.07, C['metal'])
-        if detail:
-            for offset in (-0.12, 0.12):
-                doors.box(
-                    center + offset, -0.30, floor + 1.05, 0.035, 0.08, 0.42, C['metal']
-                )
-    # In the 2022 and 2024 front views the pale stone piers continue through
-    # the salmon spandrels. Only the three south-facing bays are documented.
-    grid = next(f['rule']['windowGrid'] for f in b['form']['facades'] if f['edge'] == 7)
-    spacing = (portal[3] - 2 * grid['edgeInset']) / grid['columns']
-    for level in (1, 2, 3, 4):
-        for column in (-1, 0, 1):
-            doors.box(
-                column * spacing,
-                -0.035,
-                level * 3.3 + 0.25,
-                spacing - 0.42,
-                0.06,
-                0.52,
-                C['pink'],
-            )
-    attach(m, doors, portal, z)
-    return m
+    from math_college import mathematics as build
+
+    return build(b, z, C, detail)
 
 
 def east_gym(b, z, C, detail):
@@ -1146,7 +934,6 @@ def east_gym(b, z, C, detail):
 
 BUILDERS = {
     MEDICINE: medicine,
-    SPORTS: sports,
     SPORTS_WING: sports_wing,
     LIFE: life_sciences,
     LAB: experiment_center,
@@ -1159,11 +946,13 @@ BUILDERS = {
     REPRODUCTION_INSTITUTE: reproduction_institute,
 }
 PHOTO_EDGES = {
+    'way/759185166': {7, 11},
+    'relation/11564704': {1, 9, 11},
+    'relation/11564703': {5},
     MEDICINE: {3},
-    SPORTS: {0, 1, 2},
     SPORTS_WING: {0, 1},
     LIFE: set(range(3, 12)),
-    'way/759129516': {4},
+    'way/759129516': {1, 3, 4, 5, 7, 10, 11},
     EAST_GYM: {0, 2},
     REPRODUCTION_INSTITUTE: {2, 7, 8},
 }

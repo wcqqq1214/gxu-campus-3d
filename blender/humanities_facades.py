@@ -290,34 +290,215 @@ def red_house_ends(building, z, colors):
     return mesh
 
 
-def arts_entry_sign(building, z, colors):
+def arts_court_wall(mesh, facade, band, entry, z, colors, detail):
+    """West court, local metres along the clockwise ring and out into the court."""
+    length, _, _, angle, point = frame(facade)
+    edge = facade['edge']
+    tile = colors['biIvoryTile'] if detail else colors['pink']
+    rose = colors['biRoseTile'] if detail else colors['artsRose']
+    stone, sash = colors['white'], colors['dark']
+
+    def p(x, out, h):
+        return (*point(x / length, out), z + h)
+
+    def box(x, out, h, w, d, t, mat):
+        mesh.box(*p(x, out, h), w, d, t, mat, angle)
+
+    def panel(a, b, low, high, out, mat):
+        corners = [(b, low), (a, low), (a, high), (b, high)]
+        uv = (
+            [(x / 0.8, h / 0.8) for x, h in corners]
+            if detail and mat in (tile, rose)
+            else None
+        )
+        mesh.face([p(x, out, h) for x, h in corners], mat, uvs=uv)
+
+    # Continuous parapet and coping above the top lights. The northwest end
+    # seen at 49° and 112° is a blind return with a tall slot between two fins.
+    box(length / 2, 0.14, 10.97, length + 0.06, 0.39, 0.14, colors['artsRose'])
+    panel(0, length, 9.65, 10.88, 0.17, tile)
+    if edge == 12:
+        panel(0, length, 0, 9.65, 0.15, tile)
+        panel(0.49 * length, 0.66 * length, 0.18, 10.78, 0.19, sash)
+        for f in (0.49, 0.66):
+            box(f * length, 0.46, 5.45, 0.23, 0.94, 10.72, colors['pink'])
+        box(length * 0.575, 0.45, 10.81, length * 0.17 + 0.24, 1.02, 0.16, stone)
+        return
+
+    bays = [(win['from'] * length, win['to'] * length) for win in band['windows']]
+    if edge == 9:
+        # Match the opposite return in the head-on Environment photograph.
+        bays = [(length - b, length - a) for a, b in reversed(bays)]
+    if edge == 10:
+        for j in range(1, 9):
+            box(j * length / 9, 0.2, 7.91, 0.34, 0.29, 3.54, colors['pink'])
+        box(length / 2, 0.19, 6.16, length, 0.32, 0.16, stone)
+    else:
+        for h in (3.32, 6.58, 9.63):
+            box(length / 2, 0.32, h, length, 0.65, 0.11, stone)
+        x = 0.24 if edge == 9 else length - 0.24
+        mesh.cylinder(
+            *p(x, 0.25, 5.23), 0.066, 10.33, colors['stone'], 8 if detail else 5
+        )
+
+    # With the canopy door group occupying the middle three ground-floor bays,
+    # carry the reveals down only on the outer six. Keep the glass behind the tile.
+    pitch = facade['height'] / facade['levels']
+    for level in range(3):
+        lo = (level + 0.56 - band['heightRatio'] / 2) * pitch
+        hi = lo + pitch * band['heightRatio']
+        rows = [(0, length, bays)]
+        if level == 0 and edge == 10:
+            door = entry['t'] * length
+            half = entry['width'] / 2 + entry['shelter']['pierWidth'] / 2
+            rows = [(0, door - half, bays[:3]), (door + half, length, bays[6:])]
+        for start, end, spans in rows:
+            if detail:
+                panel(start, end, level * pitch, lo, 0.15, tile)
+                panel(start, end, hi, min((level + 1) * pitch, 9.65), 0.15, tile)
+            else:
+                panel(
+                    start,
+                    end,
+                    level * pitch,
+                    min((level + 1) * pitch, 9.65),
+                    0.012,
+                    tile,
+                )
+            cursor = start
+            for a, b in spans:
+                if detail:
+                    panel(cursor, a, lo, hi, 0.15, tile)
+                    cursor = b
+                w = b - a
+                reflected = edge == 10 and (
+                    (level == 1 and 10 < a < 23) or (level == 2 and 4 < a < 11)
+                )
+                glass = colors['metal'] if reflected else colors['glass']
+                panel(a, b, lo, hi, 0.042, glass)
+                if not detail:
+                    panel(a - 0.10, b + 0.10, lo - 0.135, lo, 0.18, rose)
+                    continue
+                # Four returns from the darker frame to the tiled opening.
+                corners = [(b, lo), (a, lo), (a, hi), (b, hi)]
+                for (x, h), (u, v) in zip(corners, corners[1:] + corners[:1]):
+                    mesh.face(
+                        [p(x, 0.15, h), p(u, 0.15, v), p(u, 0.04, v), p(x, 0.04, h)],
+                        stone,
+                    )
+                box(
+                    (a + b) / 2,
+                    0.14,
+                    lo - 0.075,
+                    w + 0.20,
+                    0.24,
+                    0.14,
+                    colors['artsRose'],
+                )
+                panel(a - 0.1, b + 0.1, lo - 0.14, lo, 0.269, rose)
+                panel(a, b, hi - 0.43, hi - 0.37, 0.075, sash)
+                for x in (a + 0.035, (a + b) / 2, b - 0.035):
+                    panel(x - 0.031, x + 0.031, lo, hi, 0.068, sash)
+                if reflected:
+                    panel(a, b, hi - 0.37, hi, 0.052, colors['glass'])
+                if edge != 10 or level < 2:
+                    for k in range(1, 14):
+                        x = a + w * k / 14
+                        panel(x - 0.012, x + 0.012, lo, hi, 0.126, sash)
+                    panel(a, b, lo + 0.76, lo + 0.79, 0.134, sash)
+            if detail:
+                panel(cursor, end, lo, hi, 0.15, tile)
+    if detail and edge in (9, 11):
+        # The lowest unit on the north return is wall-mounted below the ledge.
+        for x, h in (
+            [(5.3, 3.65), (6.42, 3.65)]
+            if edge == 9
+            else [(2.15, 6.91), (5.46, 6.91), (6.59, 6.91), (5.7, 3.65), (9.8, 2.81)]
+        ):
+            box(x, 0.42, h, 0.92, 0.41, 0.54, colors['stone'])
+            if h < 3.32:
+                for u in (x - 0.24, x + 0.28):
+                    box(u, 0.14, h - 0.40, 0.075, 0.11, 0.42, colors['metal'])
+                    box(u, 0.365, h - 0.29, 0.075, 0.50, 0.06, colors['metal'])
+                    mesh.line(
+                        p(u, 0.16, h - 0.56),
+                        p(u, 0.51, h - 0.30),
+                        0.025,
+                        colors['metal'],
+                        4,
+                    )
+            panel(x - 0.38, x + 0.14, h - 0.215, h + 0.215, 0.638, colors['metal'])
+            for k in range(5):
+                y = h - 0.16 + k * 0.08
+                panel(x - 0.37, x + 0.13, y, y + 0.02, 0.65, sash)
+
+
+def arts_canopy_trim(building, z, colors, detail):
+    """Clad the mapped canopy in place, using its own front edge and piers."""
+    mesh = Mesh()
+    part = building['form']['parts'][0]
+    opening = part['openBelow']
+    a, b = part['polygons'][0][0][4:6]
+    length = math.dist(a, b)
+    angle = math.atan2(b[1] - a[1], b[0] - a[0])
+    u, v = math.cos(angle), math.sin(angle)
+    cx, cy = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    stone = colors['white']
+    mesh.box(cx, cy, z + 4.10, length + 0.18, 0.56, 0.10, stone, angle)
+    mesh.box(cx - v * 0.07, cy + u * 0.07, z + 3.58, length, 0.16, 0.46, stone, angle)
+    if detail:
+        joint = colors['metal']
+
+        def seam(x, h, w, t):
+            mesh.face(
+                [
+                    (cx + u * d - v * 0.16, cy + v * d + u * 0.16, z + y)
+                    for d, y in [(x + w, h), (x, h), (x, h + t), (x + w, h + t)]
+                ],
+                joint,
+            )
+
+        for i in range(-8, 9):
+            seam(i * length / 18, 3.35, 0.015, 0.70)
+        seam(-length / 2, 3.67, length, 0.016)
+        for column in opening['columns'][:4]:
+            for i in range(1, 6):
+                mesh.box(
+                    *column['center'],
+                    z + opening['clearHeight'] - i * 0.51,
+                    column['width'] + 0.014,
+                    column['depth'] + 0.014,
+                    0.018,
+                    joint,
+                    column['angle'],
+                )
+    return mesh
+
+
+def arts_entry_sign(building, z, colors, detail):
     mesh = Mesh()
     entry = next(e for e in building['form']['entrances'] if e.get('shelter'))
-    front = next(f for f in building['form']['facades'] if f['edge'] == entry['edge'])
-    length, u, n, angle, point = frame(front)
+    walls = {f['edge']: f for f in building['form']['facades']}
+    front = walls[entry['edge']]
+    _, _, n, angle, _ = frame(front)
     roof = entry['shelter']
-    # Passage endpoints are on the outer edge of the separately mapped canopy.
     cx, cy = roof['passages'][1][-1]
     tx, ty = -n[1], n[0]
-    # In both west views the inscription stands against a continuous light fascia.
-    # Set the masonry behind the lettering and keep the roof edge at its front.
-    for depth, up, width, thickness, height in (
-        (0.35, 4.47, 11.54, 0.32, 1.34),
-        (0.31, 5.16, 11.68, 0.43, 0.09),
-    ):
-        mesh.box(
-            cx - n[0] * depth,
-            cy - n[1] * depth,
-            z + up,
-            width,
-            thickness,
-            height,
-            colors['white'],
-            angle,
-        )
+
+    def at(x, depth, h):
+        return cx + tx * x - n[0] * depth, cy + ty * x - n[1] * depth, z + h
+
+    # Daylight shows between the freestanding letters and the second floor.
+    ink = colors['dark']
+    for dx in (-2.9, -1.5, 0, 1.5, 2.9):
+        mesh.box(*at(dx, 0.29, 4.82), 0.044, 0.062, 1.47, colors['metal'], angle)
+        if detail:
+            mesh.line(at(dx, 0.29, 5.38), at(dx, 1.42, 3.80), 0.025, colors['metal'], 5)
+    for h in (4.24, 4.76, 5.42):
+        mesh.box(*at(0, 0.23, h), 6.04, 0.08, 0.04, colors['metal'], angle)
     for text, width, height, up in [
-        ('艺术学院', 7.6, 1.25, 4.98),
-        ('SCHOOL OF ARTS', 6.0, 0.30, 4.15),
+        ('艺术学院', 6.0, 1.12, 5.24),
+        ('SCHOOL OF ARTS', 4.87, 0.34, 4.40),
     ]:
         glyph = inscription(
             text,
@@ -326,17 +507,16 @@ def arts_entry_sign(building, z, colors):
             0,
             width,
             height,
-            colors['dark'],
+            ink,
             False,
             flat=True,
-            curve_resolution=3,
+            curve_resolution=3 if detail else 2,
             font_path=Path(__file__).parent / 'fonts/GXUArtsSign.ttf',
         )
-        glyph.v = [
-            (cx + tx * x - n[0] * y, cy + ty * x - n[1] * y, z + up + h)
-            for x, y, h in glyph.v
-        ]
+        stretch = width / (2 * max(x for x, _, _ in glyph.v))
+        glyph.v = [at(x * stretch, 0.15, up + h) for x, _, h in glyph.v]
         mesh.extend(glyph)
+
     # The original approach pavement meets the mapped canopy at its foot.
     # Three risers occupy the first metre inside its front edge. The raised
     # landing continues to the doors, below their transoms and between the columns.
@@ -348,9 +528,7 @@ def arts_entry_sign(building, z, colors):
     for j in range(3):
         d = (j + 0.5) * run
         mesh.box(
-            cx - n[0] * d,
-            cy - n[1] * d,
-            z + floor + (j + 1) * rise / 2,
+            *at(0, d, floor + (j + 1) * rise / 2),
             width,
             run,
             (j + 1) * rise,
@@ -361,9 +539,7 @@ def arts_entry_sign(building, z, colors):
     remaining = full_depth - 3 * run
     d = 3 * run + remaining / 2
     mesh.box(
-        cx - n[0] * d,
-        cy - n[1] * d,
-        z + floor + 0.18,
+        *at(0, d, floor + 0.18),
         width,
         remaining,
         0.36,
@@ -374,46 +550,41 @@ def arts_entry_sign(building, z, colors):
     for side in (-1, 1):
         dx = side * (width / 2 + 0.32)
         mesh.box(
-            cx + tx * dx - n[0] * 0.60,
-            cy + ty * dx - n[1] * 0.60,
-            z + floor + 0.33,
+            *at(dx, 0.6, floor + 0.30),
             0.62,
             1.20,
-            0.66,
+            0.60,
             colors['stone'],
             angle,
             bottom=False,
         )
-    for dx in [-2.9, -1.5, 0, 1.5, 2.9]:
-        mesh.box(
-            cx + tx * dx - n[0] * 0.12,
-            cy + ty * dx - n[1] * 0.12,
-            z + 4.34,
-            0.052,
-            0.10,
-            1.08,
-            colors['dark'],
-            angle,
-        )
-    # The official head-on view shows a shallow transom over the nine top windows.
-    band = front['rule']['windowBands']
-    fh = front['height'] / front['levels']
-    for opening in band['windows']:
-        center = (opening['from'] + opening['to']) / 2
-        x, y = point(center, 0.273)
-        mesh.box(
-            x,
-            y,
-            z + (2.56 + band['heightRatio'] * 0.22) * fh,
-            (opening['to'] - opening['from']) * length,
-            0.035,
-            0.045,
-            colors['dark'],
-            angle,
-        )
-    for j in range(1, 9):
-        x, y = point(j / 9, 0.12)
-        mesh.box(x, y, z + 8.25, 0.16, 0.27, 2.83, colors['pink'], angle)
+        mesh.box(*at(dx, 0.6, floor + 0.64), 0.78, 1.40, 0.09, colors['white'], angle)
+    if detail:
+        for j in range(3):
+            mesh.box(
+                *at(0, j * run, floor + (j + 1) * rise - 0.023),
+                width,
+                0.052,
+                0.045,
+                colors['metal'],
+                angle,
+            )
+        for passage in roof['passages']:
+            x, y = passage[0]
+            for dx in (-0.12, 0.12):
+                mesh.box(
+                    x + tx * dx + n[0] * 0.24,
+                    y + ty * dx + n[1] * 0.24,
+                    z + 1.56,
+                    0.038,
+                    0.06,
+                    0.59,
+                    colors['metal'],
+                    angle,
+                )
+    for edge in (9, 10, 11, 12):
+        band = walls[10 if edge == 10 else 11]['rule']['windowBands']
+        arts_court_wall(mesh, walls[edge], band, entry, z, colors, detail)
     return mesh
 
 
