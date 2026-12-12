@@ -1488,6 +1488,7 @@ if water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
+from biyun_landing import join_landing
 from campus_path_cleanup import apply as clean_paths
 from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
 from south_gate_access import apply as refine_south_gate_access
@@ -1507,6 +1508,7 @@ refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 close_platform_seams(base, C)
 campus_grading.grade_pavements(base)
+join_landing(base['roads'], C['road'])
 
 clean_paths(base['roads'], C['path'])
 close_market_ramp(base['roads'], C['path'])
