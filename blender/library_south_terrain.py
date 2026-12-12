@@ -29,7 +29,8 @@ from library_south_road import (
     smooth,
     surface_height,
 )
-from library_south_steps import RUN, STAIR, flight, floor
+from library_south_steps import NOSING, RISERS, RUN, STAIR, TREAD, flight, floor
+from library_wall_fit import SPANS, replacement
 from refine_roads_west import _source_uv, _split
 from site_geometry import mesh_triangles
 from terrain_patch import (
@@ -562,9 +563,10 @@ def _between(rows, span):
     return [r for r in rows if r is not None and span[0] <= r['station'] <= span[1]]
 
 
-def wall(rows, colors):
+def wall(rows, colors, approach):
     """Retaining wall at the sidewalk's outer edge and the grass behind it."""
     mesh = Mesh()
+    fitted = list(replacement(approach, rows, colors, RISERS, TREAD, NOSING))
     last = None
     for row in rows:
         if row is None:
@@ -581,6 +583,8 @@ def wall(rows, colors):
             and STAIR[0] <= last['station']
             and row['station'] <= STAIR[1]
         )
+        if last is not None and fitted:
+            cut = cut or any(lo <= last['station'] < hi for lo, hi in SPANS)
         if last is not None and not cut:
             if last['top'] >= last['edge'] + 0.03 and row['top'] >= row['edge'] + 0.05:
                 mesh.face(
@@ -592,6 +596,8 @@ def wall(rows, colors):
                 colors['grass'],
             )
         last = dict(row, points=points)
+    for tri, mat, uvs in fitted:
+        mesh.face(tri, mat, uvs)
     return mesh
 
 
@@ -603,7 +609,7 @@ def apply(base, colors):
     base['terrain'] = refine(base['terrain'], table, tops, footprint)
     lift_paths(approach, road, colors, table, footprint)
     rows = wall_rows(tops, [local_tree(base['terrain'])])
-    approach.add_part('图书馆南路 · 图书馆侧挡墙与台地', wall(rows, colors))
+    approach.add_part('图书馆南路 · 图书馆侧挡墙与台地', wall(rows, colors, approach))
     approach.add_part(
         '图书馆南路 · 图书馆侧台阶', flight(_between(rows, STAIR), colors)
     )
