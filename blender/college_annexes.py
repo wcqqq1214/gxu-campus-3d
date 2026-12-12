@@ -541,246 +541,716 @@ def food_annex(b, z, C, detail):
 
 
 def electric_center(b, z, C, detail):
-    """Rounded west head of the eastern experimental centre; the court stays open."""
+    """Six floors around the mapped light court. The steel frame faces the lane."""
     import math
 
-    m = shell(b, z, 21.20, C['tenWall'], C['paleRoof'])
-    f = Mesh()
-    ring = b['polygons'][0][0]
-    for i, (a, c) in enumerate(zip(ring, ring[1:])):
-        if i not in (*range(0, 11), 16, 17):
-            continue
-        dx, dy = c[0] - a[0], c[1] - a[1]
-        length = math.hypot(dx, dy)
-        nx, ny = -dy / length, dx / length
-        x, y = (a[0] + c[0]) / 2, (a[1] + c[1]) / 2
-        angle = math.atan2(dy, dx)
-        if i in (7, 8, 9, 10):
-            for k in range(6):
-                for j in range(3):
-                    t = (j + 0.5) / 3
-                    pane(
-                        f,
-                        a[0] + t * dx,
-                        a[1] + t * dy,
-                        z + 1.84 + k * 3.43,
-                        1.64,
-                        1.36,
-                        (nx, ny),
-                        C,
-                        detail,
-                    )
-            continue
-        # Continuous greenish glazing and white slab edges along the mapped arc.
-        for k in range(1, 6):
-            h = z + 1.87 + k * 3.42
-            f.box(
-                x + nx * 0.10,
-                y + ny * 0.10,
-                h,
-                length + 0.03,
-                0.22,
-                2.82,
-                C['residenceGlass'],
-                angle,
-            )
-            m.box(
-                x + nx * 0.26,
-                y + ny * 0.26,
-                h - 1.48,
-                length + 0.35,
-                0.64,
-                0.39,
-                C['gateTrim'],
-                angle,
-            )
-            if detail:
-                for t in (0.25, 0.75):
-                    f.box(
-                        a[0] + dx * t + nx * 0.25,
-                        a[1] + dy * t + ny * 0.25,
-                        h,
-                        0.065,
-                        0.06,
-                        2.82,
-                        C['metal'],
-                        angle,
-                    )
-        m.box(
-            x + nx * 0.18,
-            y + ny * 0.18,
-            z + 21.28,
-            length + 0.28,
-            0.48,
-            0.23,
-            C['gateTrim'],
-            angle,
-        )
-    # The 108° and 82° close views show the lowest curved window bank behind
-    # vertical blinds and a two-level open metal frame over the northern lane.
-    for i in (0, 1, 2, 3, 4, 5, 6, 16, 17):
-        a, c = ring[i], ring[i + 1]
-        dx, dy = c[0] - a[0], c[1] - a[1]
-        length = math.hypot(dx, dy)
-        nx, ny = -dy / length, dx / length
-        angle = math.atan2(dy, dx)
-        x, y = (a[0] + c[0]) / 2, (a[1] + c[1]) / 2
-        m.box(
-            x + nx * 0.14,
-            y + ny * 0.14,
-            z + 2.0,
-            length,
-            0.31,
-            2.9,
-            C['huicuiWall'],
-            angle,
-        )
-        if detail:
-            for j in range(max(2, round(length / 0.26))):
-                t = (j + 0.5) / max(2, round(length / 0.26))
-                f.box(
-                    a[0] + dx * t + nx * 0.32,
-                    a[1] + dy * t + ny * 0.32,
-                    z + 2.0,
-                    0.048,
-                    0.07,
-                    2.9,
-                    C['gateJoint'],
-                    angle,
-                )
-    # Street geometry locates the frame just north of the junction between
-    # the curved end and straight flank. Post spacing and overhang are estimates.
-    front_posts = [(626.6, -621.1), (624.8, -614.1), (637.4, -610.4)]
-    for x, y in front_posts:
-        m.cylinder(x, y, z + 4.75, 0.28, 9.50, C['courtMetal'], 16)
+    from campus_offices.masonry import Wall
 
-    def beam(a, c, h):
-        dx, dy = c[0] - a[0], c[1] - a[1]
-        m.box(
+    m = Mesh()
+    ring, court = b['polygons'][0]
+    flat = ring[:-1] + court[:-1]
+    indices = b['roofTriangles'][0]
+    roof = Mesh()
+    for i in range(0, len(indices), 3):
+        roof.face([(*flat[k], z + 21.20) for k in indices[i : i + 3]], C['paleRoof'])
+    body, lights, frame = Mesh(), Mesh(), Mesh()
+    palette = dict(C, reveal=C['gateRecess'], alloy=C['metal'])
+
+    def wall(mesh, a, c):
+        length = math.dist(a, c)
+        normal = ((a[1] - c[1]) / length, (c[0] - a[0]) / length)
+        return Wall(mesh, c, a, normal, z, palette)
+
+    # Both loops keep the solid on their right. The unobserved windows are
+    # supplied by the ordinary builder; only their floor edges are added here.
+    for loop in (ring, court):
+        for i, (a, c) in enumerate(zip(loop, loop[1:])):
+            w = wall(body, a, c)
+            L = w.length
+            if loop is ring and i not in range(7, 16):
+                continue
+            if loop is court or i >= 11:
+                w.panel(0, L, -0.5, 21.2, 0, 'tenWall')
+                if L > 6:
+                    for h in (3.52, 14.09):
+                        w.box(L / 2, -0.095, h, L - 0.50, 0.25, 0.18, 'gateTrim')
+                if loop is ring and i == 14:
+                    # Deep bays over the shopfront strip, with the existing lower glazing behind.
+                    for j in range(14):
+                        w.box(L * j / 13, -0.23, 3.53, 0.34, 0.51, 7.18, 'wallStone')
+                    # A dark tiled base, closely spaced green lights and
+                    # condensers are visible through the southern street trees.
+                    w.box(L / 2, -0.344, 3.35, L - 0.12, 0.69, 0.78, 'fenceIron')
+                    for j in range(13):
+                        x = L * (j + 0.5) / 13
+                        w.panel(x - 1.87, x + 1.87, 4.01, 6.12, -0.357, 'tenGlass')
+                        for u in (x - 1.17, x, x + 1.17):
+                            w.panel(u - 0.034, u + 0.034, 4.01, 6.12, -0.404, 'tenTrim')
+                        w.panel(x - 1.87, x + 1.87, 5.78, 5.87, -0.423, 'tenTrim')
+                        if j in (1, 4, 8, 11):
+                            w.panel(x - 1.40, x + 1.40, 0.18, 2.90, -0.33, 'dark')
+                            w.box(x, -0.37, 1.545, 0.08, 0.13, 2.78, 'metal')
+                            w.box(x, -0.63, 0.087, 3.13, 1.32, 0.21, 'gateStone')
+                        if j in (2, 3, 6, 7, 8, 11):
+                            w.box(x, -0.424, 7.64, 0.91, 0.62, 0.63, 'gateStone')
+                            if detail:
+                                lights.line(
+                                    w.point(x, -0.715, 7.64),
+                                    w.point(x, -0.765, 7.64),
+                                    0.217,
+                                    C['metal'],
+                                    10,
+                                )
+                    w.box(L / 2, -0.77, 3.49, L + 0.25, 1.64, 0.26, 'gateStone')
+                    w.box(L / 2, -0.29, 7.09, L + 0.19, 0.72, 0.31, 'gateTrim')
+            w.m = roof
+            # Alternate cap and return depths where parapets meet.
+            w.box(
+                L / 2, 0.10, 21.49, L - 0.015, 0.23, 0.59 if i % 2 else 0.635, 'tenTrim'
+            )
+
+    # Butt-jointed radial slabs. Interpolate along the surveyed arc rather
+    # than extending rectangular floor plates through one another at the seams.
+    nodes = [ring[k] for k in (16, 17, 0, 1, 2, 3, 4, 5, 6, 7)]
+
+    def outward(a, c):
+        d = math.dist(a, c)
+        return ((a[1] - c[1]) / d, (c[0] - a[0]) / d)
+
+    normals = [outward(a, c) for a, c in zip(nodes, nodes[1:])]
+    profiles = []
+    for i, p in enumerate(nodes):
+        left, right = normals[max(0, i - 1)], normals[min(i, len(normals) - 1)]
+        scale = 1 + sum(x * y for x, y in zip(left, right))
+        profiles.append((p, tuple((x + y) / scale for x, y in zip(left, right))))
+
+    for i, (a, c) in enumerate(zip(nodes, nodes[1:])):
+
+        def pt(t, d, h):
+            return tuple(
+                sum(
+                    weight * (p[j] + d * n[j])
+                    for weight, (p, n) in zip((1 - t, t), profiles[i : i + 2])
+                )
+                for j in (0, 1)
+            ) + (z + h,)
+
+        def band(mesh, low, high, d, finish, back=None):
+            l, r, u, v = pt(1, d, low), pt(0, d, low), pt(0, d, high), pt(1, d, high)
+            mesh.face([l, r, u, v], C[finish])
+            if back is None:
+                return
+            ll, rr, uu, vv = (
+                pt(1, back, low),
+                pt(0, back, low),
+                pt(0, back, high),
+                pt(1, back, high),
+            )
+            mesh.face([ll, rr, r, l], C['gateRecess'])
+            mesh.face([v, u, uu, vv], C[finish])
+            if mesh is roof:
+                mesh.face([rr, ll, vv, uu], C[finish])
+            if i == 0:
+                mesh.face([r, rr, uu, u], C[finish])
+            if i == len(nodes) - 2:
+                mesh.face([ll, l, v, vv], C[finish])
+
+        band(body, -0.5, 21.2, 0, 'gateTrim')
+        band(body, -0.12, 0.62, 0.19, 'gateStone', -0.015)
+        for k in range(6):
+            base = 3.46 * k
+            sill, head = base + (0.62 if k == 0 else 0.41), base + 3.34
+            # Pale closed blinds at grade. More transparent strips behind the
+            # first curved landing, with partly drawn curtains higher up.
+            band(lights, sill, head, 0.11, 'wallStone' if k == 0 else 'residenceGlass')
+            panes = round(math.dist(a, c) / 1.15)
+            for j in range(panes):
+                l, r = j / panes, (j + 1) / panes
+                if k > 1 and (i + j + 2 * k) % 5 != 0:
+                    t = l + (r - l) * (0.96 if (i + j) % 3 else 0.66)
+                    lights.face(
+                        [
+                            pt(t, 0.13, sill),
+                            pt(l, 0.13, sill),
+                            pt(l, 0.13, head),
+                            pt(t, 0.13, head),
+                        ],
+                        C['tenTrim' if j % 2 else 'gateStone'],
+                    )
+                if detail or k == 1:
+                    lights.face(
+                        [
+                            pt(l + 0.014, 0.153, sill),
+                            pt(l, 0.153, sill),
+                            pt(l, 0.153, head),
+                            pt(l + 0.014, 0.153, head),
+                        ],
+                        C['courtMetal'],
+                    )
+                if detail and k == 0:
+                    for n in range(1, 6):
+                        t = l + (r - l) * n / 6
+                        lights.face(
+                            [
+                                pt(t + 0.011, 0.146, sill),
+                                pt(t, 0.143, sill),
+                                pt(t, 0.143, head),
+                                pt(t + 0.011, 0.146, head),
+                            ],
+                            C['gateJoint'],
+                        )
+            if k == 1:
+                band(lights, sill + 0.81, sill + 0.88, 0.18, 'tenTrim')
+                for j in range(panes * 3):
+                    t = (j + 0.5) / (panes * 3)
+                    lights.face(
+                        [
+                            pt(t + 0.012, 0.17, sill),
+                            pt(t, 0.17, sill),
+                            pt(t, 0.17, sill + 0.81),
+                            pt(t + 0.012, 0.17, sill + 0.81),
+                        ],
+                        C['tenTrim'],
+                    )
+            band(body, head, base + 3.87, 0.21, 'gateTrim', -0.012)
+            band(body, head + 0.04, head + 0.24, 0.58, 'tenTrim', 0.21)
+        band(roof, 21.173, 21.78, 0.16, 'tenTrim', -0.16)
+        band(roof, 22.30, 22.49, 0.32, 'metal', -0.14)
+        roof.box(*pt(0.5, 0.035, 22.03), 0.10, 0.12, 0.59, C['metal'])
+
+    # 128 degree view: two perforated end screens bracket a glazed middle
+    # section. The dark opening under its central span is set back from the piers.
+    for i in range(7, 11):
+        a, c = ring[i : i + 2]
+        w = wall(lights, a, c)
+        L = w.length
+        w.panel(0, L, -0.5, 0, 0, 'tenWall')
+        for k in range(6):
+            base = k * 3.46
+            top = base + 3.46 if k < 5 else 21.2
+            holes = []
+            if i in (7, 10) and 0 < k < 5:
+                # Six columns, three small square lights vertically per storey.
+                for j in range(3):
+                    lo = base + j * 1.12
+                    for col in range(6):
+                        x = L * (0.215 + 0.114 * col)
+                        holes.append(
+                            (x - 0.38, x + 0.38, lo + 0.18, lo + 0.89, 0.16, 'dark', 1)
+                        )
+                    w.row(lo, top if j == 2 else lo + 1.12, holes, 'tenWall')
+                    holes = []
+                continue
+            if i in (7, 10) and k == 0:
+                for t in (0.34, 0.66):
+                    x = L * t
+                    holes.append((x - 1.17, x + 1.17, 0.31, 3.12, 0.20, 'dark', 2))
+                    for j in range(1, 10 if detail else 5):
+                        h = 0.31 + 2.81 * j / (10 if detail else 5)
+                        w.panel(x - 1.17, x + 1.17, h - 0.03, h + 0.03, 0.054, 'metal')
+            else:
+                for j in range(3):
+                    x = L * (j + 0.5) / 3
+                    half = L / 6 - 0.19
+                    entry = i == 9 and j == 2 and not k
+                    sill = base + (0.10 if entry else 0.58)
+                    head = base + (2.18 if k == 4 else 3.04)
+                    recess = 2.16 if entry else 0.22
+                    holes.append(
+                        (
+                            x - half,
+                            x + half,
+                            sill,
+                            head,
+                            recess,
+                            'dark' if entry else 'tenGlass',
+                            1,
+                        )
+                    )
+                    for bar in range(1, 6 if detail else 4):
+                        u = x - half + 2 * half * bar / (6 if detail else 4)
+                        w.panel(
+                            u - 0.034, u + 0.034, sill, head, recess - 0.048, 'tenTrim'
+                        )
+                    w.panel(
+                        x - half,
+                        x + half,
+                        head - 0.73,
+                        head - 0.65,
+                        recess - 0.075,
+                        'gateTrim',
+                    )
+                    if entry:
+                        w.box(x, -0.49, 0.035, half * 2 + 0.41, 1.18, 0.17, 'gateStone')
+                        for side in (-1, 1):
+                            w.box(
+                                x + side * 0.19, 2.02, 1.25, 0.04, 0.12, 0.64, 'metal'
+                            )
+            w.row(base, top, holes, 'tenWall')
+            if i in (8, 9) and k in (1, 2, 3, 4):
+                w.box(L / 2, -0.28, base + 0.08, L - 0.04, 0.65, 0.29, 'metal')
+        w.m = roof
+        w.box(L / 2, 0.07, 22.395, L - 0.025, 0.31, 0.165, 'metal')
+        for j in range(4):
+            w.box(L * (j + 0.5) / 4, 0.063, 22.03, 0.12, 0.14, 0.60, 'courtMetal')
+
+    # The two tiers turn back onto the drum. Braces lie across the top
+    # opening, not in the walking route below it.
+    posts = [(626.6, -621.1), (624.8, -614.1), (637.4, -610.4)]
+    for x, y in posts:
+        frame.cylinder(x, y, z + 4.75, 0.30, 9.5, C['metal'], 12)
+        for j, h in enumerate((0.71, 1.02, 1.32)):
+            frame.cylinder(
+                x, y, z + h, 0.312, 0.105, C['gateRed' if j != 1 else 'wallStone'], 12
+            )
+
+    def beam(a, c, h, width=0.4):
+        frame.box(
             (a[0] + c[0]) / 2,
             (a[1] + c[1]) / 2,
             z + h,
-            math.hypot(dx, dy),
-            0.38,
-            0.52,
-            C['courtMetal'],
-            math.atan2(dy, dx),
+            math.dist(a, c),
+            width,
+            0.58 if a == posts[1] else 0.55,
+            C['metal'],
+            math.atan2(c[1] - a[1], c[0] - a[0]),
         )
 
     for h in (3.83, 7.28):
-        beam(front_posts[0], front_posts[1], h)
-        beam(front_posts[1], front_posts[2], h)
-        beam(front_posts[2], (640.7, -617.8), h)
-    beam(front_posts[1], (639.2, -618.6), 7.28)
-    m.add_part('新东园实验中心弧形层带', f)
+        for a, c in zip(posts, posts[1:] + [(640.7, -618.22)]):
+            beam(a, c, h)
+    beam(posts[1], (639.2, -618.6), 7.25, 0.31)
+    beam(posts[2], (628.4, -622.28), 7.20, 0.34)
+    # Keep the transverse dividers on the roof north of both court notches.
+    for j in range(5):
+        x, y = 635.45 + 10.2 * j, -630.4 + 0.212 * j
+        roof.box(x, y, z + 21.335, 0.19, 7.08, 0.30, C['tenTrim'], 0.0208)
+    for y in (-633.92, -626.85):
+        roof.box(655.86, y + 0.42, z + 21.36, 41, 0.19, 0.38, C['gateTrim'], 0.0208)
+    m.add_part('外墙、弧形出檐与内院层带', body)
+    m.add_part('圆端幕墙、方孔窗及北门廊', lights)
+    m.add_part('北巷双层钢架与斜撑', frame)
+    m.add_part('天井屋面与架空压顶', roof)
     return m
 
 
 def environment_center(b, z, C, detail):
-    """Long lab aligned to the rotated street grid; two independently located doors."""
+    """Gallery 17 and the two lanes show seven storeys under an openwork crown."""
     import math
 
-    m = shell(b, z, 25.1, C['tenWall'], C['paleRoof'])
-    f = Mesh()
     r = b['polygons'][0][0]
     a, e = r[3], r[0]
-    dx, dy = e[0] - a[0], e[1] - a[1]
-    angle = math.atan2(dy, dx)
-    length = math.hypot(dx, dy)
-    depth = math.dist(r[2], r[3])
+    length, depth = math.dist(a, e), math.dist(r[2], a)
+    angle = math.atan2(e[1] - a[1], e[0] - a[0])
+    body = Mesh()
+    body.add_part('七层主体', shell(b, z, 25.1, C['tenWall'], C['paleRoof']))
+    storey = 3.34
+    pitch = (length - 1.0) / 16
 
-    # Build in the local street frame (+Y toward the north frontage).
-    def box(s, t, h, w, d, ht, mat):
-        f.box(a[0] + s, a[1] + t, z + h, w, d, ht, C[mat])
+    def install(name, part):
+        part.rotate_z(0, 0, angle)
+        part.v = [(x + a[0], y + a[1], h + z) for x, y, h in part.v]
+        body.add_part(name, part)
 
-    for k in range(7):
-        h = 1.91 + 3.56 * k
-        for j in range(24):
-            s = (j + 0.5) * length / 24
-            for side in (1, -1):
-                t = 0 if side == 1 else -depth
-                door = 55 if side == 1 else 54
-                if k == 0 and abs(s - door) < 7:
+    # In each lane the horizontal coordinate runs west to east. Keep the
+    # distinct door stations, including the south entrance's offset from a pier.
+    def frontage(side, station):
+        wall, porch = Mesh(), Mesh()
+        north = side == 1
+
+        def y(out):
+            return out if north else -depth - out
+
+        def block(m, x, out, h, w, d, ht, key):
+            m.box(x, y(out), h, w, d, ht, C[key])
+
+        def light(m, x, out, h, w, ht, key):
+            l, r = x + side * w / 2, x - side * w / 2
+            m.face(
+                [
+                    (l, y(out), h - ht / 2),
+                    (r, y(out), h - ht / 2),
+                    (r, y(out), h + ht / 2),
+                    (l, y(out), h + ht / 2),
+                ],
+                C[key],
+            )
+
+        # Plinth, cantilever over the narrower ground floor and paired roof struts.
+        block(wall, length / 2, 0.054, 0.25, length, 0.14, 1.42, 'libraryStone')
+        for h in (0.30, 0.64, 0.97):
+            light(wall, length / 2, 0.14, h, length, 0.043, 'gateJoint')
+        block(wall, length / 2, 0.34, 3.51, length, 0.76, 0.30, 'tenWall')
+        block(wall, length / 2, 0.53, 23.29, length, 1.11, 0.27, 'libraryStone')
+        for j in range(17):
+            x = 0.5 + j * pitch
+            block(wall, x, 0.47, 14.07, 0.72, 1.01, 21.48, 'tenWall')
+            if detail:
+                light(wall, x - 0.25, 1.0, 14.08, 0.085, 21.28, 'gateTrim')
+            if j % 2 == 0 and j != 8:
+                block(wall, x, 0.12, 1.57, 0.83, 0.30, 3.83, 'libraryStone')
+            if j == 16:
+                continue
+            mid = x + pitch / 2
+            for offset in (-0.24, 0.24):
+                block(wall, mid + offset, 0.59, 24.09, 0.19, 0.66, 1.40, 'tenWall')
+            # A full pair of lights per bay. The two central bays have
+            # narrower vertical sections just above the entrance canopies.
+            for k in range(7):
+                ground = k == 0
+                if ground and abs(mid - station) < pitch + 1:
                     continue
-                pane(f, a[0] + s, a[1] + t, z + h, 2.82, 1.93, (0, side), C, detail)
-        for side in (1, -1):
-            box(
-                length / 2,
-                (0.16 if side == 1 else -depth - 0.16),
-                h - 1.24,
-                length,
-                0.45,
-                0.19,
-                'libraryStone',
-            )
-    for j in range(13):
-        box(1.5 + j * (length - 3) / 12, 0.22, 14.2, 0.46, 0.66, 21.3, 'libraryStone')
-    for side, s, t, width in ((1, 55, 0, 14.2), (-1, 54, -depth, 13.3)):
-        box(s, t + side * 1.32, 3.93, width, 3.13, 0.55, 'gateStone')
-        box(s, t + side * 1.22, 0.25, width, 2.55, 0.50, 'gateStone')
-        for px in (s - width * 0.41, s + width * 0.41):
-            box(px, t + side * 2.55, 2.06, 0.68, 0.75, 3.2, 'libraryStone')
-        pane(f, a[0] + s, a[1] + t, z + 1.94, 4.1, 2.83, (0, side), C, detail)
-        flight(
-            f,
-            a[0] + s,
-            a[1] + t + side * 2.495,
-            z,
-            width,
-            3,
-            0.32,
-            0.50 / 3,
-            C['gateStone'],
-            north=side == 1,
+                h = 2.03 + k * storey
+                width = 2.06 if ground else 2.77
+                height = 1.65 if ground else 1.92
+                gap = 1.58 if ground else 1.46
+                if not ground:
+                    block(
+                        wall, mid, 0.26, h - 1.06, pitch - 0.68, 0.58, 0.18, 'tenWall'
+                    )
+                    light(wall, mid, 0.56, h - 1.03, pitch - 0.76, 0.085, 'metal')
+                for sign in (-1, 1):
+                    sx = mid + sign * gap
+                    narrow = j in (7, 8) and sign == (1 if j == 7 else -1)
+                    w = 1.43 if narrow else width
+                    light(wall, sx, 0.041, h, w + 0.12, height + 0.13, 'gateTrim')
+                    light(
+                        wall, sx, 0.066, h, w, height, 'tenGlass' if k else 'shadeGlass'
+                    )
+                    light(wall, sx, 0.092, h, 0.068, height, 'gateTrim')
+                    if detail:
+                        light(wall, sx, 0.119, h + 0.48, w, 0.055, 'metal')
+                        bars = 8 if k < 2 else 4
+                        for q in range(1, bars):
+                            if 2 * q != bars:
+                                light(
+                                    wall,
+                                    sx + w * (q / bars - 0.5),
+                                    0.143,
+                                    h,
+                                    0.036,
+                                    height,
+                                    'gateTrim',
+                                )
+                if (
+                    k >= 2
+                    and (3 * j + 5 * k + side) % 7 in (0, 1, 2)
+                    and j not in (7, 8)
+                ):
+                    sx = mid + (0.96 if j % 2 else -1.2)
+                    block(wall, sx, 0.29, h - 1.46, 0.87, 0.60, 0.59, 'gateTrim')
+                    light(wall, sx + 0.10, 0.61, h - 1.46, 0.52, 0.43, 'huicuiFrame')
+                    if detail:
+                        for dh in (-0.12, 0, 0.12):
+                            light(
+                                wall,
+                                sx + 0.10,
+                                0.635,
+                                h - 1.46 + dh,
+                                0.53,
+                                0.036,
+                                'metal',
+                            )
+
+        block(
+            porch, station, 1.32, 3.93, 14.2 if north else 13.3, 3.13, 0.55, 'gateStone'
         )
-    # The north porch has a deep fascia, open upper lights and two plaque
-    # piers. Visible rectangles are represented without inventing unit names.
-    box(55, 2.70, 4.32, 14.3, 0.53, 1.06, 'libraryStone')
-    box(55, 2.70, 5.54, 6.9, 0.51, 0.29, 'gateStone')
-    for shift in (-3.28, -1.03, 1.03, 3.28):
-        box(55 + shift, 2.70, 5.02, 0.28, 0.46, 0.9, 'gateStone')
-    for shift in (-5.73, 5.73):
-        box(55 + shift, 2.64, 2.08, 1.60, 0.81, 2.83, 'huicuiFrame')
-        for j in range(2):
-            for k in range(4):
-                box(
-                    55 + shift + (j - 0.5) * 0.65,
-                    3.065,
-                    2.89 - k * 0.38,
-                    0.60,
-                    0.05,
-                    0.30,
-                    'timeLetter',
-                )
-    # The open west-end stair is visible from both the northern and southern lanes.
-    for k in range(6):
-        for half in (0, 1):
-            base = k * 3.56 + half * 1.78
-            x = a[0] - 2.5 - half * 1.6
-            for j in range(11):
-                t = -depth * 0.5 + (j - 5) * 0.32 * (1 if half == 0 else -1)
-                f.box(
-                    x,
-                    a[1] + t,
-                    z + base + (j + 1) * 1.78 / 11,
-                    1.56,
-                    0.34,
-                    0.20,
-                    C['gateStone'],
-                )
-            t = -depth * 0.5 + (1.94 if half == 0 else -1.94)
-            box(-3.14, t, base + 1.78, 6.55, 1.0, 0.24, 'gateStone')
-            box(
-                -3.14,
-                t + (0.45 if half == 0 else -0.45),
-                base + 2.20,
-                6.55,
-                0.14,
-                0.77,
-                'tenWall',
+        block(
+            porch, station, 1.24, 0.19, 14.2 if north else 13.3, 2.62, 0.62, 'gateStone'
+        )
+        for j in range(3):
+            top = (3 - j) * 0.50 / 3
+            block(
+                porch,
+                station,
+                2.71 + j * 0.32,
+                top / 2 - 0.18,
+                8.9 if north else 6.8,
+                0.32,
+                top + 0.36,
+                'gateStone',
             )
-    box(55, -depth / 2, 25.86, 10.1, 7.1, 1.52, 'libraryStone')
-    box(55, -depth / 2, 26.75, 12.5, 9.4, 0.26, 'gateTrim')
-    f.rotate_z(a[0], a[1], angle)
-    m.add_part('环境楼双面门廊与西端楼梯', f)
-    return m
+        # Metal doors, fixed sidelights, frame and high transom behind the piers.
+        block(porch, station, 0.19, 1.95, 4.3, 0.42, 2.94, 'libraryStone')
+        light(porch, station, 0.426, 1.95, 4.06, 2.79, 'shadeGlass')
+        for off in (-1.95, -0.97, 0, 0.97, 1.95):
+            light(porch, station + off, 0.456, 1.95, 0.08, 2.8, 'gateTrim')
+        light(porch, station, 0.48, 2.56, 4.09, 0.085, 'gateTrim')
+        for off in (-0.48, 0.48):
+            light(porch, station + off, 0.451, 1.04, 0.87, 0.91, 'metal')
+            block(
+                porch, station + off * 0.36, 0.50, 1.81, 0.048, 0.14, 0.48, 'gateTrim'
+            )
+        for off in (-4.16, 4.16):
+            light(porch, station + off, 0.05, 2.06, 1.44, 1.68, 'glass')
+            for j in range(-3, 4):
+                light(
+                    porch, station + off + j * 0.19, 0.09, 2.06, 0.045, 1.68, 'gateTrim'
+                )
+        if north:
+            # Three pairs of pendant ribs span the slit above the deep fascia.
+            block(porch, station, 2.70, 4.32, 14.3, 0.53, 1.06, 'libraryStone')
+            block(porch, station, 2.70, 5.54, 8.95, 1.07, 0.29, 'gateStone')
+            for shift in (-3.1, 0, 3.1):
+                for d in (-0.23, 0.23):
+                    block(
+                        porch,
+                        station + shift + d,
+                        2.97,
+                        4.95,
+                        0.23,
+                        0.34,
+                        1.11,
+                        'gateTrim',
+                    )
+            for sign in (-1, 1):
+                sx = station + sign * 5.49
+                block(porch, sx, 2.26, 2.08, 1.24, 0.83, 3.24, 'gateStone')
+                block(porch, sx, 2.32, 2.12, 2.03, 0.86, 2.35, 'huicuiFrame')
+                for j in (-1, 0, 1):
+                    light(porch, sx + 0.54 * j, 2.78, 2.11, 0.46, 2.03, 'gateTrim')
+                for j in range(4):
+                    light(
+                        porch,
+                        sx + sign * 1.43,
+                        2.79,
+                        2.95 - j * 0.39,
+                        0.86,
+                        0.31,
+                        'timeLetter',
+                    )
+                block(
+                    porch, sx + sign * 1.42, 2.39, 2.24, 0.94, 0.73, 1.99, 'huicuiFrame'
+                )
+        else:
+            for shift in (-5.8, -3.25, 3.25, 5.8):
+                block(porch, station + shift, 2.28, 2.07, 0.59, 0.64, 3.22, 'gateStone')
+        install('北路挑窗与双肋' if north else '南院窗列与石基', wall)
+        install('北门挑檐与双柱' if north else '南门四柱雨篷', porch)
+
+    frontage(1, 55)
+    frontage(-1, 54)
+
+    # The eastern reverse view also shows a switchback. Landings run
+    # through to the end wall, leaving the existing end-window rows behind.
+    def stair(sign):
+        m = Mesh()
+
+        def x(u):
+            return -u if sign < 0 else length + u
+
+        t = -depth / 2
+        # The solid return backs the doors and wraps round the north corner
+        # on the east stair. The original opening grid remains on the flanks.
+        m.box(x(0.16), t - 2.32, 12.22, 0.43, 3.42, 25.26, C['tenWall'])
+        if sign > 0:
+            m.box(
+                x(0.14),
+                t + depth / 4,
+                12.21,
+                0.49,
+                depth / 2 + 0.06,
+                25.30,
+                C['tenWall'],
+            )
+        m.box(x(0.17), t, 0.23, 0.54, depth + 0.16, 1.4, C['libraryStone'])
+        # Installed terrain rises from +0.15 to +0.94 at the west stair;
+        # the east landing meets a much lower shoulder (+0.13 to +0.29).
+        landing = 1.035 if sign < 0 else 0.46
+        m.box(
+            x(2.11),
+            t - 2.34,
+            (landing - 0.54) / 2,
+            4.17,
+            1.43,
+            landing + 0.08,
+            C['libraryStone'],
+        )
+        for j in range(4 if sign < 0 else 1):
+            top = landing - (j + 1) * 0.148
+            m.box(
+                x(2.61),
+                t - 3.2 - j * 0.32,
+                (top - 0.2) / 2,
+                2.02,
+                0.32,
+                top + 0.2,
+                C['gateStone'],
+            )
+        for k in range(7):
+            base = 0.46 + k * storey if k else landing
+            rise = (0.46 + (k + 1) * storey - base) / 2
+            m.box(x(2.07), t - 2.33, base - 0.13, 4.24, 1.42, 0.26, C['gateStone'])
+            m.box(x(0.44), t - 2.32, base + 1.27, 0.24, 1.36, 2.6, C['libraryStone'])
+            m.box(x(0.59), t - 2.31, base + 1.16, 0.10, 1.15, 2.32, C['shadeGlass'])
+            if k == 6:
+                break
+            m.box(
+                x(2.09),
+                t + 2.33,
+                base + rise - 0.13,
+                4.20,
+                1.42,
+                0.26,
+                C['gateStone'],
+            )
+            for half in (0, 1):
+                start = base + half * rise
+                direction = 1 - 2 * half
+                u = 1.83 + half * 1.56
+
+                def point(at, offset, lift):
+                    return (
+                        x(u + offset),
+                        t + direction * (at - 0.5) * 3.24,
+                        start + at * rise + lift,
+                    )
+
+                # Sloping soffit, solid tiled cheek and contrasting inset stripe.
+                m.face(
+                    [
+                        point(0, -0.76, -0.27),
+                        point(1, -0.76, -0.27),
+                        point(1, 0.76, -0.27),
+                        point(0, 0.76, -0.27),
+                    ],
+                    C['libraryStone'],
+                )
+                steps = 10 if detail else 1
+                for j in range(steps):
+                    lo, hi = j / steps, (j + 1) / steps
+                    lift = rise / steps if detail else 0
+                    m.face(
+                        [
+                            point(lo, -0.76, lift),
+                            point(lo, 0.76, lift),
+                            point(hi, 0.76, 0),
+                            point(hi, -0.76, 0),
+                        ],
+                        C['gateStone'],
+                    )
+                    if detail:
+                        m.face(
+                            [
+                                point(lo, -0.76, 0),
+                                point(lo, 0.76, 0),
+                                point(lo, 0.76, lift),
+                                point(lo, -0.76, lift),
+                            ],
+                            C['libraryStone'],
+                        )
+                for side in (-1, 1):
+                    r = side * 0.76
+                    for lo, hi, mat in (
+                        (-0.27, 0.19, 'tenWall'),
+                        (0.19, 0.30, 'metal'),
+                        (0.30, 0.58, 'tenWall'),
+                        (0.97, 1.04, 'huicuiFrame'),
+                    ):
+                        m.face(
+                            [
+                                point(0, r, lo),
+                                point(1, r, lo),
+                                point(1, r, hi),
+                                point(0, r, hi),
+                            ],
+                            C[mat],
+                        )
+                    count = 13 if detail else 5
+                    for j in range(count):
+                        lo = j / count
+                        m.face(
+                            [
+                                point(lo, r, 0.58),
+                                point(lo + 0.014, r, 0.58),
+                                point(lo + 0.014, r, 0.97),
+                                point(lo, r, 0.97),
+                            ],
+                            C['metal'],
+                        )
+                end = t + direction * 2.99
+                m.box(
+                    x(2.57),
+                    end,
+                    start + rise + 0.28,
+                    3.21,
+                    0.13,
+                    0.63,
+                    C['tenWall'],
+                )
+                m.box(
+                    x(2.57),
+                    end,
+                    start + rise + 0.99,
+                    3.22,
+                    0.14,
+                    0.085,
+                    C['metal'],
+                )
+                h = start + rise
+                for j in range(8):
+                    px = x(1.08 + j * 0.43)
+                    m.face(
+                        [
+                            (px - 0.025, end, h + 0.57),
+                            (px + 0.025, end, h + 0.57),
+                            (px + 0.025, end, h + 0.99),
+                            (px - 0.025, end, h + 0.99),
+                        ],
+                        C['metal'],
+                    )
+                m.box(
+                    x(4.15),
+                    t + direction * 2.3,
+                    h + 0.27,
+                    0.10,
+                    1.33,
+                    0.6,
+                    C['tenWall'],
+                )
+                m.box(
+                    x(4.15),
+                    t + direction * 2.3,
+                    h + 0.995,
+                    0.11,
+                    1.34,
+                    0.07,
+                    C['metal'],
+                )
+                for j in range(4):
+                    v = t + direction * (1.72 + j * 0.37)
+                    m.face(
+                        [
+                            (x(4.15), v - 0.025, h + 0.55),
+                            (x(4.15), v + 0.025, h + 0.55),
+                            (x(4.15), v + 0.025, h + 0.99),
+                            (x(4.15), v - 0.025, h + 0.99),
+                        ],
+                        C['metal'],
+                    )
+        install('东端回折外梯' if sign > 0 else '西端回折外梯', m)
+
+    stair(-1)
+    stair(1)
+    crown = Mesh()
+    crown.box(
+        length / 2, -depth / 2, 24.94, length + 2.2, depth + 3.08, 0.28, C['gateTrim']
+    )
+    crown.box(55, -depth / 2, 25.86, 8.75, 4.28, 1.52, C['libraryStone'])
+    for sign in (-1, 1):
+        for j in range(-3, 4):
+            crown.box(
+                55 + j * 1.76,
+                -depth / 2 + sign * 3.77,
+                25.84,
+                0.36,
+                0.42,
+                1.63,
+                C['tenWall'],
+            )
+        crown.box(
+            55, -depth / 2 + sign * 3.82, 25.31, 10.95, 0.49, 0.23, C['libraryStone']
+        )
+    crown.box(55, -depth / 2, 26.75, 12.5, 9.4, 0.26, C['gateTrim'])
+    install('出挑长檐与柱列顶冠', crown)
+    return body

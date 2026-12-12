@@ -4,7 +4,9 @@ import campus_offices
 import civil_west_block
 import courtyard_homes
 import east_graduate_residence
+import east_lake_services
 import east_north_buildings
+import east_quartet
 import expert_house
 import faculty_residences
 import library_east_pair
@@ -35,6 +37,8 @@ SURVEYED = {
         faculty_residences,
         old_high_housing,
         east_graduate_residence,
+        east_lake_services,
+        east_quartet,
     )
     for fid in module.IDS
 }

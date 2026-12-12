@@ -44,23 +44,189 @@ def pane(m, x, h, w, height, C, detail, *, bars=False):
 
 
 def medicine(b, z, C, detail):
+    """North barred court, south access gallery and the hipped T junction."""
     m = Mesh()
-    m.roof(534.60, -481.56, z + b['form']['height'], 31.1, 10.5, 1.05, C['red'])
-    end = Mesh()
-    end.roof(555.32, -479.46, z + b['form']['height'], 22.4, 10.3, 1.05, C['red'])
-    end.rotate_z(555.32, -479.46, math.pi / 2)
-    m.extend(end)
-    frame = wall_frame(b['polygons'][0][0], 3)
+    ring = b['polygons'][0][0]
+    tile, iron = C['Office tile'], C['fenceIron']
+    cream = C['Office cream']
+    # civic.structures already supplies the main hip. Continue its ridge to
+    # the cross wing and weather the exposed edges with a projecting fascia.
+    ridge = z + 12.65
+    eave = z + 9.96
+    for y in (-486.84, -476.26):
+        m.box(534.55, y, z + 9.81, 31.55, 0.57, 0.32, cream)
+        m.box(534.55, y, z + 9.995, 31.68, 0.66, 0.10, tile)
+    m.line((522.55, -481.55, ridge), (546.62, -481.55, ridge), 0.116, tile, 8)
+    for x, top in ((519.05, 522.55), (550.12, 546.62)):
+        for y in (-486.84, -476.26):
+            m.line((x, y, eave), (top, -481.55, ridge), 0.085, tile, 6)
+    hip = Mesh()
+    hip.roof(555.34, -479.46, eave - 0.045, 23.34, 11.16, 2.59, tile)
+    hip.rotate_z(555.34, -479.46, math.pi / 2)
+    m.extend(hip)
+    m.line((555.34, -485.55, z + 12.50), (555.34, -473.37, z + 12.50), 0.12, tile, 8)
+    for y, peak in ((-491.13, -485.53), (-467.79, -473.39)):
+        for x in (549.76, 560.92):
+            m.line((x, y, eave - 0.045), (555.34, peak, z + 12.50), 0.084, tile, 6)
+    m.roof(562.65, -486.70, z + 9.928, 4.82, 8.78, 1.24, tile)
+    for edge in (0, 2, 4, 5, 6, 7, 8, 9):
+        fr = wall_frame(ring, edge)
+        local = Mesh()
+        width = fr[3]
+        # A deeper fascia on the gable returns laps the long eaves.
+        end_wall = edge in (5, 7, 9)
+        local.box(0, -0.12, 9.75, width + 0.41, 0.52, 0.35 if end_wall else 0.31, cream)
+        local.box(
+            0,
+            -0.091,
+            0.20,
+            width - 0.022,
+            0.20,
+            0.51 if end_wall else 0.48,
+            C['Office base'],
+        )
+        count = max(1, int(width / 4))
+        for j in range(count):
+            x = width * ((j + 0.5) / count - 0.5)
+            for floor in range(3):
+                h = (floor + 0.56) * 3.3
+                local.box(x, -0.146, h - 0.954, 2.37, 0.36, 0.125, C['Office stone'])
+                for dh in (-0.24, 0.49):
+                    local.face(
+                        [
+                            (x + u, -0.29, h + dh + v)
+                            for u, v in (
+                                (-1.05, 0),
+                                (1.05, 0),
+                                (1.05, 0.045),
+                                (-1.05, 0.045),
+                            )
+                        ],
+                        C['metal'],
+                    )
+                if detail:
+                    for n in (-3, -2, -1, 1, 2, 3):
+                        u = x + 0.263 * n
+                        local.face(
+                            [
+                                (u + du, -0.312, h + dv)
+                                for du, dv in (
+                                    (-0.014, -0.91),
+                                    (0.014, -0.91),
+                                    (0.014, 0.91),
+                                    (-0.014, 0.91),
+                                )
+                            ],
+                            C['metal'],
+                        )
+        attach(m, local, fr, z)
+
+    # The measured central three stacks are supplied afterwards by civic.
+    # Its cut removes the continuous host face, including both end bays.
+    def north(a, c, lo, hi, y, mat):
+        m.face([(c, y, z + lo), (a, y, z + lo), (a, y, z + hi), (c, y, z + hi)], mat)
+
+    north(519.035, 550.18, -0.5, 9.91, -476.35, cream)
+    for left, right in ((519.035, 527.81), (538.82, 550.18)):
+        north(left, right, -0.15, 0.46, -476.014, C['Office base'])
+    for x in (521.18, 525.05, 541.07, 545.12, 548.68):
+        for k in range(3):
+            mid = 1.99 + 3.18 * k
+            lo, hi = mid - 0.82, mid + 0.82
+            north(x - 0.82, x + 0.82, lo, hi, -476.19, C['Office opening'])
+            for side in (-1, 1):
+                m.box(x + side * 0.867, -476.19, z + mid, 0.094, 0.34, 1.67, cream)
+            north(
+                x - 0.81,
+                x + 0.81,
+                hi - 0.45,
+                hi - 0.39,
+                -476.104,
+                C['Office frame'],
+            )
+            north(x - 0.034, x + 0.034, lo, hi, -476.109, C['Office frame'])
+            y = -475.99
+            m.box(x, y - 0.087, z + lo - 0.059, 1.86, 0.39, 0.116, C['Office stone'])
+            for j in range(1, 10 if detail else 5):
+                u = x - 0.82 + 1.64 * j / (10 if detail else 5)
+                north(u - 0.014, u + 0.014, lo, hi, y, C['metal'])
+            for h in (lo + 0.52, lo + 1.05):
+                north(x - 0.82, x + 0.82, h, h + 0.032, y + 0.012, C['metal'])
+    # The north photograph shows pairs either side of vertical drain lines.
+    for x, floors in ((523.07, (0,)), (543.08, (0, 1))):
+        y = -475.93
+        m.cylinder(x, y, z + 4.93, 0.066, 9.45, C['gateStone'], 8)
+        for floor in floors:
+            h = z + 1.31 + 3.18 * floor
+            for s in (-1, 1):
+                u = x + s * 0.536
+                m.box(u, y + 0.04, h, 0.77, 0.55, 0.56, C['paleRoof'])
+                if detail:
+                    m.line((u, y + 0.29, h), (u, y + 0.344, h), 0.207, C['metal'], 10)
+                    m.line((u, y + 0.335, h), (u, y + 0.36, h), 0.067, cream, 8)
+
+    # South photograph: single dark doors between barred windows at the
+    # rear of the gallery. Retain the ordinary seven window centres.
+    fr = wall_frame(ring, 1)
     wall = Mesh()
-    wall.box(0, -0.055, 0.21, frame[3], 0.11, 0.42, C['dark'])
-    for bay in range(8):
-        x = (bay - 3.5) * 3.85
-        for floor in range(3):
-            pane(wall, x, 1.66 + 3.3 * floor, 1.64, 1.53, C, detail, bars=True)
-    if detail:
-        for x, floor in [(-5.0, 1), (-5.0, 2), (1.1, 1), (1.1, 0), (9.2, 0)]:
-            wall.box(x, -0.23, 1.10 + 3.3 * floor, 0.76, 0.47, 0.53, C['paleRoof'])
-    attach(m, wall, frame, z)
+    L = fr[3]
+    for k in range(3):
+        h = 3.3 * k
+        wall.box(0, -1.02, h + 0.063, L + 0.28, 2.14, 0.20, C['gateStone'])
+        wall.box(0, -2.025, h - 0.033, L + 0.37, 0.27, 0.27, cream)
+        for j in range(7):
+            u = (j - 3) * L / 7
+            wall.box(u, -0.183, h + 0.916, 2.34, 0.426, 0.11, C['Office stone'])
+            for n in range(-3, 4):
+                x = u + n * 0.26
+                wall.face(
+                    [
+                        (x + du, -0.288, h + dh)
+                        for du, dh in (
+                            (-0.018, 0.96),
+                            (0.018, 0.96),
+                            (0.018, 2.73),
+                            (-0.018, 2.73),
+                        )
+                    ],
+                    C['metal'],
+                )
+            x = u - 1.64
+            wall.box(x, -0.051, h + 1.373, 0.91, 0.135, 2.42, C['Office door'])
+            for side in (-1, 1):
+                wall.box(
+                    x + side * 0.49,
+                    -0.079,
+                    h + 1.378,
+                    0.074,
+                    0.235,
+                    2.46,
+                    C['gateTrim'],
+                )
+            wall.box(x, -0.13, h + 2.22, 0.93, 0.053, 0.074, iron)
+            if detail:
+                wall.box(x + 0.31, -0.16, h + 1.18, 0.15, 0.08, 0.05, C['metal'])
+        if k:
+            for dh in (0.34, 0.58, 0.82, 1.06):
+                wall.box(0, -2.057, h + dh, L - 0.23, 0.064, 0.061, iron)
+            for j in range(14):
+                wall.box(
+                    (j - 6.5) * L / 14, -2.023, h + 0.615, 0.052, 0.072, 0.94, iron
+                )
+    for j in range(8):
+        wall.box((j - 3.5) * L / 7, -1.913, 4.72, 0.414, 0.396, 10.42, cream)
+    wall.box(0, -1.17, 9.815, L + 0.74, 2.53, 0.29, cream)
+    wall.box(0, -2.34, 10.027, L + 0.83, 0.31, 0.15, tile)
+    wall.face(
+        [
+            (-L / 2 - 0.37, -2.41, 10.09),
+            (L / 2 + 0.37, -2.41, 10.09),
+            (L / 2 + 0.37, -0.08, 10.31),
+            (-L / 2 - 0.37, -0.08, 10.31),
+        ],
+        tile,
+    )
+    attach(m, wall, fr, z)
     return m
 
 
