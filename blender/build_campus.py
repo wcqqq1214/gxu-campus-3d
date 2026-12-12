@@ -1444,12 +1444,14 @@ fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
 grade_civil_platform(base)
 import campus_grading
+from market_verge import trim_market_verge
 from residence_grade import apply as grade_residence
 
 grade_residence(base)
 grade_east_gate(base)
 for surface in ('terrain', 'green'):
     campus_grading.grade(base[surface], surface)
+trim_market_verge(base['terrain'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
