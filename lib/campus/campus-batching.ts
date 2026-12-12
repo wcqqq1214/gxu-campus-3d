@@ -777,6 +777,7 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
   combined.userData.layer = 'roads';
   root.add(combined);
   let removedDraws = 0;
+  const retired: THREE.Mesh[] = [];
   for (const meshes of buckets.values()) {
     if (meshes.length < 2) continue;
     const geometry = mergeGeometries(
@@ -791,9 +792,10 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
     merged.name = `${combined.name}-${combined.children.length}`;
     copyMeshRenderProps(merged, first);
     combined.add(merged);
-    retireMeshes(meshes, root);
+    retired.push(...meshes);
     removedDraws += meshes.length - 1;
   }
   if (!combined.children.length) root.remove(combined);
+  else retireMeshes(retired, root);
   return removedDraws;
 }
