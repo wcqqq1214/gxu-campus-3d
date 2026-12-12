@@ -1,4 +1,6 @@
-"""Seat the graded concrete end of way/948683808 against the Biyun approach."""
+"""Seat way/948683808 against the Biyun approach and close its exposed edges."""
+
+from array import array
 
 
 def _panels(north):
@@ -74,7 +76,12 @@ def join_landing(mesh, road):
         if i not in cut:
             free.difference_update(face)
 
-    triangles = list(_panels(sorted(ids)))
+    return _write_panels(mesh, road, ids, _panels(sorted(ids)), slots, free)
+
+
+def _write_panels(mesh, road, ids, panels, slots=(), free=()):
+    """Share panel corners and reuse only the landing's vacated slots."""
+    triangles = list(panels)
     missing = {p for tri in triangles for p in tri} - ids.keys()
 
     def vertex(p):
@@ -98,4 +105,51 @@ def join_landing(mesh, road):
     extra = faces[len(slots) :]
     mesh.f.extend(extra)
     mesh.m.extend([road] * len(extra))
-    return slots + list(range(start, len(mesh.f)))
+    return [*slots, *range(start, len(mesh.f))]
+
+
+def _north_panels(points):
+    # Three vertices on the south edge of cross street way/760095244.
+    cross = [
+        min(
+            (p for p in points if abs(p[0] - x) < 0.05 and 91 < p[1] < 93),
+            key=lambda p: p[1],
+        )
+        for x in (352.63, 355.21, 365.52)
+    ]
+    for side, a, b in ((-1, cross[0], cross[1]), (1, cross[1], cross[2])):
+        # Follow the existing 5 m road. The first pair is the landing's end post.
+        edge = 354.737 + side * 2.5
+        line = sorted(
+            (p for p in points if abs(p[0] - edge - 0.007416 * (p[1] - 1.977)) < 0.012),
+            key=lambda p: (p[1], p[2]),
+        )
+        # Clip only the wall. The last paving triangle continues into the junction.
+        u, v = line[-2:]
+        slope = (b[1] - a[1]) / (b[0] - a[0])
+        t = (a[1] - u[1] + slope * (u[0] - a[0])) / (
+            v[1] - u[1] - slope * (v[0] - u[0])
+        )
+        line[-1] = tuple(x + t * (y - x) for x, y in zip(u, v))
+        low, top, *rest = line
+        for end in rest:
+            foot = (*end[:2], min(3.10, end[2] - 0.65))
+            for face in ((top, end, low), (end, foot, low)):
+                yield face if side < 0 else face[::-1]
+            top, low = end, foot
+
+
+def close_north_edges(mesh, road):
+    """Run after join_landing, before compact_source welds split corners."""
+    local = {
+        i for i, (x, y, _) in enumerate(mesh.v) if 352 < x < 366 and 1.8 < y < 94.2
+    }
+    # Match Blender's float32 positions without welding or moving the existing top.
+    ids = {
+        tuple(array('f', mesh.v[i])): i
+        for f, m in zip(mesh.f, mesh.m)
+        if m == road
+        for i in f
+        if i in local
+    }
+    return _write_panels(mesh, road, ids, _north_panels(ids))
