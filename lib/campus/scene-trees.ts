@@ -14,6 +14,67 @@ import {
   type TreeTerrain,
 } from './vegetation.ts';
 
+// Far sectors remain authoritative for density and priority. The smooth pass
+// copies a stable subsequence of those slots, never editing the shadow casters.
+function smoothBatch(sectors: THREE.InstancedMesh[]) {
+  const { geometry, material } = sectors[0];
+  const capacity = sectors.reduce(
+    (sum, sector) => sum + sector.instanceMatrix.count,
+    0,
+  );
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const colors = new THREE.InstancedBufferAttribute(
+    new Float32Array(capacity * 3),
+    3,
+  );
+  mesh.instanceColor = colors.setUsage(THREE.DynamicDrawUsage);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.boundingSphere = new THREE.Sphere();
+  const matrix = new THREE.Matrix4();
+  const sources = sectors.map((sector) => {
+    mesh.boundingSphere!.union(sector.boundingSphere!);
+    const bounds = Array.from(
+      { length: sector.instanceMatrix.count },
+      (_, i) => {
+        sector.getMatrixAt(i, matrix);
+        return geometry.boundingSphere!.clone().applyMatrix4(matrix);
+      },
+    );
+    return { sector, bounds };
+  });
+  const attributes = [mesh.instanceMatrix, colors];
+  const slots: THREE.Sphere[] = [];
+  function update(frustum: THREE.Frustum) {
+    let count = 0;
+    let changed = false;
+    for (const { sector, bounds } of sources) {
+      if (!frustum.intersectsSphere(sector.boundingSphere!)) continue;
+      for (let i = 0; i < sector.count; i++) {
+        const bound = bounds[i];
+        if (!frustum.intersectsSphere(bound)) continue;
+        if (slots[count] !== bound) {
+          mesh.instanceMatrix.copyAt(count, sector.instanceMatrix, i);
+          colors.copyAt(count, sector.instanceColor!, i);
+          slots[count] = bound;
+          changed = true;
+        }
+        count++;
+      }
+    }
+    mesh.visible = count > 0;
+    mesh.count = count;
+    if (!changed) return;
+    for (const attribute of attributes) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
+  }
+  return { mesh, update };
+}
+
 /**
  * Instanced campus trees. The far set loads after the base model; the near
  * set replaces nearby sectors when quality allows. Templates are merged per
@@ -43,6 +104,14 @@ export function createSceneTrees({
   onSettled: () => void;
 }) {
   let root: THREE.Group | null = null;
+  const layer = new THREE.Group();
+  const smooth = new THREE.Group();
+  smooth.name = 'vegetation-smooth';
+  smooth.userData.layer = 'vegetation';
+  smooth.visible = false;
+  const batches: ReturnType<typeof smoothBatch>[] = [];
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
   let nearReady = false;
   let nearFailed = false;
   let farFailed = false;
@@ -81,7 +150,8 @@ export function createSceneTrees({
         root = new THREE.Group();
         root.name = 'vegetation';
         root.userData.layer = 'vegetation';
-        scene.add(root);
+        layer.add(root, smooth);
+        scene.add(layer);
       }
       const parts: THREE.Mesh[] = [];
       g.scene.traverse((o) => {
@@ -143,6 +213,7 @@ export function createSceneTrees({
           if (!sectors.has(key)) sectors.set(key, []);
           sectors.get(key)!.push(row);
         }
+        const sources: THREE.InstancedMesh[] = [];
         for (const [sector, sectorRows] of sectors) {
           const { rows, priorityCount } = orderTreeGroup(sectorRows, priority);
           const inst = new THREE.InstancedMesh(geometry, material, rows.length);
@@ -180,9 +251,15 @@ export function createSceneTrees({
             -rows.reduce((sum, r) => sum + r[1], 0) / rows.length,
           );
           root.add(inst);
+          if (!near) sources.push(inst);
+        }
+        if (!near) {
+          const batch = smoothBatch(sources);
+          smooth.add(batch.mesh);
+          batches.push(batch);
         }
       }
-      freezeStaticTransforms(root);
+      freezeStaticTransforms(layer);
       disposeObject(g.scene);
       if (near) nearReady = true;
       // Materials and geometry are shared with the instanced meshes and disposed once during teardown.
@@ -222,7 +299,21 @@ export function createSceneTrees({
       farFailed = false;
     },
     setVisible(visible: boolean) {
-      if (root) root.visible = visible;
+      layer.visible = visible;
+    },
+    // Called before every draw, including export before the next animation tick.
+    prepare(camera: THREE.PerspectiveCamera, cull: boolean) {
+      if (!root) return;
+      smooth.visible = cull && !nearReady;
+      root.visible = !smooth.visible;
+      if (!smooth.visible || !layer.visible) return;
+      camera.updateMatrixWorld();
+      projection.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      );
+      frustum.setFromProjectionMatrix(projection.multiply(smooth.matrixWorld));
+      for (const batch of batches) batch.update(frustum);
     },
     /** Quality changes: instance density and whether near trees stay resident. */
     configure(density: number, near: boolean) {

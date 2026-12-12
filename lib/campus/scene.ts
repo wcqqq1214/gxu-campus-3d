@@ -203,12 +203,10 @@ export function createScene(
   });
   const syncEffects = () => effects.sync(profile.postprocessing, initialReady);
   function renderScene() {
+    const cull = modeSmooth && !renderer.shadowMap.enabled;
+    trees.prepare(camera, cull);
     if (!convexCulling) return drawScene();
-    convexCulling.render(
-      camera,
-      modeSmooth && !renderer.shadowMap.enabled,
-      drawScene,
-    );
+    convexCulling.render(camera, cull, drawScene);
   }
   function drawScene() {
     if (scene.fog instanceof THREE.Fog) {
