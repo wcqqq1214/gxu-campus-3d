@@ -1444,6 +1444,7 @@ fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
 grade_civil_platform(base)
 import campus_grading
+from biyun_bed import add_bed as add_biyun_bed
 from market_crossing import add_market_crossing
 from market_verge import close_market_ramp, trim_market_verge
 from residence_grade import apply as grade_residence
@@ -1453,6 +1454,7 @@ grade_east_gate(base)
 for surface in ('terrain', 'green'):
     campus_grading.grade(base[surface], surface)
 trim_market_verge(base['terrain'])
+add_biyun_bed(base['terrain'], C['grass'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
