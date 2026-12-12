@@ -11,6 +11,7 @@ import campus_road_cleanup
 import campus_road_repairs
 import campus_smoothing
 import campus_walk_finish
+import lakeside_bank
 import yucai_bedding
 
 
@@ -35,6 +36,8 @@ def finish(name, x, y, z):
         z = campus_banks.heights(name, x, y, z)
         if name == 'terrain':
             z = yucai_bedding.heights(x, y, z)
+            z = campus_banks.finish_verges(x, y, z)
+            return lakeside_bank.fit(x, y, z)
         return x, y, z
     surface = _surface(name)
     z = campus_smoothing.heights(surface, x, y, z)

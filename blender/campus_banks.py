@@ -45,6 +45,39 @@ def finish(name, x, y, z):
     return _adjust(x, y, z, 'campus_bank_finish.json')
 
 
+@cache
+def _verges():
+    regions = json.loads(Path(__file__).with_name('road_verges.json').read_text())
+    bounds = [region['bounds'] for region in regions.values()]
+    # Key all three coordinates at 0.1 mm to preserve stacked vertices.
+    levels = {
+        (east, north, height): target / 1_000_000
+        for region in regions.values()
+        for east, north, height, target in region['levels']
+    }
+    return bounds, levels
+
+
+def finish_verges(x, y, z):
+    """Return surveyed terrain heights in metres after Yucai bedding."""
+    bounds, levels = _verges()
+    local = np.zeros(x.shape, dtype=bool)
+    for west, south, east, north in bounds:
+        local |= (x > west) & (x < east) & (y > south) & (y < north)
+    indices = np.flatnonzero(local)
+    if not indices.size:
+        return z
+
+    points = np.column_stack((x[indices], y[indices], z[indices]))
+    # Match the survey's float32 grid before rounding to 0.1 mm in float64.
+    grid = points.astype(np.float32, copy=False)
+    keys = np.rint(grid.astype(np.float64) * 10_000).astype(np.int32)
+    result = z.copy()
+    for i, key in zip(indices, keys):
+        result[i] = levels.get(tuple(key), z[i])
+    return result
+
+
 def _adjust(x, y, z, filename):
     cells, rows = _survey(filename)
     keys = _cell(x, y)
