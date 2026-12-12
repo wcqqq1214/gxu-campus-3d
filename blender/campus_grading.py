@@ -49,6 +49,8 @@ def finish(name, x, y, z):
 
 
 def grade(mesh, name):
+    if name == 'terrain':
+        stations = {}
     for start in range(0, len(mesh.v), 100_000):
         x, y, z = np.asarray(mesh.v[start : start + 100_000], dtype=float).T
         if name in ('terrain', 'green'):
@@ -57,8 +59,12 @@ def grade(mesh, name):
         else:
             h = campus_road_repairs.heights(_surface(name), x, y, z)
         east, north, h = finish(name, x, y, h)
+        if name == 'terrain':
+            stations.update(lakeside_bank.fan_stations(start, east, north))
         for i in np.flatnonzero((east != x) | (north != y) | (h != z)):
             mesh.v[start + i] = (float(east[i]), float(north[i]), float(h[i]))
+    if name == 'terrain':
+        lakeside_bank.join_native_fan(mesh, stations)
 
 
 def grade_pavements(base):

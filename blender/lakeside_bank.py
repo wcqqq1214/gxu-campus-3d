@@ -52,3 +52,48 @@ def fit(x, y, z):
     for axis, values in zip(result, out.T):
         axis[local] = values
     return result
+
+
+def fan_stations(start, x, y):
+    """Collect every copy of the three native seam stations during grading."""
+    for label, (east, north) in (
+        ('west', _SURVEY['fan_native'][0][3:5]),
+        ('mid', _SURVEY['fan_native'][-1][3:5]),
+        ('east', (118.13967, 333.48486)),
+    ):
+        mask = (abs(x - east) < _ANCHOR_TOL) & (abs(y - north) < _ANCHOR_TOL)
+        for i in np.flatnonzero(mask):
+            yield start + int(i), label
+
+
+def join_native_fan(mesh, stations):
+    """Split the long side at the opposite bank's actual middle vertex."""
+    # Adjacent source triangles can have separate indices at the same point.
+    # Keep directed edges so the two new faces inherit the parent's winding.
+    matches = []
+    vertices = stations.keys()
+    for i, face in enumerate(mesh.f):
+        if len(face) != 3 or vertices.isdisjoint(face):
+            continue
+        for j, b in enumerate(face):
+            a = face[j - 1]
+            if a in stations and b in stations:
+                edge = stations[a], stations[b]
+                matches.append((edge, (i, a, b, face[j - 2])))
+
+    edges = dict(matches)
+    expected = {('east', 'west'), ('west', 'mid'), ('mid', 'east')}
+    if len(matches) != 3 or edges.keys() != expected:
+        raise ValueError(f'Unexpected lakeside terrain edges: {matches}')
+
+    i, east, west, tip = edges['east', 'west']
+    first, mid, _, _ = edges['mid', 'east']
+    second = edges['west', 'mid'][0]
+    mesh.f[i] = (tip, east, mid)
+    mesh.f.append((tip, mid, west))
+    mesh.m.append(mesh.m[i])
+    # The surveyed grass faces use EN/4, including the moved seam corners.
+    for index in (i, first, second, len(mesh.f) - 1):
+        mesh.face_uvs[index] = [
+            (mesh.v[k][0] / 4, mesh.v[k][1] / 4) for k in mesh.f[index]
+        ]
