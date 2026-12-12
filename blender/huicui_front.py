@@ -45,7 +45,18 @@ def dining_windows(north, yn, z, colors, detail):
     bays.extend((30.02 - 3.969 * i, 2.35) for i in range(8))
     bays.extend((-1.76 - 4.018 * i, 2.41) for i in range(8))
     bays.extend([(-35.09, 0.75), (-36.69, 0.75)])
-    north.box(0, yn + 0.012, z + 27.825, 83.63, 0.12, 6.55, c['huiLimestone'])
+    # Pale fascia and end returns frame a recessed, warmer row of piers.
+    for lo, hi in ((24.55, 25.20), (28.81, 31.1)):
+        north.box(
+            0, yn + 0.092, z + (hi + lo) / 2, 83.63, 0.20, hi - lo, c['huiLimestone']
+        )
+    for a, b in [(-41.815, -32.03), (35.15, 41.815)]:
+        north.box(
+            (a + b) / 2, yn + 0.022, z + 27.005, b - a, 0.105, 3.61, c['huiLimestone']
+        )
+    for left, right in zip(bays[:16], bays[1:17]):
+        a, b = right[0] + right[1] / 2 + 0.085, left[0] - left[1] / 2 - 0.085
+        north.box((a + b) / 2, yn + 0.052, z + 27.005, b - a, 0.12, 3.61, c['pink'])
     for x, w in bays:
         lo, hi = 25.23, 28.78
         h = hi - lo
@@ -64,6 +75,21 @@ def dining_windows(north, yn, z, colors, detail):
             north.box(x, yn + 0.148, z + v, w + 0.05, 0.065, 0.052, c['huiSash'])
         if detail and w > 1.8:
             north.box(x, yn + 0.144, z + (hi + lo) / 2, 0.051, 0.068, h, c['huiSash'])
+            for dx in (-w / 6, w / 6):
+                north.box(
+                    x + dx, yn + 0.15, z + 26.18, 0.046, 0.047, 1.87, c['huiSash']
+                )
+            north.box(x, yn + 0.157, z + 25.89, w, 0.047, 0.052, c['huiSash'])
+            for i in range(1, 12):
+                north.box(
+                    x + w * (i / 12 - 0.5),
+                    yn + 0.161,
+                    z + 25.55,
+                    0.026,
+                    0.036,
+                    0.59,
+                    c['huiAluminium'],
+                )
         if detail and x in (bays[0][0], bays[2][0], bays[7][0], bays[14][0]):
             # Bottom edge of the open awning sash tilts toward the lawn.
             a, b = x - w / 2 + 0.06, x - 0.03 if w > 1.8 else x + w / 2 - 0.06
@@ -82,7 +108,7 @@ def dining_windows(north, yn, z, colors, detail):
             for lo, hi in ((24.55, 25.22), (28.84, 31.10)):
                 north.box(
                     x,
-                    yn + 0.077,
+                    yn + 0.199,
                     z + (lo + hi) / 2,
                     0.016,
                     0.018,
@@ -90,7 +116,7 @@ def dining_windows(north, yn, z, colors, detail):
                     c['huiJoint'],
                 )
         for zz in (25.22, 28.83, 30.01):
-            north.box(0, yn + 0.078, z + zz, 83.61, 0.018, 0.017, c['huiJoint'])
+            north.box(0, yn + 0.200, z + zz, 83.61, 0.018, 0.017, c['huiJoint'])
 
 
 def hotel_lobby(yn, z, c, detail):
@@ -114,6 +140,16 @@ def hotel_lobby(yn, z, c, detail):
         width + 0.13,
         front - back + 0.13,
         0.07,
+        'huiAluminium',
+    )
+    box(0, front + 0.092, soffit + 0.025, width + 0.19, 0.19, 0.085, 'huiAluminium')
+    box(
+        0,
+        front + 0.084,
+        soffit + fascia + 0.032,
+        width + 0.21,
+        0.22,
+        0.10,
         'huiAluminium',
     )
     for x in (-4.32, 4.32):
@@ -169,6 +205,9 @@ def hotel_lobby(yn, z, c, detail):
         ]
         for a, b in zip(pts, pts[1:]):
             g.line(a, b, 0.057, c['white'], 6)
+    if detail:
+        for x in (-2.765, -3.37, -3.965):
+            box(x, front + 0.081, 6.05, 0.026, 0.053, 0.615, 'white')
     for text, x, level, w, h in [
         ('荟萃楼', -3.07, 6.05, 1.80, 0.61),
         ('HUI', -4.22, 6.25, 0.45, 0.18),
@@ -223,6 +262,16 @@ def hotel_lobby(yn, z, c, detail):
                     'huiAluminium',
                 )
             box(x, out + 0.05, 1.77, outer - inner, 0.02, 0.15, 'huiEtch')
+    if detail:
+        box(0, -3.32, 0.591, 7.06, 1.26, 0.022, 'huiPortal')
+        box(0, -3.82, 3.73, 0.22, 0.14, 0.107, 'huiPortal')
+        for x in (-3.02, 3.02):
+            for h in (1.15, 2.12):
+                box(x, -3.88, h, 0.045, 0.22, 0.045, 'huiAluminium')
+            box(x, -3.76, 1.635, 0.05, 0.049, 1.02, 'huiAluminium')
+        for x in (-4.32, 4.32):
+            for h, r in ((0.795, 0.555), (0.84, 0.526)):
+                g.cylinder(x, yn - 1.79, z + h, r, 0.048, c['huiGranite'], 28)
     box(0, -6.1, 0.55, 8.10, 4.15, 0.055, 'huiGranite')
     box(0, -6.1, 5.29, 8.10, 4.15, 0.10, 'huiLobbyLight')
     box(0, -7.92, 2.62, 7.27, 0.075, 4.13, 'huiTimber')
@@ -252,19 +301,19 @@ def hotel_lobby(yn, z, c, detail):
 
 def lobby_side_glazing(arcade, yn, z, c, detail):
     for side in (-1, 1):
-        x = side * 8.17
+        x = side * 7.36
         # The broad display windows extend to the sides of the portal beneath
         # one continuous metal transom. The planted troughs stand in front of them.
-        arcade.box(x, yn - 3.90, z + 3.80, 8.48, 0.085, 6.40, c['huiMirror'])
-        arcade.box(x, yn - 3.73, z + 5.68, 8.51, 0.25, 0.54, c['huiAluminium'])
+        arcade.box(x, yn - 3.90, z + 3.80, 6.60, 0.085, 6.40, c['huiMirror'])
+        arcade.box(x, yn - 3.73, z + 5.68, 6.79, 0.25, 0.54, c['huiAluminium'])
         if not detail:
             continue
-        for dx in (-4.21, -2.1, 0, 2.1, 4.21):
+        for dx in (-3.24, -1.62, 0, 1.62, 3.24):
             arcade.box(x + dx, yn - 3.82, z + 3.75, 0.022, 0.045, 6.3, c['huiSash'])
-        arcade.box(x, yn - 3.50, z + 0.78, 8.14, 0.48, 0.40, c['huiPortal'])
-        for i in range(34):
+        arcade.box(x, yn - 3.50, z + 0.78, 6.48, 0.48, 0.40, c['huiPortal'])
+        for i in range(28):
             v = i * 2.39996
-            stem = x - 3.85 + i * 0.233
+            stem = x - 3.14 + i * 0.233
             h = 0.86 + 0.52 * (1 + math.cos(v * 0.59))
             lean = 0.11 * math.sin(v)
             yy = yn - 3.48 + 0.105 * math.cos(v)

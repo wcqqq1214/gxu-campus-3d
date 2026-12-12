@@ -61,6 +61,29 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
         angle=math.pi / 2,
         divisions=3,
     )
+    # Pale projecting surround of the southeast door, visible in the 299° view.
+    for side in (-1, 1):
+        mesh.box(door_x + 0.30, glass_y + side * 1.38, z + 2.96, 0.68, 0.39, 4.96, trim)
+    mesh.box(door_x + 0.30, glass_y, z + 5.62, 0.68, 3.16, 0.38, trim)
+    mesh.box(door_x + 0.14, glass_y, z + 3.38, 0.11, 2.38, 0.12, colors['huiSash'])
+    mesh.box(
+        (west + door_x) / 2,
+        south + glass_width,
+        z + 4.05,
+        door_x - west,
+        0.16,
+        8.07,
+        trim,
+    )
+    mesh.box(
+        (west + door_x) / 2,
+        south + 0.09,
+        z + 4.05,
+        door_x - west,
+        0.16,
+        8.07,
+        colors['huiDiningGlass'],
+    )
     if detail:
         for offset in (-0.72, 0, 0.72):
             mesh.box(
@@ -192,3 +215,57 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
                 side = [(a[0], y, z - 0.12), (b[0], y, z - 0.12), b, a]
                 mesh.face(side if offset < 0 else side[::-1], trim)
     return mesh
+
+
+def arcade_stair(m, c, detail, front, start):
+    """Two visible straight runs behind the columns with an intermediate landing."""
+    trim, rail = c['huicuiTrim'], c['huiAluminium']
+    y = front - 2.62
+    width = 2.36
+    foot = start
+    level = 0.58
+    for n, landing in [(18, 1.66), (10, 3.95)]:
+        run = n * 0.318
+        top = level + n * 0.165
+        end = foot + run
+        # Sloped soffit under a stepped silhouette; keep the space beneath open.
+        for i in range(n):
+            h = level + (i + 1) * 0.165
+            m.box(foot + (i + 0.5) * 0.318, y, h - 0.13, 0.32, width, 0.26, trim)
+        for side in (-1, 1):
+            edge = y + side * width / 2
+            q = [
+                (foot, edge, level - 0.43),
+                (end, edge, top - 0.43),
+                (end, edge, top),
+                (foot, edge, level),
+            ]
+            m.face(q if side < 0 else q[::-1], trim)
+            m.face(
+                [
+                    (foot, edge, level - 0.43),
+                    (end, edge, top - 0.43),
+                    (end, y, top - 0.43),
+                    (foot, y, level - 0.43),
+                ][::side],
+                trim,
+            )
+            for dist in [run * i / 4 for i in range(5)]:
+                h = level + (top - level) * dist / run
+                m.box(foot + dist, edge, h + 0.53, 0.047, 0.054, 1.12, rail)
+            for dz in (0.24, 0.40, 0.56, 0.72, 0.88, 1.05) if detail else (0.52, 1.05):
+                m.line((foot, edge, level + dz), (end, edge, top + dz), 0.026, rail, 5)
+                m.box(end + landing / 2, edge, top + dz, landing, 0.052, 0.052, rail)
+            for i in range(1, round(landing) + 1):
+                m.box(
+                    end + i * landing / round(landing),
+                    edge,
+                    top + 0.52,
+                    0.054,
+                    0.054,
+                    1.07,
+                    rail,
+                )
+        m.box(end + landing / 2, y, top - 0.23, landing, width, 0.46, trim)
+        m.box(end + 0.11, y, top / 2, 0.22, width - 0.12, top, trim)
+        foot, level = end + landing, top
