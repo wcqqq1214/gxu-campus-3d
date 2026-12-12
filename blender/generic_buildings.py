@@ -956,22 +956,17 @@ COLLEGE_CUSTOM_EDGES = {
     MECHANICAL_ID: {5, 6},
     CHEMICAL_ID: {2, 3, 5, 7, 8, 9, 10, 11, 13},
     TRAINING_ID: {0, 1, 2, 3},
-    FOOD_ID: {3, 4, 5, 6, 7, 8, 9, 10, 12},
+    FOOD_ID: set(range(14)),
     ELECTRICAL_ID: {1},
     LIGHTNING: {3},
     RESEARCH_WING: {2, 3, 4},
-    INORGANIC: {9, 11},
-    FOOD_ANNEX: {3, 4, 5, 6},
     ELECTRIC_CENTER: {*range(11), 16, 17},
     ENVIRONMENT: {1, 3},
 }
 COLLEGE_LEVELS = {
     RESEARCH_WING: (8, 30.5),
-    FOOD_ANNEX: (4, 14.8),
     ENVIRONMENT: (7, 25.1),
     ELECTRIC_CENTER: (6, 21.2),
-    FOOD_ID: (6, 20.6),
-    INORGANIC: (6, 23.45),
     CHEMICAL_ID: (5, 17.3),
 }
 
@@ -1113,7 +1108,7 @@ def ordinary_building(b, z, C, detail):
     college = builder is not None or b['id'] == TRAINING_ID
     if builder:
         m = builder(b, z, C, detail)
-        if b['id'] == ENERGY:
+        if b['id'] in (ENERGY, INORGANIC, FOOD_ANNEX):
             return m
     else:
         m = shared_form(b, z, C, detail, entrance_mesh=entrance, shaw_entry=shaw_entry)
@@ -1235,8 +1230,6 @@ def ordinary_building(b, z, C, detail):
                 levels, h = 6, 22.2
             if b['id'] == CHEMICAL_ID and edge in (0, 1):
                 levels, h = 6, 19.4
-            if b['id'] == FOOD_ID and edge in (1, 2):
-                levels, h = 6, 19.1
             if b['id'] == LIGHTNING:
                 levels, h = 3, 11.6
         if length < 2:
@@ -1309,12 +1302,6 @@ def ordinary_building(b, z, C, detail):
                         and SOUTH_LIGHT_BAY[0] - 1.2 < y < SOUTH_LIGHT_BAY[1] + 1.2
                     )
                 ):
-                    continue
-                if b['id'] == INORGANIC and edge == 5 and -551.0 < x < -533.18:
-                    continue
-                if b['id'] == FOOD_ID and edge == 0 and x > -607.03 and level >= 5:
-                    continue
-                if b['id'] == FOOD_ANNEX and x > -598.87 and level >= 2:
                     continue
                 if college and b['id'] == MECHANICAL_ID:
                     if (x >= -261.35 and level >= 5) or (edge in (3, 4) and level > 0):
