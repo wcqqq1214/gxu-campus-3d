@@ -626,6 +626,8 @@ def prepare():
             if surf['id'] == f['id']:
                 surf['waterLevel'] = round(level - baseline, 2)
     for b in buildings:
+        if not b['insideCampus']:
+            continue
         p = unary_union([Polygon(poly[0], poly[1:]) for poly in b['polygons']])
         grading.append((p.buffer(4), sample(*b['center']), 18))
     # Flatten all interpolation corners beneath each entire playing ground. A halo
@@ -665,6 +667,7 @@ def prepare():
             shape(f['geometry'])
             for f in features
             if f['properties']['kind'] == 'buildings'
+            and f['properties']['insideCampus']
         ]
     )
     bg = transform(project, bg).buffer(5)

@@ -80,6 +80,8 @@ def ground_masks(data):
         for layer in layers:
             add('roads', layer['id'], surface_shape(layer))
     for building in data['buildings']:
+        if not building.get('insideCampus', True):
+            continue
         for index, rings in enumerate(building['polygons']):
             add('buildings', f'{building["id"]}:{index}', Polygon(rings[0], rings[1:]))
         tower = building.get('form', {}).get('stairTower')

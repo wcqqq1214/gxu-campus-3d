@@ -181,8 +181,10 @@ function CampusMap() {
       fetchJson<Landmark[]>(asset('data/landmarks.json'), lifetime.signal),
       import('@/lib/campus/scene'),
     ])
-      .then(([bs, ls, { createScene }]) => {
+      .then(([catalogue, ls, { createScene }]) => {
         if (!active || !host.current) return;
+        // Development serves the complete survey, including off-campus records.
+        const bs = catalogue.filter((building) => building.insideCampus);
         setBuildings(bs);
         setLandmarks(ls);
         let c: SceneController;

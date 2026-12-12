@@ -1,7 +1,6 @@
 import {
   Building2,
   Dumbbell,
-  Layers3,
   Navigation,
   RectangleEllipsis,
   Scan,
@@ -21,7 +20,6 @@ const LAYER_ITEMS: [LayerKey, MessageKey, typeof Building2][] = [
   ['roads', '道路与桥梁', Navigation],
   ['water', '水面', Waves],
   ['sports', '运动场地', Dumbbell],
-  ['context', '周边建筑', Layers3],
 ];
 
 export function CampusLayerSettings({

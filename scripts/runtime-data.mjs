@@ -29,15 +29,17 @@ const roundCentimetres = (value) =>
     : Math.round(value * 100) / 100;
 
 export function runtimeBuildings(buildings) {
-  return buildings.map((building) => {
-    const record = {};
-    for (const field of RUNTIME_BUILDING_FIELDS) {
-      if (!(field in building)) continue;
-      record[field] =
-        field === 'polygons'
-          ? roundCentimetres(building.polygons)
-          : building[field];
-    }
-    return record;
-  });
+  return buildings
+    .filter((building) => building.insideCampus)
+    .map((building) => {
+      const record = {};
+      for (const field of RUNTIME_BUILDING_FIELDS) {
+        if (!(field in building)) continue;
+        record[field] =
+          field === 'polygons'
+            ? roundCentimetres(building.polygons)
+            : building[field];
+      }
+      return record;
+    });
 }

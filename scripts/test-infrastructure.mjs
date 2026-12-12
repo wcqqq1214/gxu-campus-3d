@@ -14,7 +14,7 @@ const data = await read('infrastructure.json');
 const campusRoads = await read('campus-roads.json');
 const geo = await read('geography.geojson');
 const landmarks = await read('landmarks.json');
-const buildings = await read('buildings.json');
+const buildings = (await read('buildings.json')).filter((b) => b.insideCampus);
 const terrain = await read('terrain.json');
 const sources = await read('sources.json');
 const ids = ['chongzuo-bridge', 'bocui-bridge', 'huixian-bridge'];

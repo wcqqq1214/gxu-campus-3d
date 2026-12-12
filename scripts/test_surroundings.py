@@ -40,6 +40,7 @@ class SurroundingsTest(unittest.TestCase):
             [
                 Polygon(p[0], p[1:])
                 for b in read('buildings.json')
+                if b['insideCampus']
                 for p in b['polygons']
             ]
         )

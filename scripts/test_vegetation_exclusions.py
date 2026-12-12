@@ -43,6 +43,20 @@ def context():
 
 
 class FinalVegetationTests(unittest.TestCase):
+    def test_off_campus_buildings_do_not_reserve_ground(self):
+        data = context()
+        data['buildings'] = [
+            {
+                'id': 'outside',
+                'insideCampus': False,
+                'polygons': [[list(box(0, 0, 10, 10).exterior.coords)]],
+            }
+        ]
+        rows = [[5, 5, 9, 0]]
+        kept, report = final_ground_exclusions(rows, data)
+        self.assertEqual(kept, rows)
+        self.assertNotIn('buildings', report['maskCounts'])
+
     def test_external_portico_platform_excludes_centres_but_preserves_nearby_shade(
         self,
     ):

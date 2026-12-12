@@ -9,7 +9,6 @@ export const englishMessages = {
   树木: 'Trees',
   道路与桥梁: 'Roads and bridges',
   运动场地: 'Sports facilities',
-  周边建筑: 'Nearby buildings',
   黄昏: 'Evening',
   自动: 'Auto',
   精细: 'High',

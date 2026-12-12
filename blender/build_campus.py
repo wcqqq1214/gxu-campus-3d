@@ -68,10 +68,12 @@ def chunk_key(b):
     return grid_chunk(*b['center'])
 
 
-buildings = json.loads((DATA / 'buildings.json').read_text())
+# Keep the complete survey for preparation fingerprints and catalogue writeback.
+survey_buildings = json.loads((DATA / 'buildings.json').read_text())
+buildings = [b for b in survey_buildings if b['insideCampus']]
 zoneids = {}
 for b in buildings:
-    if b['insideCampus'] and not b['landmark']:
+    if not b['landmark']:
         b['chunk'] = chunk_key(b)
         zoneids.setdefault(b['chunk'], []).append(b['id'])
 if BASE_ONLY:
@@ -175,7 +177,7 @@ shore_context = {
     'surroundings': surroundings,
     'sites': sites,
     'infrastructure': infrastructure,
-    'buildings': [[b['id'], b['polygons']] for b in buildings],
+    'buildings': [[b['id'], b['polygons']] for b in survey_buildings],
 }
 if (
     shores['contextRevision']
@@ -630,7 +632,7 @@ def generic(b, detail):
     return building_mesh(b, z, C, detail)
 
 
-base = {k: Mesh() for k in ['terrain', 'roads', 'water', 'green', 'sports', 'context']}
+base = {k: Mesh() for k in ['terrain', 'roads', 'water', 'green', 'sports']}
 from east_north_fields import site_meshes as east_field_meshes
 from north_campus import site_models
 
@@ -983,15 +985,7 @@ hospital_elevation = hospital_ground(base['terrain'], hospital['modelBounds'])
 for index, b in enumerate(buildings):
     z = building_elevation(b)
     b['elevation'] = round(z, 2)
-    zone = (
-        'context'
-        if not b['insideCampus']
-        else 'north'
-        if b['center'][1] > 200
-        else 'west'
-        if b['center'][0] < 0
-        else 'east'
-    )
+    zone = 'north' if b['center'][1] > 200 else 'west' if b['center'][0] < 0 else 'east'
     b['zone'] = zone
     if b['landmark']:
         l = next(l for l in landmarks if l['id'] == b['landmark'])
@@ -1014,16 +1008,6 @@ for index, b in enumerate(buildings):
                 compact_source(obj)
         l['elevation'] = round(z, 2)
         l['zone'] = zone
-    elif zone == 'context':
-        low = generic(b, False)
-        base['context'].extend(low)
-        tree_obstacles.append((b['id'], 'base', low))
-        if not BASE_ONLY:
-            obj = low.object(
-                b['name'], SOURCE, {'featureId': b['id'], 'layer': 'context'}
-            )
-            if 'form' in b:
-                compact_form_source(obj)
     else:
         key = b['chunk']
         if key not in near:
@@ -1524,7 +1508,7 @@ for k, m in base.items():
         and not k.startswith(('landmark', 'sports-', 'basketball-', 'north-campus-'))
         and k not in near
         and k not in infra_near
-        and k not in ('context', 'sports')
+        and k != 'sports'
     ):
         props = {
             'layer': 'water'
@@ -1843,8 +1827,12 @@ for o in low_templates:
     mesh = o.data
     bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.meshes.remove(mesh)
+# Fresh surveys still need a ground elevation for every catalogue record.
+for b in survey_buildings:
+    if not b['insideCampus'] and 'elevation' not in b:
+        b['elevation'] = round(elevation(*b['center']), 2)
 (DATA / 'buildings.json').write_text(
-    json.dumps(buildings, ensure_ascii=False, separators=(',', ':'))
+    json.dumps(survey_buildings, ensure_ascii=False, separators=(',', ':'))
 )
 (DATA / 'landmarks.json').write_text(
     json.dumps(landmarks, ensure_ascii=False, separators=(',', ':'))

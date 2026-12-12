@@ -304,7 +304,7 @@ def main():
     work = target / 'work'
     read = lambda key: json.loads((data / (key + '.json')).read_text())
     manifest = read('models')
-    buildings = {b['id']: b for b in read('buildings')}
+    buildings = {b['id']: b for b in read('buildings') if b['insideCampus']}
     places = {l['id']: l for l in read('landmarks')}
     terrain = make_elevation(read('terrain'))
     civil_grade = load_grade(ROOT)

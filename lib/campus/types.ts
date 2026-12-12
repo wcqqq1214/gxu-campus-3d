@@ -7,7 +7,6 @@ export type LayerKey =
   | 'boundary'
   | 'water'
   | 'sports'
-  | 'context'
   | 'labels';
 export type SelectionOrigin = 'manual' | 'tour' | 'restore';
 export type Quality = 'auto' | 'fine' | 'smooth';
@@ -152,7 +151,6 @@ export const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   boundary: true,
   water: true,
   sports: true,
-  context: true,
   labels: true,
 };
 export const CATEGORY_NAMES: Record<Category, MessageKey> = {

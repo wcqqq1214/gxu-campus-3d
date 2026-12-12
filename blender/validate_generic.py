@@ -49,7 +49,8 @@ from west_dorms import FINISHES
 
 def ordinary(b):
     return (
-        not b['landmark']
+        b['insideCampus']
+        and not b['landmark']
         and not b.get('customModel')
         and b['id'] != 'way/948683815'
         and b['tags'].get('memorial') != 'column'
@@ -823,6 +824,9 @@ def check_authored_surface(building_id, points, trees, tolerance):
 
 def check_editable_source(bs, authored, zones, report):
     bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
+    assert not any(o.get('layer') == 'context' for o in bpy.context.scene.objects), (
+        'Unexpected editable off-campus buildings'
+    )
     objects = {
         o.get('featureId'): o
         for o in bpy.context.scene.objects
@@ -850,7 +854,7 @@ def check_editable_source(bs, authored, zones, report):
             z = east_gate_grade.BUILDING_DATUM[b['id']]
         else:
             z = elevation(*b['center']) if in_neighbour_chunk else b['elevation']
-        expected = building_mesh(b, z, C, b['insideCampus'])
+        expected = building_mesh(b, z, C, True)
         component_tolerance = 0.001 if in_neighbour_chunk else 0.011
         if b['id'] in authored:
             probes = check_authored_source(o, expected, b['id'], component_tolerance)
@@ -961,20 +965,17 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
     for o in bpy.context.scene.objects:
         if o.type == 'MESH':
             objects.setdefault(root_name(o), []).append(o)
-    keys = {by_building[b['id']] if b['insideCampus'] else 'context' for b in bs}
+    assert 'context' not in objects, 'Unexpected off-campus buildings in base.glb'
+    keys = {by_building[b['id']] for b in bs}
     trees = {key: [mesh_tree(o) for o in objects[key]] for key in keys}
-    neighbour_keys = {
-        by_building[b['id']] if b['insideCampus'] else 'context'
-        for b in bs
-        if b['id'] in facades
-    }
+    neighbour_keys = {by_building[b['id']] for b in bs if b['id'] in facades}
     facade_trees = {key: vertex_tree(objects[key]) for key in neighbour_keys}
     report['base'] = []
     for b in bs:
-        key = by_building[b['id']] if b['insideCampus'] else 'context'
+        key = by_building[b['id']]
         check_building(b, key, 'base', trees[key], facade_trees.get(key))
     report['near'] = []
-    for chunk in sorted({by_building[b['id']] for b in bs if b['insideCampus']}):
+    for chunk in sorted(keys):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(
             filepath=str(ROOT / 'public' / by_chunk[chunk]['url'])
@@ -1014,7 +1015,6 @@ def main():
             if b['id'] in RESIDENCE_IDS
             else b.get('chunk')
             for b in bs
-            if b['insideCampus']
         }
     else:
         zones = json.loads((ROOT / 'public/data/models.json').read_text())['zones']
@@ -1030,17 +1030,16 @@ def main():
             RESIDENCE_IDS - catalogue_ids,
         )
         for b in bs:
-            if b['insideCampus']:
-                assert by_building[b['id']] == b['chunk'], (
-                    b['id'],
-                    'wrong catalogue chunk',
+            assert by_building[b['id']] == b['chunk'], (
+                b['id'],
+                'wrong catalogue chunk',
+            )
+            if b['id'] in RESIDENCE_IDS:
+                key = residence_chunk_id(b['id'])
+                assert by_chunk[key]['featureIds'] == [b['id']], (
+                    key,
+                    'residence must replace its own base mesh',
                 )
-                if b['id'] in RESIDENCE_IDS:
-                    key = residence_chunk_id(b['id'])
-                    assert by_chunk[key]['featureIds'] == [b['id']], (
-                        key,
-                        'residence must replace its own base mesh',
-                    )
     if chunk:
         bs = [b for b in bs if by_building.get(b['id']) == chunk]
         assert bs, ('Unknown or empty ordinary building chunk', chunk)

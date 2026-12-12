@@ -729,6 +729,7 @@ export function createScene(
         const layer = classify(child);
         child.visible =
           layer !== 'navigation' &&
+          layer !== 'context' &&
           (layers[layer as LayerKey] ?? true) &&
           !details.loaded.get(child.name)?.visible;
       }

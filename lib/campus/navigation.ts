@@ -116,7 +116,9 @@ export function navigableBuildings(
   const ids = new Set(landmarks.map((place) => place.id));
   return buildings.filter(
     (building): building is Building & { landmark: string } =>
-      building.landmark !== null && ids.has(building.landmark),
+      building.insideCampus &&
+      building.landmark !== null &&
+      ids.has(building.landmark),
   );
 }
 
