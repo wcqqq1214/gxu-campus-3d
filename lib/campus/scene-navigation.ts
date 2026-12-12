@@ -32,6 +32,8 @@ const STEP_MS = 180;
 // Yaw turns the view about the current pivot: one eased step, then 60°/s held.
 const YAW_STEP = Math.PI / 12;
 const YAW_RATE = Math.PI / 3;
+// OrbitControls can move up to 1 mm between change events (squared EPS = 1e-6).
+const ORBIT_CHANGE_DISTANCE = 0.001;
 const UP = new Vector3(0, 1, 0);
 
 /** 按住推进：按下先走一步缓动，按住转连续，松开只停连续。 */
@@ -333,6 +335,30 @@ export function bindMapNavigation(
             travel.normalize(),
             safeTravel(start, travel, length, terrain),
           );
+    } else if (position.y > previousEye.y && target.equals(panOrigin)) {
+      const travel = position.clone().sub(previousEye);
+      travel.y += ORBIT_CHANGE_DISTANCE;
+      const length = travel.length();
+      const hit = terrain.ceilingDistance(
+        previousEye,
+        travel.normalize(),
+        length,
+      );
+      if (hit <= length) {
+        // Flush pending pitch at the contact angle without advancing yaw or shrinking the orbit.
+        const y =
+          previousEye.y + Math.max(0, hit * travel.y - ORBIT_CHANGE_DISTANCE);
+        const { minPolarAngle, minAzimuthAngle, maxAzimuthAngle } = controls;
+        controls.minPolarAngle = Math.acos((y - target.y) / previousRadius);
+        controls.minAzimuthAngle = controls.maxAzimuthAngle =
+          controls.getAzimuthalAngle();
+        stopDragInertia();
+        Object.assign(controls, {
+          minPolarAngle,
+          minAzimuthAngle,
+          maxAzimuthAngle,
+        });
+      }
     }
     liftAboveGround(position, terrain, target, previousEye.y);
     recordDragPose();

@@ -16,6 +16,7 @@ export interface NavigationGround {
   heightAt(x: number, z: number, eyeY?: number): number;
   /** First entry into the ground, measured in world metres along a unit ray. */
   hitDistance(origin: Vector3, direction: Vector3, limit: number): number;
+  ceilingDistance(origin: Vector3, direction: Vector3, limit: number): number;
   obstructionDistance(
     origin: Vector3,
     direction: Vector3,
@@ -94,6 +95,21 @@ export function createNavigationGround(floorY: number) {
     // A deck alone is still ground. Only a real lower hit allows passage below.
     return nearest === fallback ? Math.min(nearest, overhead) : nearest;
   }
+  function firstCeiling(limit: number) {
+    let nearest = Infinity;
+    for (const surface of overpasses) {
+      if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
+      ray.copy(path).applyMatrix4(surface.inverse);
+      const hit = treeFor(surface).raycastFirst(ray, BackSide);
+      if (!hit) continue;
+      const d = point
+        .copy(hit.point)
+        .applyMatrix4(surface.world)
+        .distanceTo(path.origin);
+      if (d <= limit) nearest = Math.min(nearest, d);
+    }
+    return nearest;
+  }
   // Open terrain edges (cuts and the campus perimeter) can sit entirely above
   // a ray. Also intersect their vertical projections up to the first face hit.
   function obstructionDistance(
@@ -107,17 +123,7 @@ export function createNavigationGround(floorY: number) {
     // A rising eye can cross a deck while the foot stays below it.
     if (overpasses.length && direction.y > 0 && clearance > 0) {
       path.origin.y += clearance;
-      for (const surface of overpasses) {
-        if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
-        ray.copy(path).applyMatrix4(surface.inverse);
-        const hit = treeFor(surface).raycastFirst(ray, BackSide);
-        if (!hit) continue;
-        const d = point
-          .copy(hit.point)
-          .applyMatrix4(surface.world)
-          .distanceTo(path.origin);
-        if (d <= limit) nearest = Math.min(nearest, d);
-      }
+      nearest = Math.min(nearest, firstCeiling(Math.min(nearest, limit)));
       path.origin.copy(origin);
     }
     if (Math.hypot(direction.x, direction.z) < 1e-10) return nearest;
@@ -169,6 +175,10 @@ export function createNavigationGround(floorY: number) {
     return nearest;
   }
   return {
+    ceilingDistance(origin: Vector3, direction: Vector3, limit: number) {
+      path.set(origin, direction);
+      return firstCeiling(limit);
+    },
     obstructionDistance,
     attach(root: Object3D) {
       surfaces.length = 0;
