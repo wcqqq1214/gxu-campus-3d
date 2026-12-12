@@ -6,9 +6,10 @@ from copy import deepcopy
 import numpy as np
 
 from campus_draco import decode
+from campus_draco import encode as encode_mesh
 from college_chunk_budget import view_bytes
 from preserve_glb_geometry import mesh_nodes_by_name
-from terrain_budget import DRACO, connectivity_encoder, triangle_digest
+from terrain_budget import DRACO, connectivity_encoder, corner_rows, triangle_digest
 
 GROUND = {
     'roads',
@@ -27,6 +28,7 @@ GROUND = {
     'site-south-gate-junction-pavement',
 }
 GROUND_PREFIXES = ('navigation-', 'site-mainwalk-', 'site-west-walk-', 'site-road-')
+WEST_WALK = 'navigation-west-walk-'
 
 
 def _candidates(doc):
@@ -37,11 +39,16 @@ def _candidates(doc):
             continue
         if uses[node['mesh']] != 1:
             continue
+        walk = name.startswith(WEST_WALK)
+        if walk and node.get('extras', {}).get('layer') != 'navigation':
+            continue
+        minimum = 0 if walk else 32 * 1024
         for part in doc['meshes'][node['mesh']]['primitives']:
             ext = part.get('extensions', {}).get(DRACO)
             if (
                 not ext
-                or doc['bufferViews'][ext['bufferView']]['byteLength'] < 32 * 1024
+                or doc['bufferViews'][ext['bufferView']]['byteLength'] < minimum
+                or (walk and 'TEXCOORD_0' in part['attributes'])
                 or part.get('mode', 4) != 4
                 or 'indices' not in part
                 or part.get('targets')
@@ -104,16 +111,32 @@ def compact_ground(doc, binary):
     with connectivity_encoder() as encode:
         for name, part in candidates:
             original = view_bytes(doc, binary, part)
-            encoded = encode(original)
+            ext = part['extensions'][DRACO]
+            ids = ext['attributes']
+            walk = name.startswith(WEST_WALK)
+            if walk:
+                # Preserve the last decoded coordinates, including signed zero.
+                before, faces = decode(original, {'POSITION': ids['POSITION']})
+                points, inverse = np.unique(
+                    corner_rows(before), axis=0, return_inverse=True
+                )
+                encoded, ids, _, _ = encode_mesh(
+                    {'POSITION': points.view(np.float32)}, inverse.ravel()[faces], pos=0
+                )
+            else:
+                encoded = encode(original)
             if len(encoded) >= len(original):
                 continue
-            ids = part['extensions'][DRACO]['attributes']
-            before, faces = decode(original, ids)
+            if not walk:
+                before, faces = decode(original, ids)
             after, new_faces = decode(encoded, ids)
             if faces.shape != new_faces.shape or triangle_digest(
                 before, faces
             ) != triangle_digest(after, new_faces):
                 continue
+            if walk:
+                del part['attributes']['NORMAL']
+                ext['attributes'] = ids
             _replace(doc, binary, part, encoded, after, new_faces)
             changed.add(name)
     if changed:

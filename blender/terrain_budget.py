@@ -16,6 +16,8 @@ DRACO = 'KHR_draco_mesh_compression'
 
 def corner_rows(attributes):
     # Compare the bits of every float32 component, including signed zero.
+    if attributes.keys() == {'POSITION'}:
+        return attributes['POSITION'].view(np.uint32)
     columns = [attributes['POSITION'], attributes['NORMAL']]
     if 'TEXCOORD_0' in attributes:
         columns.append(attributes['TEXCOORD_0'])
