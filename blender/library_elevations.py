@@ -754,6 +754,31 @@ def end_door(a, b, length, angle, nx, ny, z, C, detail):
             C['libraryTrim'],
             angle,
         )
+    if nx > 0.99:
+        # E-road shows warm double doors in a dark recess and a thin
+        # stepped soffit. Keep the existing canopy and doorway stations.
+        for sign in (-1, 1):
+
+            def jamb(t, out, h, width, depth, height, mat):
+                m.box(
+                    x + sign * t * dx + nx * out,
+                    y + sign * t * dy + ny * out,
+                    z + h,
+                    width,
+                    depth,
+                    height,
+                    C[mat],
+                    angle,
+                )
+
+            jamb(0.455, 0.585, 1.43, 0.884, 0.097, 2.57, 'wood')
+            jamb(0.961, 0.53, 1.65, 0.115, 0.34, 3.16, 'libraryLimestone')
+            jamb(0.102, 0.683, 1.45, 0.046, 0.13, 0.51, 'metal')
+            jamb(2.87, 1.01, 3.89, 0.25, 1.98, 0.27, 'libraryStone')
+            if detail:
+                jamb(0.445, 0.642, 1.46, 0.032, 0.03, 2.43, 'libraryMullion')
+        block(0.59, 2.75, 1.84, 0.17, 0.105, C['libraryMullion'])
+        block(1.22, 3.98, 7.19, 1.61, 0.093, C['libraryLimestone'])
     return m
 
 
