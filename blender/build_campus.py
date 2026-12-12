@@ -1405,6 +1405,7 @@ grade_library_south_terrain(base, C)
 finalize_south_road(base, C)
 
 from physics_block_grade import apply as grade_physics_block
+from road_surface_grade import fair_roads
 from terrain_building_contacts import apply_window_grades
 from terrain_dry_plats import grade_dry_plats
 from terrain_east_sites import apply as grade_east_sites
@@ -1434,6 +1435,7 @@ base['terrain'] = grade_physics_verges(base['terrain'], C['grass'])
 fair_pond_banks(base['terrain'], base['roads'])
 grade_physics_block(base, C)
 grade_dry_plats(base['terrain'])
+fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)

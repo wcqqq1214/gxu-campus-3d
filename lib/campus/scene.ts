@@ -1045,9 +1045,10 @@ export function createScene(
     }
     if (dirty || moving || tween) {
       cameraChanged = true;
-      // A 1 m near plane wastes depth precision at campus-wide altitude,
-      // causing thin road/terrain surfaces to flicker in the overview.
-      const near = Math.max(1, Math.min(100, (camera.position.y - 50) * 0.01));
+      // Campus meshes reach 105 m. A third of the clearance above 120 m
+      // resolves thin finishes while keeping labels beyond twice the near
+      // distance (NDC z >= 0), even at the edge of the shifted 41° view.
+      const near = Math.max(1, (camera.position.y - 120) / 3);
       if (camera.near !== near) {
         camera.near = near;
         camera.updateProjectionMatrix();
