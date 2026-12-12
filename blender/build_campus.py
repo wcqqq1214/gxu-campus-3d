@@ -1374,7 +1374,7 @@ if not BASE_ONLY:
     base['sports-west-courts'].object(
         '西运动场网球与排球场', GROUND, {'layer': 'sports'}
     )
-from mainwalk import add_mainwalks
+from mainwalk import add_mainwalks, seat_graded_walks
 from west_market_sidewalk import apply as add_west_market_sidewalk
 from yucai_sidewalks import add_yucai_sidewalks
 
@@ -1436,6 +1436,7 @@ grade_physics_block(base, C)
 grade_dry_plats(base['terrain'])
 conform_native_terrain(base['terrain'])
 sync_tree_contacts(previous_surface)
+seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
 
 # The water mesh is final here, which the planar no-tree masks cannot see.
@@ -1480,6 +1481,9 @@ from west_walk_connections import add_west_walk_connections, walk_layer
 
 refine_south_gate_access(base, C)
 align_south_gate_axis(base, C)
+# The gate axis can consume both remaining way/685682495 strips.
+if not base['site-mainwalk--1--3'].f:
+    del base['site-mainwalk--1--3']
 refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 
@@ -1707,9 +1711,7 @@ def export(name, groups):
                         obj, precise, base_chunk=obj.get('landmark') == 'east-gate'
                     )
                     path.write_bytes(
-                        splice_nodes(
-                            path.read_bytes(), precise.read_bytes(), {key}
-                        )
+                        splice_nodes(path.read_bytes(), precise.read_bytes(), {key})
                     )
         from liangfeng_water_export import join_exported_lakes
         from terrain_export import replace_precise_terrain
