@@ -21,6 +21,7 @@ import east_gate_grade
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
 from campus_offices import IDS as OFFICE_IDS
+from campus_teaching import DINING
 from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
 from civil_bld_refinements import CIVIL, fit_west_link
@@ -1166,8 +1167,8 @@ def main():
             mesh = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(mesh)
-        # Dining facilities must not get the residential balcony extension.
-        if b['form']['archetype'] == 'canteen' and b['id'] != CANTEEN_ID:
+        # Only template facades use the archetype to switch on balconies.
+        if b['form']['archetype'] == 'canteen' and b['id'] not in (CANTEEN_ID, DINING):
             residential = {**b, 'form': {**b['form'], 'archetype': 'dormitory'}}
             assert len(high.v) < len(
                 building_mesh(residential, b['elevation'], C, True).v

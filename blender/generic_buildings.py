@@ -3,6 +3,9 @@
 import hashlib
 import math
 
+import campus_neighbourhoods
+import campus_residences
+import campus_teaching
 import college_facades as colleges
 from attached_gallery import add_attached_gallery
 from attached_portico import add_attached_portico
@@ -873,13 +876,20 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                 C['stone'],
                 theta,
             )
+            # Carry the lower tread down to the playing-field bank and the
+            # lower apron of the adjoining service wing.
+            extension = {
+                'way/1076517242': 3.2,
+                'way/1544361463': 0.45,
+                'way/880669502': 0.10,
+            }.get(b['id'], 0)
             entrance.box(
                 x + nx * 0.9,
                 y + ny * 0.9,
-                z + 0.035,
+                z + 0.035 - extension / 2,
                 width + 1.6,
                 2,
-                0.08,
+                0.08 + extension,
                 C['stone'],
                 theta,
             )
@@ -968,6 +978,13 @@ COLLEGE_LEVELS = {
     ENVIRONMENT: (7, 25.1),
     ELECTRIC_CENTER: (6, 21.2),
     CHEMICAL_ID: (5, 17.3),
+}
+
+
+INFILL = {
+    fid: module
+    for module in (campus_teaching, campus_residences, campus_neighbourhoods)
+    for fid in module.IDS
 }
 
 
@@ -1191,7 +1208,10 @@ def ordinary_building(b, z, C, detail):
     )
     from west_homes import add_front as west_home_front
 
+    infill = INFILL.get(b['id'])
     for edge, facade in enumerate(facade_segments(b)):
+        if infill and infill.facade(b, edge, facade, z, C, detail, windows):
+            continue
         if b['id'] in (colleges.LAB, colleges.HALL) or (
             facade.get('ring', 0) == 0
             and facade.get('edge', edge) in colleges.PHOTO_EDGES.get(b['id'], ())
@@ -1554,4 +1574,6 @@ def ordinary_building(b, z, C, detail):
         m.add_part('东南横带、分格窗与南侧门', side_walls(b, z, C, detail))
     if b['id'] in colleges.BUILDERS:
         m.add_part('05_学院外观', colleges.BUILDERS[b['id']](b, z, C, detail))
+    if infill:
+        m.add_part('入口和屋面细部', infill.finish_building(b, z, C, detail))
     return m
