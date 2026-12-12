@@ -67,18 +67,9 @@ def huicui(b, z, C, detail=True):
     m.add_part('七楼北立面 · 石材窗框与外开扇', dining)
     m.add_part('荟萃楼北门 · 双柱雨棚与玻璃门', hotel_lobby(yn, 0, C, detail))
 
-    def entry_glass(out, x, y, zz, w, h, angle, divisions):
-        glazing = Mesh()
-        window(glazing, C, detail, 0, 0, zz, w, h, divisions, (0.33, 0.58, 0.8))
-        glazing.rotate_z(0, 0, angle - math.pi)
-        glazing.v = [(xx + x, yy + y, v) for xx, yy, v in glazing.v]
-        out.extend(glazing)
-
     m.add_part(
         '新闻教学区东端入口首跑',
-        east_stair_entry(
-            e['eastStairEntry'], 0, e['arcadeClearHeight'], C, detail, entry_glass
-        ),
+        east_stair_entry(e['eastStairEntry'], 0, e['arcadeClearHeight'], C, detail),
     )
     west, east = connectors(C, detail, rear, e['footprint'][0])
     m.add_part('西侧弧厅及金属窗肋', west)

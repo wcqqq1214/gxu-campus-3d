@@ -20,10 +20,10 @@ def window(m, c, detail, x, y, h, w, height, cols, rows, light=False):
     panel(m, x, y + 0.025, h, w + 0.105, height + 0.12, sash)
     panel(m, x, y + 0.045, h, w, height, glass)
     if cols == 3 and height < 3:
-        # Translucent-looking curtain bands below the transom visible at the lobby.
+        # Side windows have a low curtain band.
         bottom = h - height / 2
         curtain = c['huiAluminium'] if light else c['metal']
-        fraction = rows[0] if len(rows) == 2 else 0.44
+        fraction = 0.44
         panel(
             m,
             x,
@@ -44,18 +44,6 @@ def window(m, c, detail, x, y, h, w, height, cols, rows, light=False):
                     height * fraction,
                     c['huiSoffit'],
                 )
-        if len(rows) == 2 and round(x) in (-30, -14, 2, 22, 30):
-            a, b = x - w / 6 + 0.024, x + w / 6 - 0.024
-            lo, hi = bottom + height * rows[0], bottom + height * rows[1]
-            pane = [
-                (b, y + 0.34, lo),
-                (a, y + 0.34, lo),
-                (a, y + 0.095, hi),
-                (b, y + 0.095, hi),
-            ]
-            m.face(pane, c['huiMirror'])
-            for u, v in zip(pane, pane[1:] + pane[:1]):
-                m.line(u, v, 0.027, sash, 5)
     for i in range(1, cols):
         m.box(x + w * (i / cols - 0.5), y + 0.063, h, 0.053, 0.051, height, sash)
     for f in rows:
@@ -72,9 +60,154 @@ def stone_grid(m, c, x, y, w, lo, hi, cols, rows):
         panel(m, x, y + 0.005, lo + (hi - lo) * i / rows, w, 0.019, c['huiJoint'])
 
 
+def hotel_window(m, c, detail, x, y, upper):
+    """Three lights, with a low fixed pane only on the fourth floor."""
+    lo, hi = (13.08, 16.13) if upper else (9.24, 12.39)
+    h = (lo + hi) / 2
+    sash = c['huiSash']
+    w = 2.32
+    cross = 14.91 if upper else 10.71
+    panel(m, x, y + 0.023, h, w + 0.12, hi - lo + 0.12, sash)
+    panel(
+        m, x, y + 0.04, h, w, hi - lo, c['huiDiningGlass' if upper else 'huiSkyGlass']
+    )
+    # The pale curtains read through the lower storey. The floor above
+    # reflects the eave except for a narrow, light band at the sill.
+    sill = 13.70 if upper else lo
+    curtain_top = sill if upper else hi
+    if upper or x not in (-26, -6, 14, 30):
+        curtain = c['metal'] if upper or x in (-18, 6, 22) else c['huiAluminium']
+        panel(m, x, y + 0.052, (lo + curtain_top) / 2, w, curtain_top - lo, curtain)
+        if detail:
+            for i in range(1, 12):
+                if i % 4:
+                    panel(
+                        m,
+                        x + (i / 12 - 0.5) * w,
+                        y + 0.064,
+                        (lo + curtain_top) / 2,
+                        0.022,
+                        curtain_top - lo,
+                        c['huiEtch'],
+                    )
+    for dx in (-w / 6, w / 6):
+        panel(m, x + dx, y + 0.08, h, 0.068, hi - lo, sash)
+    for v in (sill, cross) if upper else (cross,):
+        panel(m, x, y + 0.09, v, w, 0.075, sash)
+    if not detail:
+        return
+    m.box(x, y + 0.079, lo - 0.044, w + 0.13, 0.22, 0.08, sash)
+    for sign in (-1, 1):
+        m.box(x + sign * 1.19, y + 0.071, h, 0.061, 0.108, hi - lo + 0.08, sash)
+    if upper:
+        for dx in (-w / 3, 0, w / 3):
+            panel(m, x + dx, y + 0.058, 14.01, 0.69, 0.57, c['huiSkyGlass'])
+    if upper and x in (-30, -22, -14, -10, -2, 2, 10, 22, 30):
+        a, b = x - 0.355, x + 0.355
+        pane = [
+            (b, y + 0.39, sill),
+            (a, y + 0.39, sill),
+            (a, y + 0.10, cross),
+            (b, y + 0.10, cross),
+        ]
+        m.face(pane, c['huiSkyGlass'])
+        for u, v in zip(pane, pane[1:] + pane[:1]):
+            m.line(u, v, 0.032, sash, 5)
+
+
+def hotel_screen(m, c, detail, stop, span, upper):
+    """Projecting two-storey screen, counting from the open west end."""
+    pitch = span / 60
+    centre = stop + span / 2
+    # Shaded slot between the thin white ledge and the pink box above it.
+    m.box(centre, upper + 0.14, 16.99, span, 0.34, 0.53, c['huiJoint'])
+    for h in (17.31, 24.22):
+        m.box(centre, upper + 0.38, h, span + 0.13, 0.84, 0.18, c['huiPeach'])
+    for i in range(61):
+        x = stop + i * pitch
+        # A short run of flush lower windows interrupts the full-height fins.
+        short = 33 <= i <= 43
+        bottom = 20.72 if short else 17.39
+        m.box(
+            x,
+            upper + 0.37,
+            (bottom + 24.14) / 2,
+            0.13,
+            0.8,
+            24.14 - bottom,
+            c['huiPeach'],
+        )
+        # East end reads as pairs, a blind bay, four lights and a solid return.
+        if i in (51, 54, 59, 60):
+            continue
+        u = x + pitch / 2
+        for high, h in ((False, 19.13), (True, 23.02)):
+            flush = not high and 32 <= i <= 43
+            w = 0.90 if flush else 0.78
+            pane = (
+                c['huiSkyGlass']
+                if flush or (not high and i % 7 == 3)
+                else c['huiDiningGlass']
+            )
+            panel(m, u, upper + 0.026, h, w + 0.10, 2.14, c['huiSash'])
+            panel(m, u, upper + 0.045, h, w, 2.04, pane)
+            if detail:
+                panel(m, u, upper + 0.069, h + 0.08, w, 0.058, c['huiSash'])
+                panel(
+                    m,
+                    u,
+                    upper + 0.058,
+                    h - 0.47,
+                    w,
+                    1.02,
+                    c['metal'] if flush else c['huiSkyGlass'],
+                )
+                m.box(u, upper + 0.08, h - 1.06, w + 0.10, 0.19, 0.075, c['huiSash'])
+
+
+def teaching_window(m, c, detail, x, y, h, top=False):
+    """Dark three-light sashes and alternating reflections on the south wing."""
+    width, height = (2.46, 3.12) if top else (2.32, 2.82)
+    bottom = h - height / 2
+    sash = c['huiSash']
+    panel(m, x, y + 0.04, h, width, height, c['huiDiningGlass'])
+    if not detail:
+        return
+    cross = bottom + height * (0.48 if top else 0.61)
+    panel(
+        m,
+        x,
+        y + 0.055,
+        (cross + h + height / 2) / 2,
+        width,
+        h + height / 2 - cross,
+        c['huiAluminium'] if top else c['huiMirror'],
+    )
+    for i in range(4):
+        panel(m, x + width * (i / 3 - 0.5), y + 0.086, h, 0.063, height, sash)
+    for v in (bottom + 0.03, cross, h + height / 2 - 0.03):
+        panel(m, x, y + 0.10, v, width, 0.076, sash)
+    m.box(x, y + 0.068, bottom - 0.046, width + 0.14, 0.19, 0.09, c['huiRiser'])
+    # A few top-hung panes break the reflections in the street view.
+    if not top and x in (-26, -18, 2, 14, 30):
+        a, b = x - width / 6, x + width / 6
+        lo = bottom + 0.4
+        m.face(
+            [
+                (b, y + 0.4, lo),
+                (a, y + 0.4, lo),
+                (a, y + 0.11, cross),
+                (b, y + 0.11, cross),
+            ],
+            c['huiMirror'],
+        )
+        m.box(x, y + 0.4, lo, b - a, 0.055, 0.065, sash)
+
+
 def wing_front(c, detail, north, half, front, rear):
     m = Mesh()
-    pink, trim, facing = c['pink'], c['huicuiTrim'], c['huiLimestone']
+    trim, facing = c['huicuiTrim'], c['huiLimestone']
+    pink = c['huiPeach' if north else 'pink']
     mid = (front + rear) / 2
     depth = front - rear
     # The upper block projects beyond the square windows, but stops a full
@@ -96,15 +229,48 @@ def wing_front(c, detail, north, half, front, rear):
         (24.50, 1.8, 0.32, trim),
     ]:
         m.box(0, front + out / 2 - 0.04, h, 2 * half + 0.5, out + 0.08, thick, mat)
-    m.box(centre, upper + 0.30, 16.95, span + 0.14, 0.76, 0.46, c['huicuiWall'])
-    m.box(centre, upper + 0.30, 24.48, span + 0.14, 0.8, 0.36, trim)
+    if north:
+        m.box(centre, upper + 0.35, 24.47, span + 0.18, 0.97, 0.34, trim)
+    else:
+        m.box(centre, upper + 0.30, 16.95, span + 0.14, 0.76, 0.46, c['huicuiWall'])
+        m.box(centre, upper + 0.30, 24.48, span + 0.14, 0.8, 0.36, trim)
+        # The paired slits sit in the same pale facing as the east corner.
+        panel(m, 0, front + 0.017, 12.45, 2 * half, 8.45, facing)
+        # The projecting slabs wrap the open loggia in the 307° view.
+        # Join the front's 0.25 m return to the end wall's 0.16 m return.
+        for h, reach, out, thickness in (
+            (16.57, 1.77, 1.72, 0.33),
+            (24.5, 1.78, 1.8, 0.32),
+        ):
+            m.box(
+                -half - (0.25 + reach) / 2,
+                front + (0.16 + out) / 2,
+                h,
+                reach - 0.25,
+                out - 0.16,
+                thickness,
+                trim,
+            )
+        m.box(centre, upper + 0.68, 16.82, span, 0.16, 0.37, c['huiRiser'])
     for i in range(18):
         x = -34 + 4 * i
-        for h, rows in [(10.86, (0.46,)), (14.58, (0.20, 0.59))]:
-            window(m, c, detail, x, front, h, 2.32, 2.82, 3, rows, i % 5 == 2)
+        if north:
+            for upper_floor in (False, True):
+                hotel_window(m, c, detail, x, front, upper_floor)
+        else:
+            for h in (10.86, 14.58):
+                teaching_window(m, c, detail, x, front, h)
         if detail and i:
             for h in (10.86, 14.58):
-                m.box(x - 2, front + 0.046, h, 1.52, 0.114, 3.34, pink)
+                m.box(
+                    x - 2,
+                    front + 0.046,
+                    h,
+                    1.52,
+                    0.114,
+                    3.34,
+                    pink if north else facing,
+                )
                 panel(m, x - 2, front + 0.108, h, 0.03, 3.34, c['huicuiWall'])
     # Paired slit windows beside the pale end pier.
     for x in () if north else (-37.8, -36.35):
@@ -119,33 +285,36 @@ def wing_front(c, detail, north, half, front, rear):
     if detail:
         stone_grid(m, c, 0, front + 0.196, 72, 8.15, 9.12, 45, 1)
 
-    pitch = span / 60
-    for i in range(61):
-        x = stop + i * pitch
-        m.box(x, upper + 0.31, 20.79, 0.145, 0.68, 7.17, pink)
-        if i == 60:
-            continue
-        # The eastern end has slimmer grouped openings and blind intervals.
-        if i in (52, 55) or (not north and i in (2, 5, 8)):
-            continue
-        w = 0.62 if i >= 49 or (not north and i < 10) else 0.83
-        for h in (19.02, 22.91):
-            window(
-                m,
-                c,
-                detail,
-                x + pitch / 2,
-                upper,
-                h,
-                w,
-                2.03,
-                1,
-                (0.5,),
-                (h < 20 and 26 <= i <= 42) or i % 8 == 1,
-            )
-    if not north:
-        for i in range(19):
-            window(m, c, detail, -36 + i * 4, front, 27.16, 2.26, 3.13, 2, (0.23, 0.64))
+    if north:
+        hotel_screen(m, c, detail, stop, span, upper)
+    else:
+        pitch = span / 60
+        for i in range(61):
+            x = stop + i * pitch
+            m.box(x, upper + 0.31, 20.79, 0.145, 0.68, 7.17, pink)
+            if i == 60:
+                continue
+            # The eastern end has slimmer grouped openings and blind intervals.
+            if i in (2, 5, 8, 52, 55):
+                continue
+            w = 0.62 if i >= 49 or i < 10 else 0.83
+            for h in (19.02, 22.91):
+                window(
+                    m,
+                    c,
+                    detail,
+                    x + pitch / 2,
+                    upper,
+                    h,
+                    w,
+                    2.03,
+                    1,
+                    (0.5,),
+                    (h < 20 and 26 <= i <= 42) or i % 8 == 1,
+                )
+        for i in range(20):
+            teaching_window(m, c, detail, -38 + i * 4, front, 27.16, top=True)
+        m.box(0, front + 0.12, 25.42, 2 * half, 0.32, 0.17, trim)
         m.box(0, front + 0.12, 28.96, 2 * half, 0.33, 0.13, trim)
     # White overhanging cap and the reveal under the open corner.
     overhang = 0.03 if north else 1.3
