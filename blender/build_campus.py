@@ -1448,10 +1448,13 @@ grade_dry_plats(base['terrain'])
 fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
 grade_civil_platform(base)
+import campus_grading
 from residence_grade import apply as grade_residence
 
 grade_residence(base)
 grade_east_gate(base)
+for surface in ('terrain', 'green'):
+    campus_grading.grade(base[surface], surface)
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
@@ -1504,6 +1507,7 @@ if not base['site-mainwalk--1--3'].f:
 refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 close_platform_seams(base, C)
+campus_grading.grade_pavements(base)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
