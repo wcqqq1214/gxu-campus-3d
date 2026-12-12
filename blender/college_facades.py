@@ -264,95 +264,9 @@ def sports_wing(b, z, C, detail):
 
 
 def life_sciences(b, z, C, detail):
-    ring = b['polygons'][0][0]
-    m = Mesh()
-    frame = wall_frame(ring, 11)
-    front = Mesh()
-    for floor in range(5):
-        h = (floor + 0.52) * 3.96
-        spans = [(0, 53)] if floor >= 3 else [(-21, 12), (21, 12)]
-        for x, w in spans:
-            front.box(x, -0.095, h, w, 0.15, 1.95, C['glass'])
-            front.box(x, -0.21, h + 1.04, w + 0.18, 0.48, 0.12, C['stone'])
-            if detail:
-                for j in range(round(w / 1.45)):
-                    front.box(
-                        x - w / 2 + (j + 0.5) * 1.45,
-                        -0.20,
-                        h,
-                        0.06,
-                        0.06,
-                        1.96,
-                        C['metal'],
-                    )
-    # Raised porch, grey round shafts and broad steps visible from both ends.
-    for i in range(6):
-        front.box(
-            0,
-            -5.2 + i * 0.27,
-            (i + 1) * 0.09,
-            36.5,
-            10.4 - i * 0.54,
-            (i + 1) * 0.18,
-            C['stone'],
-        )
-    for x in (-15.5, -9.3, -3.1, 3.1, 9.3, 15.5):
-        front.cylinder(x, -6.8, 3.82, 0.62, 5.5, C['stone'], n=16)
-    front.box(0, -3.92, 6.67, 40.2, 7.85, 0.42, C['white'])
-    front.box(0, -4.13, 7.15, 41.2, 8.34, 0.68, C['dark'])
-    # Flared fascia in the official front view.
-    below = [
-        (-20.6, -8.3, 7.45),
-        (20.6, -8.3, 7.45),
-        (20.6, 0.1, 7.45),
-        (-20.6, 0.1, 7.45),
-    ]
-    above = [
-        (-22.0, -9.15, 8.92),
-        (22.0, -9.15, 8.92),
-        (22.0, 0.1, 8.92),
-        (-22.0, 0.1, 8.92),
-    ]
-    for i in range(4):
-        j = (i + 1) % 4
-        front.face([below[i], below[j], above[j], above[i]], C['dark'])
-    front.face(above, C['dark'])
-    # Behind the shafts the glazing is two tall bays high, with dark transoms.
-    front.box(0, -0.1, 3.7, 26.6, 0.18, 5.4, C['residenceGlass'])
-    for x in (-10.6, -5.3, 0, 5.3, 10.6):
-        front.box(x, -0.23, 3.7, 0.15, 0.12, 5.4, C['metal'])
-    front.box(0, -0.22, 4.64, 26.6, 0.13, 0.14, C['metal'])
-    # The published front image has a narrow vertical window bay at its west end.
-    for h in (2.05, 5.3, 8.6, 11.9, 15.2, 18.15):
-        pane(front, -30.4, h, 1.92, 2.02, C, detail)
+    from life_sciences import elevations
 
-    top = b['form']['height']
-    front.box(25, 3.3, top + 3.28, 5.25, 5.0, 6.56, C['white'])
-    front.box(25, 3.3, top + 6.90, 6.03, 5.78, 0.68, C['paleRoof'])
-    front.box(25, 0.77, top + 3.6, 3.35, 0.12, 4.0, C['glass'])
-    front.box(27.66, 3.3, top + 3.6, 0.12, 3.18, 4.0, C['glass'])
-    attach(m, front, frame, z)
-    # The curved lower wing has a dark upper gallery, broad ground-level piers
-    # and railings that follow the arc. The tall return behind it has strip windows.
-    for edge in range(3, 11):
-        band = Mesh()
-        f = wall_frame(ring, edge)
-        for h, clear_height in ((2.4, 3.65), (7.02, 2.65)):
-            band.box(0, -0.085, h, f[3], 0.16, clear_height, C['residenceGlass'])
-        if edge in (3, 6, 9):
-            band.box(0, -0.20, 2.40, min(1.1, f[3] * 0.36), 0.35, 3.85, C['white'])
-        if detail:
-            for h in (10.35, 10.68):
-                band.box(0, -0.04, h, f[3], 0.08, 0.055, C['metal'])
-            band.box(0, -0.04, 10.19, 0.055, 0.07, 1.04, C['metal'])
-        attach(m, band, f, z)
-    teaching = next(p for p in b['form']['parts'] if p['id'] == 'teaching')
-    face = wall_frame(teaching['polygons'][0][0], 2)
-    side = Mesh()
-    for h in (12.7, 16.25):
-        pane(side, 0, h, face[3] * 0.82, 2.06, C, detail, bars=True)
-    attach(m, side, face, z)
-    return m
+    return elevations(b, z, C, detail)
 
 
 def experiment_center(b, z, C, detail):
@@ -811,12 +725,14 @@ def animal_science(b, z, C, detail):
 
 def forestry(b, z, C, detail):
     from agr_facades import forestry_front
+    from forestry_wings import add_wings
 
     m = Mesh()
     entry = b['form']['entrances'][0]
     _, _, angle, width = wall_frame(b['polygons'][0][0], 5)
     front = forestry_front(entry, width, C, detail)
     attach(m, front, (*entry['center'], angle, width), z)
+    add_wings(m, b['polygons'][0], z, C, detail)
     return m
 
 
@@ -948,10 +864,10 @@ BUILDERS = {
 PHOTO_EDGES = {
     'way/759185166': {7, 11},
     'relation/11564704': {1, 9, 11},
-    'relation/11564703': {5},
+    'relation/11564703': set(range(8)),
     MEDICINE: {3},
     SPORTS_WING: {0, 1},
-    LIFE: set(range(3, 12)),
+    LIFE: set(range(17)),
     'way/759129516': {1, 3, 4, 5, 7, 10, 11},
     EAST_GYM: {0, 2},
     REPRODUCTION_INSTITUTE: {2, 7, 8},
