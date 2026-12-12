@@ -310,9 +310,9 @@ def international_residence(l, b, z, C, detail):
     def top_band(put, t0, t1):
         put(balconies, (t0 + t1) / 2, 0.46, BODY + 1.24, t1 - t0, 0.94, 1.52, frame)
 
-    def screen(put, start, end, top, *, south=False, west_origin=None):
+    def screen(put, start, end, top, *, south=False, west=False):
         """Dark picture frame, glazed ground storey and suspended sun screens."""
-        west = west_origin is not None
+        lobby = west and top == PODIUM
         width = end - start
         center = (start + end) / 2
         edge = 1.45 if west else 0.78
@@ -320,7 +320,8 @@ def international_residence(l, b, z, C, detail):
         head = top - 1.65
         bottom = 5.1 if west else 4.65
         put(fins, center, 0.54, top - 0.82, width, 1.14, 1.64, stone)
-        put(fins, center, 0.38, 0.38, width, 0.84, 0.76, stone)
+        if not lobby:
+            put(fins, center, 0.38, 0.38, width, 0.84, 0.76, stone)
         put(
             fins,
             center,
@@ -333,11 +334,8 @@ def international_residence(l, b, z, C, detail):
         )
         for sign in (-1, 1):
             t = center + sign * (width - edge) / 2
-            # The twin jambs at the split terminate over the entrance lintel.
-            over_door = west and abs(west_origin - t - entry_y) < 3.2
-            sill = bottom if over_door else 0
-            put(blocks, t, 0.54, (top + sill) / 2, edge, 1.18, top - sill, stone)
-            if detail and west and not over_door:
+            put(blocks, t, 0.54, top / 2, edge, 1.18, top, stone)
+            if detail and west:
                 put(glazing, t, 1.18, top * 0.55, 0.58, 0.12, top * 0.65, recess)
                 for j in range(1, 5):
                     put(
@@ -350,9 +348,17 @@ def international_residence(l, b, z, C, detail):
                         0.10,
                         aluminium,
                     )
-        put(
-            glazing, center, 0.13, bottom / 2 + 0.22, clear, 0.21, bottom - 0.48, recess
-        )
+        if not lobby:
+            put(
+                glazing,
+                center,
+                0.13,
+                bottom / 2 + 0.22,
+                clear,
+                0.21,
+                bottom - 0.48,
+                recess,
+            )
         floors = 5 if top == BLOCK else 3
         pitch = (head - bottom) / floors
         for j in range(floors):
@@ -370,26 +376,22 @@ def international_residence(l, b, z, C, detail):
         bay = clear / groups
         for j in range(groups):
             t = start + edge + (j + 0.5) * bay
-            if not (
-                west
-                and abs(west_origin - t - entry_y) < 3.7
-                or south
-                and abs(t + WX1 - 7) < 7.6
-            ):
+            if not lobby and not (south and abs(t + WX1 - 7) < 7.6):
                 put(fins, t, 0.51, bottom / 2, 0.54, 1.16, bottom, steel)
             if detail:
                 for k in range(4):
                     xx = t + bay * (k / 4 - 0.5)
-                    put(
-                        joinery,
-                        xx,
-                        0.272,
-                        bottom / 2 + 0.2,
-                        0.084,
-                        0,
-                        bottom - 0.62,
-                        steel,
-                    )
+                    if not lobby:
+                        put(
+                            joinery,
+                            xx,
+                            0.272,
+                            bottom / 2 + 0.2,
+                            0.084,
+                            0,
+                            bottom - 0.62,
+                            steel,
+                        )
                     put(
                         joinery,
                         xx,
@@ -400,11 +402,12 @@ def international_residence(l, b, z, C, detail):
                         head - bottom,
                         steel,
                     )
-                put(joinery, t, 0.282, 3.41, bay, 0, 0.102, steel)
-            count = 6 if south else 5
+                if not lobby:
+                    put(joinery, t, 0.282, 3.41, bay, 0, 0.102, steel)
+            count = 7 if lobby else 6 if south else 5
             for k in range(count):
                 xx = t + bay * ((k + 0.5) / count - 0.5)
-                if not south and k in (1, 2):
+                if not south and k in (count // 2 - 1, count // 2):
                     continue
                 put(
                     fins,
@@ -429,9 +432,11 @@ def international_residence(l, b, z, C, detail):
                     )
             if not south:
                 # Paired louvre cassettes alternate with narrow projecting fins.
-                xx = t - 0.1 * bay
-                w = 0.38 * bay
+                xx = t - 0.5 * bay / count
+                w = 1.9 * bay / count
                 put(fins, xx, 0.78, (bottom + head) / 2, w, 0.48, head - bottom, stone)
+                if lobby:
+                    put(fins, xx, 1.06, (bottom + head) / 2, w, 0.22, 0.43, steel)
                 if detail:
                     for sign in (-1, 1):
                         put(
@@ -448,11 +453,14 @@ def international_residence(l, b, z, C, detail):
                         y0 = bottom + k * pitch
                         put(fins, xx, 1.13, y0 + 0.09, w, 0.36, 0.15, aluminium)
                         for r in range(1, 13):
+                            level = y0 + r * pitch / 13
+                            if lobby and abs(level - (bottom + head) / 2) < 0.25:
+                                continue
                             put(
                                 joinery,
                                 xx,
                                 1.056,
-                                y0 + r * pitch / 13,
+                                level,
                                 w - 0.1,
                                 0,
                                 0.082,
@@ -464,12 +472,6 @@ def international_residence(l, b, z, C, detail):
             for j in range(1, int(top / 0.82)):
                 for sign in (-1, 1):
                     t = center + sign * (width - edge) / 2
-                    if (
-                        west
-                        and abs(west_origin - t - entry_y) < 3.2
-                        and j * 0.82 < bottom
-                    ):
-                        continue
                     put(
                         joinery,
                         t,
@@ -483,6 +485,7 @@ def international_residence(l, b, z, C, detail):
             put(fins, center, 0.56, top + 0.055, width, 1.27, 0.11, podium)
 
     entry_y = 8.4
+    west = face(SX0, entry_y, 0, -1)
     for part in e['parts']:
         h = part['height']
         low = h < 20
@@ -499,9 +502,12 @@ def international_residence(l, b, z, C, detail):
             for a, bb, ln, _, nx, ny in outline_edges(part):
                 put = face(*bb, (a[0] - bb[0]) / ln, (a[1] - bb[1]) / ln)
                 if nx < -0.9:
-                    split = bb[1] - BY1
-                    screen(put, 0, split, PODIUM, west_origin=bb[1])
-                    screen(put, split, ln, BLOCK, west_origin=bb[1])
+                    # The low screen spans the entrance. The raised frame returns
+                    # over it, with an exposed staircase between the two fronts.
+                    screen(west, -11.95, 11.95, PODIUM, west=True)
+                    screen(west, 17.85, entry_y - a[1], BLOCK, west=True)
+                    end = bb[1] - entry_y - 11.95
+                    put(blocks, end / 2, 0.55, PODIUM / 2, end, 1.16, PODIUM, stone)
                 elif ny < -0.9:
                     # The college block returns south as a dark stone end wall.
                     edge = WX1 - bb[0]
@@ -764,71 +770,209 @@ def international_residence(l, b, z, C, detail):
     entrance.box(7, -27, z + 4.8, 19, 5, 0.45, C['residencePodium'])
     for xx in [-1, 15]:
         entrance.box(xx, -27, z + 2.4, 0.38, 0.38, 4.8, trim)
+    # Stop before the diagonal road edge. All six risers now meet the
+    # same apron, with a level strip between the last tread and the road.
     for j in range(6):
-        entrance.box(
-            7,
-            -28.8 + j * 0.3,
-            z + (j + 1) * 0.10,
-            19,
-            4 - j * 0.6,
-            (j + 1) * 0.20,
-            C['stone'],
-        )
-    # West, facing Gujiang Road. The 2026 campus map locates the college here.
-    # The July group portrait and the west-side panorama agree on the two stone
-    # piers, glazing, central steps and flanking planters. The bay is estimated.
+        h = 1.2 - j * 0.2
+        entrance.box(7, -27.66 - (j + 0.5) * 0.36, z + h / 2, 19, 0.36, h, C['stone'])
+    # West, looking in from Gujiang Road. The 67° street panorama places
+    # the two plaques a bay north of the exterior stair. Depths are estimates.
     college = Mesh()
-    pier = steel
-    college.box(-32.74, entry_y, z + 3.09, 0.19, 7.5, 3.86, dark)
-    college.box(-32.87, entry_y, z + 4.97, 1.03, 7.78, 0.27, steel)
-    college.box(-32.44, entry_y, z + 0.56, 1.03, 5.94, 1.12, C['stone'])
-    # A fixed toplight and mullions divide the entrance from the continuous podium glazing.
-    college.box(-32.93, entry_y, z + 4.06, 0.21, 6.43, 0.16, pier)
-    for dy in (-2.75, -1.44, 0, 1.44, 2.75):
-        college.box(-32.94, entry_y + dy, z + 3.02, 0.16, 0.10, 3.72, pier)
-    for dy in (-0.16, 0.16):
-        college.box(-33.05, entry_y + dy, z + 2.19, 0.075, 0.055, 0.62, C['metal'])
-    for offset in (-3.45, 3.45):
-        college.box(-33.05, entry_y + offset, z + 3.02, 0.78, 0.85, 3.76, pier)
-        college.box(-33.46, entry_y + offset, z + 3.59, 0.07, 0.55, 2.25, trim)
-        # Planter sides rise with the flight. The brown planting bed sits below two black copings.
-        for j in range(7):
-            x = -33.4 - 0.45 * j
-            h = 1.54 - 0.14 * j
-            college.box(x, entry_y + offset, z + h / 2, 0.46, 0.90, h, pier)
-            college.box(x, entry_y + offset, z + h + 0.015, 0.46, 0.64, 0.08, C['bark'])
+    granite = finish(C, 'residenceStairGranite', '#a4a6aa', 0.82)
+    plaque = finish(C, 'residencePlaque', '#b6cbcc', 0.38, 0.32)
+    ink = finish(C, 'residenceLettering', '#15232b', 0.48)
+    hedge = finish(C, 'residenceHedge', '#785a42', 0.95)
+    foliage = finish(C, 'residenceHedgeTips', '#675c39', 0.96)
+
+    # The three doors share a threshold. The street rises to the north,
+    # so each full-width flight ends at a different apron elevation.
+    landing = 1.44
+    west(college, 0, 0.8, landing / 2, 21, 1.6, landing, granite)
+    west(college, 0, 0.86, 4.57, 21, 1.72, 0.16, white)
+    for bay in (-7, 0, 7):
+        west(college, bay, 0.34, 2.96, 6.2, 0.16, 3.06, recess)
+        for j in range(-2, 2):
+            t = bay + (j + 0.5) * 1.5
+            west(college, t, 0.44, 4.08, 1.48, 0.09, 0.82, dark)
+            west(
+                college,
+                t,
+                0.44,
+                landing + 1.11,
+                1.48,
+                0.09,
+                2.22,
+                (dark, recess)[j % 2],
+            )
+        for j in range(-2, 3):
+            west(college, bay + j * 1.5, 0.5, 2.96, 0.075, 0.14, 3.06, ink)
+        west(college, bay, 0.52, 3.66, 6.06, 0.14, 0.09, ink)
+        if detail:
+            west(college, bay, 0.52, landing + 0.05, 6.05, 0.14, 0.11, steel)
+            for side in (-1, 1):
+                west(college, bay + side * 0.75, 0.6, 3.60, 0.38, 0.08, 0.04, aluminium)
+                t = bay + side * 0.12
+                west(college, t, 0.67, landing + 1.1, 0.033, 0.04, 0.73, aluminium)
+                for level in (landing + 0.81, landing + 1.39):
+                    west(college, t, 0.58, level, 0.03, 0.19, 0.035, aluminium)
+        steps, run = {-7: (4, 0.32), 0: (5, 0.31), 7: (6, 0.29)}[bay]
+        for i in range(steps):
+            h = landing - 0.16 * i
+            out = 1.6 + (i + 0.5) * run
+            west(college, bay, out, h / 2, 6.06, run, h, granite)
             if detail:
-                college.ellipsoid(
-                    x,
-                    entry_y + offset,
-                    z + h + 0.09,
-                    0.24,
-                    0.28,
-                    0.12,
-                    C['leaf2'],
-                    8,
-                    3,
+                west(
+                    college,
+                    bay,
+                    out + run / 2 - 0.04,
+                    h - 0.009,
+                    6.04,
+                    0.028,
+                    0.026,
+                    podium,
                 )
-    for step in range(7):
-        top = (7 - step) * 0.16
-        college.box(
-            -33.09 - step * 0.37, entry_y, z + top / 2, 0.39, 5.94, top, C['stone']
-        )
+
+    def slope(t, width, near, far, high, low, depth, mat):
+        """Shear a slab along the stair run, retaining vertical end cuts."""
+        slab = Mesh()
+        west(slab, t, (near + far) / 2, 0, width, far - near, depth, mat)
+        slab.v = [
+            (x, y, zz + high + (SX0 - x - near) * (low - high) / (far - near))
+            for x, y, zz in slab.v
+        ]
+        college.extend(slab)
+
+    # Close the stair ends against the two stone jambs.
+    for t in (-10.26, 10.26):
+        west(college, t, 0.99, 2.84, 0.48, 1.45, 3.53, steel)
+        slope(t, 0.47, 1.7, 2.83, 1.61, 1.09, 0.41, steel)
+        for i in range(4):
+            h = landing - 0.16 * i
+            west(college, t, 1.75 + 0.30 * i, h / 2, 0.46, 0.30, h, steel)
+
+    # The July 2026 portrait shows sloping stone copings and reddish hedges.
+    for t in (-3.5, 3.5):
+        west(college, t, 1.01, 2.9, 0.98, 1.4, 3.56, steel)
+        for i in range(5):
+            h = landing + 0.22 - 0.16 * i
+            west(college, t, 1.76 + 0.32 * i, h / 2, 0.94, 0.32, h, steel)
+        slope(t, 0.96, 1.7, 3.22, 1.69, 0.99, 0.32, steel)
+        for side in (-1, 1):
+            slope(t + side * 0.39, 0.2, 1.7, 3.22, 1.87, 1.17, 0.08, stone)
+        slope(t, 0.59, 1.7, 3.22, 1.88, 1.18, 0.14, hedge)
+        if detail:
+            for j in range(7):
+                f = (j + 0.5) / 7
+                college.ellipsoid(
+                    SX0 - 1.7 - 1.52 * f,
+                    entry_y - t,
+                    z + 1.89 - 0.70 * f,
+                    0.19,
+                    0.31,
+                    0.145,
+                    foliage if j in (0, 3, 5) else hedge,
+                    8,
+                    4,
+                )
+            for i in range(1, 6):
+                west(joinery, t, 1.715, 1.12 + i * 0.59, 0.97, 0, 0.014, stone)
+        west(college, t, 1.75, 3.26, 0.81 if t < 0 else 0.48, 0.08, 2.38, plaque)
+
     if detail:
-        # The photo shows three titles on two plaques. B203 is an indoor room.
-        for label, offset in [
-            ('中国—东盟经济学院', -3.45),
-            ('经济学院', 3.32),
-            ('中国—东盟金融合作学院', 3.58),
-        ]:
-            for i, char in enumerate(label):
-                glyph = inscription(char, 0, 0, 0, 0.15, 0.16, pier, False, flat=True)
-                glyph.rotate_z(0, 0, -1.57079632679)
+        # Looking east, the double plaque is on the viewer's left. The
+        # horizontal dash in the school names runs vertically on these signs.
+        for title, t, size in (
+            ('广西大学中国—东盟金融合作学院', -3.7, 0.13),
+            ('广西大学经济学院', -3.32, 0.255),
+            ('中国—东盟经济学院', 3.5, 0.215),
+        ):
+            for i, char in enumerate(title):
+                level = 3.26 + (0.5 - (i + 0.5) / len(title)) * 2.20
+                if char == '—':
+                    west(college, t, 1.80, level, 0.019, 0.024, size, ink)
+                    continue
+                glyph = inscription(char, 0, 0, 0, size, size, ink, False, flat=True)
+                glyph.rotate_z(0, 0, -math.pi / 2)
                 glyph.v = [
-                    (x - 33.51, y + entry_y + offset, zz + z + 4.49 - i * 0.19)
+                    (x + SX0 - 1.802, y + entry_y - t, zz + z + level)
                     for x, y, zz in glyph.v
                 ]
                 college.extend(glyph)
+
+    # An inset glazed return with terracotta landings separates the two
+    # banks of screens. Keep the upper galleries inside the raised block.
+    west(blocks, 8.125, 0.54, BLOCK - 0.82, 19.45, 1.14, 1.64, stone)
+    if detail:
+        west(blocks, 8.125, 0.56, BLOCK + 0.055, 19.45, 1.27, 0.11, podium)
+    for t in (-1.05, 4.4, 10.4, 17.35):
+        west(blocks, t, 0.56, 16.8, 1.0, 1.15, 7.2, stone)
+    for t, width in ((1.7, 4.5), (7.4, 5), (13.875, 5.95)):
+        for h in (13.2, 16.78):
+            window(west, t, 0.11, h + 0.28, width, 3.14, 4, dark)
+            west(blocks, t, 0.64, h + 0.1, width, 1.2, 0.2, stone)
+            west(glazing, t, 1.03, h + 0.71, width, 0.06, 0.98, glass)
+            west(blocks, t, 1.03, h + 1.22, width, 0.09, 0.064, aluminium)
+            if detail:
+                for k in range(1, 4):
+                    west(
+                        blocks,
+                        t + width * (k / 4 - 0.5),
+                        1.03,
+                        h + 0.7,
+                        0.05,
+                        0.1,
+                        1,
+                        steel,
+                    )
+    for h in (1.12, 5.1, 9.15):
+        window(west, 14.9, 0.1, h + 0.12, 5.82, 3.78, 5, recess)
+        west(blocks, 14.9, 0.73, h - 0.24, 5.9, 1.48, 0.48, frame)
+        if h > 1.12:
+            for side in (-1, 1):
+                width = 1.55 if h == 5.1 else 2.95
+                t = 14.9 + side * (2.95 - width / 2)
+                west(blocks, t, 1.35, h + 0.37, width, 0.16, 0.74, frame)
+                west(blocks, t, 1.35, h + 1.03, width, 0.06, 0.06, aluminium)
+                for j in range(3):
+                    west(
+                        blocks,
+                        t + (j - 1) * width * 0.47,
+                        1.35,
+                        h + 0.87,
+                        0.04,
+                        0.04,
+                        0.3,
+                        steel,
+                    )
+    west(blocks, 14.9, 0.71, 13, 5.9, 1.46, 0.4, frame)
+    west(college, 14.9, 0.72, 0.32, 5.9, 1.44, 0.64, granite)
+    # Keep the original run and upper landing. The regraded lane crosses
+    # the foot at +1.01 to +1.13 m relative to the podium.
+    foot = 1.24
+    steps = 23
+    run = 6.44 / steps
+    rise = (5.1 - foot) / (steps - 1)
+    slope(14.9, 2.77, 1.48, 7.92 - run, 5.1 - rise / 2, foot - rise / 2, rise, panel)
+    for j in range(steps):
+        depth = rise if j < steps - 1 else 0.30
+        out = 1.48 + (j + 0.5) * run
+        west(college, 14.9, out, 5.1 - j * rise - depth / 2, 2.8, run, depth, granite)
+    for t in (13.55, 16.25):
+        slope(t, 0.14, 1.48, 7.92, 5.1, foot, 0.36, stone)
+        slope(t, 0.065, 1.48, 7.92, 6.06, foot + 0.96, 0.065, aluminium)
+        posts = steps if detail else 6
+        for j in range(posts + 1):
+            f = j / posts
+            west(
+                college,
+                t,
+                1.48 + 6.44 * f,
+                5.58 - (5.1 - foot) * f,
+                0.04,
+                0.04,
+                0.96,
+                steel,
+            )
     if detail:
         m.add_part('11_窗框与百叶细部', joinery)
     m.add_part('09_鸪江路学院入口', college)
