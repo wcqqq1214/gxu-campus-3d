@@ -44,6 +44,14 @@ export function createNavigationGround(floorY: number) {
   const down = new Vector3(0, -1, 0);
   let ceiling = floorY + 1;
   function reaches(box: Box3, far: number) {
+    const { origin, direction } = path;
+    if (
+      (origin.x < box.min.x && direction.x <= 0) ||
+      (origin.x > box.max.x && direction.x >= 0) ||
+      (origin.z < box.min.z && direction.z <= 0) ||
+      (origin.z > box.max.z && direction.z >= 0)
+    )
+      return false;
     // intersectBox returns the exit when the ray starts inside.
     return (
       box.containsPoint(path.origin) ||
