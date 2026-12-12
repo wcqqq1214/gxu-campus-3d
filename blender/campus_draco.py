@@ -31,7 +31,7 @@ newenc = fn('encoderCreate', P, U)
 freeenc = fn('encoderRelease', None, P)
 setattr_ = fn('encoderSetAttribute', U, P, T, S, T, P, B)
 setidx = fn('encoderSetIndices', None, P, S, U, P)
-level = fn('encoderSetCompressionLevel', None, P, U)
+set_level = fn('encoderSetCompressionLevel', None, P, U)
 bits = fn('encoderSetQuantizationBits', None, P, U, U, U, U, U)
 encodebuf = fn('encoderEncode', B, P, c.c_uint8)
 bufsize = fn('encoderGetByteLength', c.c_uint64, P)
@@ -68,7 +68,7 @@ def decode(data, attribute_ids):
         freedec(decoder)
 
 
-def encode(attributes, faces, pos=18, norm=10, uv=16):
+def encode(attributes, faces, pos=18, norm=10, uv=16, *, level=10):
     """Return payload, semantic IDs, encoded vertex count and encoded index count."""
     arr = {k: np.ascontiguousarray(a, dtype=np.float32) for k, a in attributes.items()}
     dims = {'POSITION': 3, 'NORMAL': 3, 'TEXCOORD_0': 2}
@@ -101,7 +101,7 @@ def encode(attributes, faces, pos=18, norm=10, uv=16):
             for k, a in arr.items()
         }
         setidx(enc, 5125, faces.size, faces.ctypes.data)
-        level(enc, 10)
+        set_level(enc, level)
         bits(enc, pos, norm, uv, 10, 10)
         if not encodebuf(enc, 0):
             raise ValueError('Draco encode failed')

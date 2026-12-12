@@ -65,7 +65,10 @@ def _encode_tile(attrs, triangles, material, views, accessors, binary):
         faces[rows, columns] = len(used) + np.arange(len(rows))
         used = np.concatenate((used, duplicates))
     local = {key: values[used] for key, values in attrs.items()}
-    body, ids, count, indices = campus_draco.encode(local, faces, 0, 0, 0)
+    # Level 3 decodes faster in WASM. Quantize only the baked normals.
+    body, ids, count, indices = campus_draco.encode(
+        local, faces, pos=0, norm=14, uv=0, level=3
+    )
     if indices != faces.size:
         raise ValueError('Draco changed the terrain triangle count')
 
