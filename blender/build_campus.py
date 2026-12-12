@@ -1444,6 +1444,7 @@ fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
 grade_civil_platform(base)
 import campus_grading
+from market_crossing import add_market_crossing
 from market_verge import close_market_ramp, trim_market_verge
 from residence_grade import apply as grade_residence
 
@@ -1509,6 +1510,7 @@ campus_grading.grade_pavements(base)
 
 clean_paths(base['roads'], C['path'])
 close_market_ramp(base['roads'], C['path'])
+add_market_crossing(base['roads'], C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
