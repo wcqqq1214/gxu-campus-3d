@@ -49,6 +49,12 @@ def pack_glb(doc, binary, *, pad_binary=True, ensure_ascii=True):
     )
 
 
+def _invalidate_terrain_normals(name, node):
+    # The bake belongs to the replaced primitives, not the retained node.
+    if name == 'terrain':
+        node.get('extras', {}).pop('campusTerrainNormals', None)
+
+
 def replace_compressed_node_parts(path, name, parts):
     """Replace one node with disjoint Draco parts using existing named materials.
 
@@ -146,6 +152,7 @@ def replace_compressed_node_parts(path, name, parts):
             p['material'] = matches[0]
             primitives.append(p)
     doc['meshes'][node['mesh']]['primitives'] = primitives
+    _invalidate_terrain_normals(name, node)
     path.write_bytes(pack_glb(doc, binary))
 
 
@@ -292,6 +299,7 @@ def preserve_geometry(previous, path, names, materials=None):
             start = current.get('byteOffset', 0)
             if blob == binary[start : start + current['byteLength']]:
                 continue
+            _invalidate_terrain_normals(name, b)
             binary.extend(b'\0' * ((-len(binary)) % 4))
             ext['bufferView'] = len(new['bufferViews'])
             new['bufferViews'].append(
@@ -358,6 +366,7 @@ def replace_node_geometry(raw, path, name):
             dst['accessors'].append(a)
         primitives.append(p)
     dst['meshes'][target['mesh']]['primitives'] = primitives
+    _invalidate_terrain_normals(name, target)
     path.write_bytes(pack_glb(dst, binary))
 
 

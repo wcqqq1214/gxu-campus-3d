@@ -91,6 +91,9 @@ export function createPalette(buildings: Building[]) {
     if (
       !(mesh.material instanceof MeshStandardMaterial) ||
       mesh.material.name !== 'grass' ||
+      // GLTFLoader puts node extras on the group for multi-primitive meshes.
+      mesh.userData.campusTerrainNormals === true ||
+      mesh.parent?.userData.campusTerrainNormals === true ||
       smoothed.has(mesh.geometry)
     )
       return;
@@ -115,7 +118,9 @@ export function createPalette(buildings: Building[]) {
       if ((i + 1) % 4096 === 0) yield;
     }
     for (let i = 0; i < sums.length; i++) {
-      sums[i].normalize();
+      const n = sums[i];
+      if (n.x === 0 && n.y === 0 && n.z === 0) n.set(0, 1, 0);
+      else n.normalize();
       if ((i + 1) % 4096 === 0) yield;
     }
     for (let i = 0; i < positions.count; i++) {

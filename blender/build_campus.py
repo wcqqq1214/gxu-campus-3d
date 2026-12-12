@@ -1757,11 +1757,14 @@ def export(name, groups):
     return path.stat().st_size
 
 
+from ground_compression import optimize_base
 from yucai_plaza.build import add_to_base
 
 sizes = {}
+base_path = MODELS / 'base.glb'
 export('base.glb', base)
-sizes['base.glb'] = add_to_base(MODELS / 'base.glb', GROUND, PLANTS)
+add_to_base(base_path, GROUND, PLANTS)
+sizes['base.glb'] = optimize_base(base_path)
 # Base-only rebuilds also refresh these paired assets, so changing court data
 # cannot leave an older full-detail bank over a newer distant representation.
 for bank in basketball['banks']:
@@ -1778,7 +1781,7 @@ if BASE_ONLY:
     )
     manifest['base'].update(
         bytes=sizes['base.glb'],
-        sha256=hashlib.sha256((MODELS / 'base.glb').read_bytes()).hexdigest(),
+        sha256=hashlib.sha256(base_path.read_bytes()).hexdigest(),
     )
     manifest['sports'] = manifest_entries(basketball, MODELS)
     (DATA / 'models.json').write_text(

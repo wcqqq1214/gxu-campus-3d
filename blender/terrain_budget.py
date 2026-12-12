@@ -3,6 +3,7 @@
 import os
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -14,10 +15,11 @@ DRACO = 'KHR_draco_mesh_compression'
 
 
 def corner_rows(attributes):
-    # Compare the bits of all eight float32 components, including signed zero.
-    return np.column_stack(
-        [attributes[key] for key in ('POSITION', 'NORMAL', 'TEXCOORD_0')]
-    ).view(np.uint32)
+    # Compare the bits of every float32 component, including signed zero.
+    columns = [attributes['POSITION'], attributes['NORMAL']]
+    if 'TEXCOORD_0' in attributes:
+        columns.append(attributes['TEXCOORD_0'])
+    return np.column_stack(columns).view(np.uint32)
 
 
 def triangle_digest(attributes, faces):
@@ -65,8 +67,9 @@ def _draco_prefix():
     )
 
 
-def compact_connectivity(payload, ids, *, lossless_positions=False):
-    """Share independent vertex attributes, protecting collapsed triangles."""
+@contextmanager
+def connectivity_encoder():
+    """Compile once for a batch of independent Draco primitives."""
     with tempfile.TemporaryDirectory(prefix='gxu-terrain-codec-') as tmp:
         folder = Path(tmp)
         exe = folder / 'terrain-connectivity'
@@ -85,12 +88,22 @@ def compact_connectivity(payload, ids, *, lossless_positions=False):
             check=True,
         )
         src, dst = folder / 'input.drc', folder / 'output.drc'
-        src.write_bytes(payload)
-        command = [str(exe), str(src), str(dst)]
-        if lossless_positions:
-            command.append('--lossless-position')
-        subprocess.run(command, check=True)
-        encoded = dst.read_bytes()
+
+        def encode(payload, *, lossless_positions=False):
+            src.write_bytes(payload)
+            command = [str(exe), str(src), str(dst)]
+            if lossless_positions:
+                command.append('--lossless-position')
+            subprocess.run(command, check=True)
+            return dst.read_bytes()
+
+        yield encode
+
+
+def compact_connectivity(payload, ids, *, lossless_positions=False):
+    """Share independent vertex attributes, protecting collapsed triangles."""
+    with connectivity_encoder() as encode:
+        encoded = encode(payload, lossless_positions=lossless_positions)
     before, faces = decode(payload, ids)
     after, new_faces = decode(encoded, ids)
     old_hash = triangle_digest(before, faces)
