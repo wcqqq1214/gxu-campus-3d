@@ -27,6 +27,40 @@ def applies(name):
     return name in _profiles()
 
 
+def lakeside_walk(x, y, z):
+    """Finish way/760193719 left at 196.168 m, keeping both ends and skirt feet."""
+    # Project along (-3, 2) and across (2, 3) without scaling. The two deck
+    # edges lie at 1247.53 and 1236.72 on both native and Draco grids.
+    along = 2 * y - 3 * x
+    across = 2 * x + 3 * y
+    deck = (
+        (400 < along) & (along < 525) & (1236 < across) & (across < 1248) & (z > -0.9)
+    )
+    # Interior sections project to 402, 413, 423, ..., 523. Curb and bank
+    # heights in mm clear the grass crests between sections.
+    row = np.rint((along[deck] - 403) / 10).astype(int)
+    levels = np.array(
+        [
+            [-641, -766],
+            [-634, -670],
+            [-633, -647],
+            [-632, -636],
+            [-625, -628],
+            [-612, -614],
+            [-597, -598],
+            [-582, -585],
+            [-569, -582],
+            [-555, -592],
+            [-542, -615],
+            [-532, -652],
+            [-528, -701],
+        ]
+    )
+    result = z.copy()
+    result[deck] = levels[row, (across[deck] < 1242).astype(int)] * 0.001
+    return result
+
+
 def heights(name, x, y, z):
     """Grade shared decks, then seat exposed feet and navigation crossings."""
     if not applies(name):
@@ -96,4 +130,6 @@ def heights(name, x, y, z):
             & (abs(z - 2.509) < 0.018)
         )
         result[corner] = 2.472
+    if name == 'site-mainwalk-0-0':
+        return lakeside_walk(x, y, result)
     return result
