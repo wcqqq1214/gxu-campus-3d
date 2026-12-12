@@ -67,3 +67,7 @@ def grade_pavements(base):
             continue
         if affected(name) or _surface(name) in campus_road_repairs._fields():
             grade(mesh, name)
+
+    from junwu_walk import join_walks
+
+    join_walks(base)
