@@ -97,7 +97,25 @@ class StudentCenterGeometry(unittest.TestCase):
                     hit, 'Projecting balcony requires a visible soffit'
                 )
                 self.assertAlmostEqual(hit.z, 7.75, places=3)
-                self.assertTrue(all(v[2] >= 0 for v in mesh.v))
+                # Only the closed ground-floor glazing has stone footings
+                # extending into the sloping lakeside terrain.
+                expected = []
+                footings = []
+                footing_ids = set()
+                for face, mat in zip(mesh.f, mesh.m):
+                    if mat == c['glass']:
+                        sill = frozenset(mesh.v[i] for i in face if mesh.v[i][2] == 0)
+                        if sill:
+                            self.assertEqual(len(sill), 2)
+                            expected.append(sill | {(x, y, -0.46) for x, y, _ in sill})
+                    if mat == c['stone'] and any(mesh.v[i][2] < 0 for i in face):
+                        footings.append(frozenset(mesh.v[i] for i in face))
+                        footing_ids.update(face)
+                self.assertTrue(expected)
+                self.assertCountEqual(footings, expected)
+                self.assertTrue(
+                    all(v[2] >= 0 or i in footing_ids for i, v in enumerate(mesh.v))
+                )
                 # The removed guessed rectangular porch used to protrude south
                 # at the midpoint of the whole footprint, away from the main wall.
                 self.assertIsNone(tree.ray_cast((274.6, 1.6, 10), (0, 0, -1))[0])
