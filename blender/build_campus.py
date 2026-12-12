@@ -1487,6 +1487,7 @@ from south_gate_fork import DECK as SOUTH_GATE_FORK_DECK
 from south_gate_fork import LAYERS as SOUTH_GATE_FORK_LAYERS
 from south_gate_fork import apply as refine_south_gate_fork
 from west_walk_connections import add_west_walk_connections, walk_layer
+from xiuyuan_court import apply as clean_xiuyuan_court
 
 refine_south_gate_access(base, C)
 align_south_gate_axis(base, C)
@@ -1497,6 +1498,8 @@ refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 close_platform_seams(base, C)
 campus_grading.grade_pavements(base)
+
+clean_xiuyuan_court(base['roads'], C['path'])
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
