@@ -278,8 +278,6 @@ test('college names and shared venues select the correct destination in both dat
     ],
     ['way/759096575', '经济学院旧址'],
     ['relation/11564999', '特色金属材料与组合结构全寿命安全国家重点实验室'],
-    ['relation/11564998', '马院', 'Zizhi Building'],
-    ['way/957404989', '物理学院'],
     ['relation/12875607', '外院', '逸夫楼'],
     ['way/759096564', '外院小红楼'],
     ['way/759165563', '九教'],
@@ -309,6 +307,38 @@ test('college names and shared venues select the correct destination in both dat
     }
 });
 
+test('马院的检索别名统一显示学院名，物理学院独立定位', () => {
+  for (const catalogue of [buildings, runtimeBuildings(buildings)]) {
+    const search = getPlaceSearchIndex(catalogue, landmarks);
+    const school = catalogue.find((b) => b.id === 'relation/11564998');
+    assert.equal(school.name, '物理资治楼');
+    for (const query of [
+      '马克思主义学院',
+      'School of Marxism',
+      '马院',
+      '物理冶金楼',
+      '物理资冶楼',
+      '物理资治楼',
+      '资治楼',
+      '马院东翼',
+      'Zizhi Building',
+      'Zizhi Hall',
+      '物理资治楼（马克思主义学院东翼）',
+      'Physics Zizhi Building (School of Marxism, East Wing)',
+    ]) {
+      assert.deepEqual(ids(query, search), [school.id], query);
+      assert.equal(destinationName(school, 'zh', query), '马克思主义学院');
+      assert.equal(destinationName(school, 'en', query), 'School of Marxism');
+    }
+    for (const query of [
+      '物理学院',
+      '物理科学与工程技术学院',
+      'School of Physics',
+    ])
+      assert.deepEqual(ids(query, search), ['way/957404989'], query);
+  }
+});
+
 test('unverified subdivisions are absent and historical destinations are labelled', () => {
   for (const q of [
     '经济学院A座',
@@ -324,7 +354,6 @@ test('unverified subdivisions are absent and historical destinations are labelle
   assert.ok(ids('原东金院办公楼').includes('way/759096575'));
   assert.match(destinationName(raw('way/759170251'), 'zh'), /环境工程/);
   assert.ok(!ids('国际中文教育学院').includes('way/842784665'));
-  assert.ok(!ids('物理学院').includes('relation/11564998'));
   const residence = landmarks.find((p) => p.id === 'international-residence');
   for (const locale of ['zh', 'en']) {
     assert.equal(

@@ -264,7 +264,7 @@ export const campusNames: Record<string, readonly [string, string]> = {
   水塔: ['水塔', 'Water Tower'],
   游泳池: ['游泳池', 'Swimming Pool'],
   火炬路捐血屋: ['火炬路捐血屋', 'Huoju Road Blood Donation Center'],
-  物理资治楼: ['物理资治楼', 'Physics Zizhi Building'],
+  物理资治楼: ['马克思主义学院', 'School of Marxism'],
   电子信息产业国家高技能人才培训基地: [
     '电子信息产业国家高技能人才培训基地',
     'National Training Base for Highly Skilled Personnel in the Electronic Information Industry',

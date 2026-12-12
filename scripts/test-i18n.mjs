@@ -50,17 +50,13 @@ test('agreed names override presentation while unresolved Chinese names remain i
   assert.equal(placeName('新东门', 'en'), 'Xindongyuan Gate');
   assert.equal(placeName('数学与信息科学学院', 'en'), 'School of Mathematics');
   assert.equal(placeName('国际学院', 'zh'), '原国际学院楼');
+  assert.equal(placeName('物理资治楼', 'zh'), '马克思主义学院');
+  assert.equal(placeName('物理资治楼', 'en'), 'School of Marxism');
   assert.equal(
     placeName('计算机与电子信息学院', 'en'),
     'School of Computer, Electronics and Information',
   );
-  for (const name of [
-    '广西碳酸钙产业化工工程院',
-    '物理资治楼',
-    '北8',
-    '学员楼',
-    '校长楼',
-  ])
+  for (const name of ['广西碳酸钙产业化工工程院', '北8', '学员楼', '校长楼'])
     assert.equal(placeName(name, 'zh'), name);
   assert.notEqual(placeName('镜湖', 'en'), placeName('鉴湖', 'en'));
   assert.notEqual(placeName('荷湖', 'en'), placeName('莲湖', 'en'));

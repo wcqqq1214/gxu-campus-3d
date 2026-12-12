@@ -204,10 +204,21 @@ const venues: Record<string, CollegeVenue> = {
     ],
   },
   'relation/11564998': {
-    zh: '物理资治楼（马克思主义学院东翼）',
-    en: 'Physics Zizhi Building (School of Marxism, East Wing)',
+    zh: '马克思主义学院',
+    en: 'School of Marxism',
     schools: ['marx'],
-    aliases: ['资治楼', '马院东翼', 'Zizhi Hall'],
+    // Search compatibility only. The welcome map identifies the school at this site.
+    aliases: [
+      '物理冶金楼',
+      '物理资冶楼',
+      '物理资治楼',
+      '资治楼',
+      'Physics Zizhi Building',
+      'Zizhi Hall',
+      '马院东翼',
+      '物理资治楼（马克思主义学院东翼）',
+      'Physics Zizhi Building (School of Marxism, East Wing)',
+    ],
   },
   'way/1501460953': {
     zh: '继续教育学院教学楼（新东园）',
