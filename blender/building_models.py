@@ -20,6 +20,7 @@ import west_tennis
 from generic_buildings import ordinary_building
 from roof_finishes import repair_roof
 from terrain_building_contacts import add_building_contacts
+from wall_footings import add_wall_footings
 from yucai_plaza import pavilions
 
 SURVEYED = {
@@ -47,7 +48,8 @@ SURVEYED = {
 def building_mesh(b, z, colors, detail):
     mesh = _building_mesh(b, z, colors, detail)
     mesh = repair_roof(mesh, b['id'], z, b['height'], colors)
-    return add_building_contacts(mesh, b, z, colors)
+    add_building_contacts(mesh, b, z, colors)
+    return add_wall_footings(mesh, b, z, colors)
 
 
 def _building_mesh(b, z, colors, detail):

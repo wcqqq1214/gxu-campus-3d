@@ -269,8 +269,8 @@ def east_door_landing(mesh, z, C):
     wall, cheek, street = 32.15, 33.78, 33.95
     landing, north = 33.85, 36.85
     sill = z + 0.20
-    # Base GLB terrain at the landing is 3.50–3.58 m, with patchy paving above.
-    bottom = z - 0.67
+    # The outer edge runs down to 3.37 m beside the paving.
+    bottom = z - 0.85
     tread, rise = 0.32, 0.16
     toe = landing - 4 * tread
     previous = bottom
@@ -343,7 +343,7 @@ def teaching_ten(l, b, z, C, detail=True):
                             for o, r in edges
                             if o is not p and shares_edge(mid, r)
                         ),
-                        -0.3,
+                        -1.05 if p['name'] == '北侧六层教学翼' else -0.3,
                     )
                     if neighbor >= h:
                         continue

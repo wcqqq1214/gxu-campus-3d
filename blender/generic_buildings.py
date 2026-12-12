@@ -1,7 +1,9 @@
 """Ordinary buildings: one architectural form, two levels of facade detail."""
 
 import hashlib
+import json
 import math
+from pathlib import Path
 
 import campus_neighbourhoods
 import campus_residences
@@ -123,6 +125,12 @@ from west_dorms import NUMBERS as WEST_DORMS
 from west_dorms import west_dorm
 from yulin import prepare as prepare_yulin
 from yulin import yulin_front
+
+# Extra depth in metres below the standard -5 mm lower tread. Surveyed at
+# single fallback entries in both LODs, including the downhill corners.
+ENTRANCE_FOOTINGS = json.loads(
+    Path(__file__).with_name('entrance_footings.json').read_text()
+)
 
 
 def compact_form_source(obj):
@@ -876,13 +884,7 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                 C['stone'],
                 theta,
             )
-            # Carry the lower tread down to the playing-field bank and the
-            # lower apron of the adjoining service wing.
-            extension = {
-                'way/1076517242': 3.2,
-                'way/1544361463': 0.45,
-                'way/880669502': 0.10,
-            }.get(b['id'], 0)
+            extension = ENTRANCE_FOOTINGS.get(b['id'], 0)
             entrance.box(
                 x + nx * 0.9,
                 y + ny * 0.9,

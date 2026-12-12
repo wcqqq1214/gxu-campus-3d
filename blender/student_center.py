@@ -437,6 +437,12 @@ def student_center(l, b, z, C, detail=True):
             length = math.hypot(dx, dy)
             ring = second if f else lower
             start, end = ring[u], ring[(u + 1) % len(outer)]
+            if f == 0:
+                # Follow only the closed curtain wall above the sloping lakeside.
+                ground.face(
+                    [(*start, z - 0.46), (*end, z - 0.46), (*end, z), (*start, z)],
+                    C['stone'],
+                )
             count = max(1, round(length / (1.45 if detail else 3)))
             for j in range(count):
                 x = start[0] + (end[0] - start[0]) * j / count
