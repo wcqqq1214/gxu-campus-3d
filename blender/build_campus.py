@@ -1594,7 +1594,7 @@ scene.unit_settings.scale_length = 1
 
 
 # Export aggregated geometry for low draw-call counts, retain individual editable source objects above.
-def export(name, groups):
+def export(name, groups, *, lossless_walks=()):
     from office_garden import FEATURES as office_features
     from site_geometry import site_properties
     from west_walk_connections import walk_layer
@@ -1724,6 +1724,26 @@ def export(name, groups):
 
         from incremental_glb import splice_nodes
 
+        # Keep shared navigation edges coincident across Draco primitives.
+        if lossless_walks:
+            for obj in objs:
+                obj.select_set(obj.name in lossless_walks)
+            with TemporaryDirectory(prefix='gxu-crossings-') as directory:
+                exact = Path(directory) / 'walks.glb'
+                bpy.ops.export_scene.gltf(
+                    filepath=str(exact),
+                    use_selection=True,
+                    export_extras=True,
+                    export_normals=False,
+                    export_texcoords=False,
+                    export_draco_mesh_compression_enable=True,
+                    export_draco_mesh_compression_level=7,
+                    export_draco_position_quantization=0,
+                )
+                path.write_bytes(
+                    splice_nodes(path.read_bytes(), exact.read_bytes(), lossless_walks)
+                )
+
         for obj in objs:
             key = obj.name.partition('.')[0]
             if key in {
@@ -1790,7 +1810,7 @@ for key, walk in CROSSING_WALKS.items():
     mesh.f = walk['faces']
     mesh.m = [C['bridgeConcrete']] * len(mesh.f)
     base[key] = mesh
-export('base.glb', base)
+export('base.glb', base, lossless_walks=CROSSING_WALKS)
 # Create editable copies after export so the GLB keeps the exact node names.
 if not BASE_ONLY:
     for key in (biyun_deck.NAV, *CROSSING_WALKS):
