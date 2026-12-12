@@ -227,6 +227,55 @@ function batchInput(source: THREE.BufferGeometry) {
   return input;
 }
 
+// These buckets have uniform indexing, no groups and no morph targets.
+function mergeBatch(inputs: THREE.BufferGeometry[]) {
+  if (!inputs[0].index) return mergeGeometries(inputs);
+
+  // Let Three validate and copy attributes without building its JS index array.
+  const views = inputs.map((g) => {
+    const view = new THREE.BufferGeometry();
+    view.attributes = g.attributes;
+    view.morphTargetsRelative = g.morphTargetsRelative;
+    return view;
+  });
+  const merged = mergeGeometries(views);
+  if (!merged) return null;
+
+  let count = 0;
+  let offset = 0;
+  let wide = false;
+  for (const g of inputs) {
+    const index = g.index!;
+    count += index.count;
+    const end = offset + g.attributes.position.count;
+    // Three reserves 65535. Only inspect references that could reach it.
+    if (end > 65535) {
+      for (let i = index.count - 1; !wide && i >= 0; i--)
+        wide = index.getX(i) + offset >= 65535;
+    }
+    offset = end;
+  }
+  const Index = wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute;
+  const result = new Index(count, 1);
+  copyBatchIndices(inputs, result.array);
+  return merged.setIndex(result);
+}
+
+function copyBatchIndices(
+  inputs: THREE.BufferGeometry[],
+  target: THREE.TypedArray,
+) {
+  let write = 0;
+  let offset = 0;
+  for (let k = 0; k < inputs.length; k++) {
+    const g = inputs[k];
+    const index = g.index!;
+    for (let i = 0; i < index.count; i++)
+      target[write++] = index.getX(i) + offset;
+    offset += g.attributes.position.count;
+  }
+}
+
 function prepareGeometry(
   mesh: THREE.Mesh,
   kind: BucketKind,
@@ -460,7 +509,7 @@ export async function batchBaseCampus(
       let merged: THREE.BufferGeometry | null;
       if (prepared.length === 1) merged = prepared[0];
       else {
-        merged = mergeGeometries(prepared, false);
+        merged = mergeBatch(prepared);
         for (const g of prepared) g.dispose();
       }
       if (!merged) continue;
@@ -577,7 +626,7 @@ export function batchDetailModel(
         floatColor,
       ),
     );
-    const merged = mergeGeometries(prepared, false);
+    const merged = mergeBatch(prepared);
     for (const g of prepared) g.dispose();
     if (!merged) continue;
     merged.computeBoundingBox();
@@ -780,10 +829,7 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
   const retired: THREE.Mesh[] = [];
   for (const meshes of buckets.values()) {
     if (meshes.length < 2) continue;
-    const geometry = mergeGeometries(
-      meshes.map((m) => m.geometry),
-      false,
-    );
+    const geometry = mergeBatch(meshes.map((m) => m.geometry));
     if (!geometry) continue;
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
