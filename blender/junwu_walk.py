@@ -1,5 +1,11 @@
 """Join both ends of way/685682496 at Junwu to the fixed west walk grid."""
 
+_B = (-467.544, -621.9705, 3.72758)
+_C = (-466.212, -621.9585, 3.74968)
+_D = (-464.8716, -621.9465, 3.8181)
+_E = (-456.7958, -624.9015, 3.6064)
+_F = (-454.7959, -624.8895, 3.8231)
+
 
 def _top(mesh, x, y, target=None):
     # Match the 0.1 mm survey column. Road grading can duplicate its top
@@ -41,14 +47,14 @@ def _replace(mesh, i, faces, uv):
 def _join(mesh, navigation):
     if navigation:
         a = _top(mesh, -467.596, -621.992, (-621.9745, 3.721))
-        d = _top(mesh, -464.876, -621.964, (-621.9465, 3.8181))
+        d = _top(mesh, -464.876, -621.964, _D[1:])
         east = (-456.799, -624.883), (-454.803, -624.868)
     else:
         a = _top(mesh, -467.8715, -621.9883)
-        d = _top(mesh, -464.8716, -621.9623, (-621.9465, 3.8181))
-        east = (-456.7958, -624.8872), (-454.7959, -624.8698)
-    _top(mesh, *east[0], (-624.9015, 3.6064))
-    _top(mesh, *east[1], (-624.8895, 3.8231))
+        d = _top(mesh, _D[0], -621.9623, _D[1:])
+        east = (_E[0], -624.8872), (_F[0], -624.8698)
+    _top(mesh, *east[0], _E[1:])
+    _top(mesh, *east[1], _F[1:])
 
     # Insert the two bends inside the original vertex group. Leave the ramp
     # corner A in place and overlap the grid by 1.5 mm along B-C-D.
@@ -62,7 +68,7 @@ def _join(mesh, navigation):
         mesh.parts = [(name, shift(s), shift(e)) for name, s, e in mesh.parts]
         mesh.f = [tuple(map(shift, face)) for face in mesh.f]
     c = b + 1
-    mesh.v[b:b] = [(-467.544, -621.9705, 3.72758), (-466.212, -621.9585, 3.74968)]
+    mesh.v[b:b] = [_B, _C]
     deck, tip = _edge(mesh, d, a)
     if navigation:
         # Flip the short link's diagonal to follow the visible deck to the next row.
@@ -92,3 +98,22 @@ def _join(mesh, navigation):
 def join_walks(base):
     _join(base['site-mainwalk--1--2'], False)
     _join(base['navigation-west-walk-grid-1-1'], True)
+
+
+def fit_export(mesh):
+    """Bias only the temporary mainwalk tops for 15-bit Draco export."""
+    # Cross one northing step at C and E-F. Deck and curb have different
+    # height origins, so shift B, D and E to keep the white end walls below red.
+    offsets = {
+        _B[:2]: (0, -0.004),
+        _C[:2]: (0.005, 0),
+        _D[:2]: (0, -0.004),
+        _E[:2]: (-0.007, 0.002),
+        _F[:2]: (-0.007, 0),
+    }
+    for vertex in mesh.vertices:
+        p = vertex.co
+        if delta := offsets.get((round(p.x, 4), round(p.y, 4))):
+            p.y += delta[0]
+            p.z += delta[1]
+    mesh.update()

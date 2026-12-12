@@ -1657,6 +1657,10 @@ def export(name, groups):
         if layer := walk_layer(key):
             props['layer'] = layer
         o = mesh.object(key, EXPORT, props)
+        if key == 'site-mainwalk--1--2':
+            from junwu_walk import fit_export
+
+            fit_export(o.data)
         o.select_set(True)
         objs.append(o)
     path = MODELS / name
@@ -1717,8 +1721,6 @@ def export(name, groups):
             key = obj.name.partition('.')[0]
             if key in {
                 'site-sidewalk-west-market-north',
-                'site-mainwalk--1--2',
-                'site-west-walk-grid-1-1',
                 SOUTH_GATE_AXIS_WALKS,
                 SOUTH_GATE_ACCESS_WALKS,
                 SOUTH_GATE_FORK_DECK,
