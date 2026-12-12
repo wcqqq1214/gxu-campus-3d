@@ -15,11 +15,9 @@ def _cell(x, y):
 
 
 @cache
-def _survey():
+def _survey(filename):
     # Decoded east, north, height and fitted vertical displacement, all in mm.
-    rows = (
-        np.asarray(json.loads(Path(__file__).with_suffix('.json').read_text())) / 1000
-    )
+    rows = np.asarray(json.loads(Path(__file__).with_name(filename).read_text())) / 1000
     x, y = rows[:, :2].T
     # Index every cell within the Draco rounding tolerance of each sample.
     keys = _cell(
@@ -36,7 +34,19 @@ def heights(name, x, y, z):
     """Adjust only surveyed soil vertices. Preserve separate lawn overlays."""
     if name.removesuffix('.001') != 'terrain':
         return z
-    cells, rows = _survey()
+    z = _adjust(x, y, z, 'campus_banks.json')
+    return finish(name, x, y, z)
+
+
+def finish(name, x, y, z):
+    """Apply the second pass to terrain already graded by the first survey."""
+    if name.removesuffix('.001') != 'terrain':
+        return z
+    return _adjust(x, y, z, 'campus_bank_finish.json')
+
+
+def _adjust(x, y, z, filename):
+    cells, rows = _survey(filename)
     keys = _cell(x, y)
     first = np.searchsorted(cells, keys)
     count = np.searchsorted(cells, keys, side='right') - first
