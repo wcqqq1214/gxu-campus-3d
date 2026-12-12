@@ -109,6 +109,7 @@ def _write_panels(mesh, road, ids, panels, slots=(), free=()):
 
 
 def _north_panels(points):
+    panels, cuts = [], []
     # Three vertices on the south edge of cross street way/760095244.
     cross = [
         min(
@@ -124,19 +125,44 @@ def _north_panels(points):
             (p for p in points if abs(p[0] - edge - 0.007416 * (p[1] - 1.977)) < 0.012),
             key=lambda p: (p[1], p[2]),
         )
-        # Clip only the wall. The last paving triangle continues into the junction.
+        # Share the cut with the paving so Draco rounds both edges together.
         u, v = line[-2:]
         slope = (b[1] - a[1]) / (b[0] - a[0])
         t = (a[1] - u[1] + slope * (u[0] - a[0])) / (
             v[1] - u[1] - slope * (v[0] - u[0])
         )
         line[-1] = tuple(x + t * (y - x) for x, y in zip(u, v))
+        cuts.append((u, v, line[-1], t))
         low, top, *rest = line
         for end in rest:
             foot = (*end[:2], min(3.10, end[2] - 0.65))
             for face in ((top, end, low), (end, foot, low)):
-                yield face if side < 0 else face[::-1]
+                panels.append(face if side < 0 else face[::-1])
             top, low = end, foot
+    return panels, cuts
+
+
+def _split_tip(mesh, faces, ids, u, v, tip, t):
+    # Find the actual face corners, even when adjacent faces have separate IDs.
+    (i,) = (i for i, points in faces.items() if u in points and v in points)
+    a, b = faces[i].index(u), faces[i].index(v)
+
+    def split(values, middle):
+        left, right = list(values), list(values)
+        left[b] = right[a] = middle
+        return left, right
+
+    ids[u] = mesh.f[i][a]
+    ids[tip] = len(mesh.v)
+    mesh.v.append(tip)
+    if i in mesh.face_uvs:
+        uv = mesh.face_uvs[i]
+        mid = tuple(x + t * (y - x) for x, y in zip(uv[a], uv[b]))
+        mesh.face_uvs[i], mesh.face_uvs[len(mesh.f)] = split(uv, mid)
+    left, right = split(mesh.f[i], ids[tip])
+    mesh.f[i] = tuple(left)
+    mesh.f.append(tuple(right))
+    mesh.m.append(mesh.m[i])
 
 
 def close_north_edges(mesh, road):
@@ -145,11 +171,17 @@ def close_north_edges(mesh, road):
         i for i, (x, y, _) in enumerate(mesh.v) if 352 < x < 366 and 1.8 < y < 94.2
     }
     # Match Blender's float32 positions without welding or moving the existing top.
-    ids = {
-        tuple(array('f', mesh.v[i])): i
-        for f, m in zip(mesh.f, mesh.m)
-        if m == road
-        for i in f
-        if i in local
-    }
-    return _write_panels(mesh, road, ids, _north_panels(ids))
+    ids, faces = {}, {}
+    points = {j: tuple(array('f', mesh.v[j])) for j in local}
+    for i, mat in enumerate(mesh.m):
+        if mat != road or local.isdisjoint(mesh.f[i]):
+            continue
+        face = mesh.f[i]
+        ids.update((points[j], j) for j in face if j in local)
+        if len(face) == 3:
+            faces[i] = tuple(map(points.get, face))
+
+    panels, cuts = _north_panels(ids)
+    for cut in cuts:
+        _split_tip(mesh, faces, ids, *cut)
+    return _write_panels(mesh, road, ids, panels)
