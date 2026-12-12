@@ -21,7 +21,7 @@ EAST_25 = 'way/1501460952'
 WEST_SHOPS = 'way/1501460953'
 SHOP_BUILDINGS = frozenset((EAST_25, WEST_SHOPS))
 BUILDING_IDS = frozenset((EAST_25, 'way/1501460937', WEST_SHOPS))
-SHOP_START, SHOP_BAYS, SHOP_PITCH = 1.40, 4, 3.90
+SHOP_START, SHOP_BAYS, SHOP_PITCH = 1.40, 9, 3.90
 
 
 @lru_cache(maxsize=1)
@@ -98,7 +98,426 @@ def shop_layout(b, facade):
     return length - 1.8 - 5 * 3.9, 5, 3.9
 
 
+class Elevation:
+    """Metres along a clockwise exterior edge, positive depth facing out."""
+
+    def __init__(self, mesh, facade, z):
+        from facade_bands import frame
+
+        self.mesh = mesh
+        self.length, _, _, self.angle, self.point = frame(facade)
+        self.z = z
+
+    def vertex(self, u, d, h):
+        return (*self.point(u / self.length, d), self.z + h)
+
+    def face(self, profile, mat):
+        self.mesh.face([self.vertex(*p) for p in profile], mat)
+
+    def panel(self, a, b, lo, hi, depth, mat):
+        self.face([(a, depth, lo), (a, depth, hi), (b, depth, hi), (b, depth, lo)], mat)
+
+    def box(self, u, h, width, back, front, tall, mat):
+        self.mesh.box(
+            *self.vertex(u, (back + front) / 2, h),
+            width,
+            front - back,
+            tall,
+            mat,
+            self.angle,
+        )
+
+    def vertical(self, u, lo, hi, w, back, front, mat):
+        # Channel section. Ends buried in rails, open back against substrate.
+        a, b = u - w / 2, u + w / 2
+        self.panel(a, b, lo, hi, front, mat)
+        for p, q, r, s in [(a, back, a, front), (b, front, b, back)]:
+            self.face([(p, q, lo), (p, q, hi), (r, s, hi), (r, s, lo)], mat)
+
+    def horizontal(self, u, h, w, back, front, tall, mat):
+        # Same channel turned on its side, returned into the end jambs.
+        a, b = u - w / 2, u + w / 2
+        lo, hi = h - tall / 2, h + tall / 2
+        self.panel(a, b, lo, hi, front, mat)
+        self.face([(a, back, hi), (b, back, hi), (b, front, hi), (a, front, hi)], mat)
+        self.face([(a, front, lo), (b, front, lo), (b, back, lo), (a, back, lo)], mat)
+
+
+def sash(w, C, u, sill, width, tall, panes, glass, *, depth=0, guard=False):
+    """Glazed units set between projecting jambs, with a high fanlight."""
+    trim = C['eastNeighbourWhite']
+    a, b = u - width / 2, u + width / 2
+    head = sill + tall
+    rail = head - 0.245 * tall
+    w.panel(a, b, sill, head, depth + 0.076, glass)
+    for side in (a - 0.037, b + 0.037):
+        w.vertical(
+            side, sill - 0.012, head + 0.012, 0.074, depth - 0.01, depth + 0.155, trim
+        )
+    w.box(u, sill - 0.045, width + 0.21, depth - 0.014, depth + 0.218, 0.09, trim)
+    w.box(u, head + 0.043, width + 0.168, depth - 0.012, depth + 0.171, 0.086, trim)
+    w.horizontal(u, rail, width, depth + 0.066, depth + 0.123, 0.05, trim)
+    for i in range(1, panes):
+        middle = panes >= 6 and i * 2 == panes
+        w.vertical(
+            a + i * width / panes,
+            sill,
+            head,
+            0.125 if middle else 0.043,
+            depth + 0.059,
+            depth + (0.15 if middle else 0.108),
+            trim,
+        )
+    if guard:
+        # The white grille stands ahead of the sash, fixed at head and sill.
+        bars = round(width / 0.175)
+        for i in range(1, bars):
+            w.vertical(
+                a + i * width / bars,
+                sill - 0.017,
+                head + 0.017,
+                0.018,
+                depth + 0.151,
+                depth + 0.174,
+                trim,
+            )
+        for ratio in (0.38, 0.72):
+            w.horizontal(
+                u,
+                sill + tall * ratio,
+                width + 0.1,
+                depth + 0.145,
+                depth + 0.184,
+                0.025,
+                trim,
+            )
+
+
+def corner_rails(w, C, u, sill, width):
+    """Four dark horizontal rails below the end windows on both returns."""
+    for i in range(4):
+        w.box(u, sill - 0.21 - i * 0.16, width, 0.196, 0.272, 0.091, C['eastShopFrame'])
+    for side in (-1, 1):
+        w.box(
+            u + side * (width / 2 - 0.065),
+            sill - 0.443,
+            0.056,
+            -0.025,
+            0.22,
+            0.64,
+            C['eastShopMetal'],
+        )
+
+
+def south_ribbons(w, f, C, detail):
+    band = f['rule']['windowBands']
+    floor = f['height'] / f['levels']
+    tall = band['heightRatio'] * floor
+    for level in range(band['firstLevel'], int(f['levels'])):
+        sill = (level + 0.56) * floor - tall / 2
+        for j, bay in enumerate(band['windows']):
+            a, b = bay['from'] * w.length, bay['to'] * w.length
+            # At the turn to the gate a narrower window returns round the
+            # corner. The next opening resumes the lighter ochre field.
+            if j == 0:
+                width = 2.68
+                sash(
+                    w,
+                    C,
+                    a + width / 2,
+                    sill,
+                    width,
+                    tall,
+                    4,
+                    C['eastNeighbourShade'],
+                    guard=detail,
+                )
+                corner_rails(w, C, a + width / 2, sill, width)
+                sash(w, C, b - 1.42, sill, 2.84, tall, 3, C['eastNeighbourGlass'])
+            else:
+                glass = C[
+                    'eastNeighbourShade'
+                    if (j + level) % 5 == 0
+                    else 'eastNeighbourGlass'
+                ]
+                sash(
+                    w,
+                    C,
+                    (a + b) / 2,
+                    sill,
+                    b - a,
+                    tall,
+                    2 * bay['panes'],
+                    glass,
+                    guard=detail and level == 1 and j <= 3,
+                )
+    # Tree cover conceals much of the western stretch. Continue larger
+    # lights below the structural bays, without assigning more shop names.
+    end = SHOP_START + SHOP_BAYS * SHOP_PITCH
+    n = round((w.length - end) / 4.0)
+    pitch = (w.length - end - 0.6) / n
+    for i in range(n):
+        u = end + (i + 0.5) * pitch
+        sash(w, C, u, 0.39, pitch - 0.56, 2.1, 4, C['eastNeighbourShade'])
+        w.box(u, 2.889, pitch - 0.11, -0.012, 0.18, 0.53, C['eastNeighbourSpandrel'])
+    w.box((w.length + end) / 2, 3.23, w.length - end, -0.01, 0.34, 0.11, C['white'])
+
+
+def court_gallery(w, f, C, detail, entry):
+    """157° shows high lights, paired windows, solid rails and a peach base."""
+    rule = f['rule']['openCorridor']
+    depth = -rule['depth']
+    trim = C['eastNeighbourWhite']
+    inset = rule['endInset']
+    count = round(w.length / 3.85)
+    pitch = (w.length - 2 * inset) / count
+    floor = f['height'] / f['levels']
+    door_u = entry['t'] * w.length if f['edge'] == entry['edge'] else None
+    for level in range(rule['firstLevel'], int(f['levels'])):
+        base = level * floor
+        rail = base + rule['railHeight']
+        w.box(
+            w.length / 2,
+            rail + 0.023,
+            w.length - 2 * inset,
+            -0.16,
+            0.06,
+            0.068,
+            C['stone'],
+        )
+        w.box(
+            w.length / 2,
+            base - 0.102,
+            w.length - 2 * inset - 0.024,
+            -0.07,
+            0.105,
+            0.134,
+            trim,
+        )
+        for i in range(count):
+            u = inset + (i + 0.5) * pitch
+            if i % 4 == 1:
+                # A dark leaf beside the narrow fanlight, backed onto the
+                # existing 1.1 m recessed wall, clear of the outer rail.
+                w.box(
+                    u + 0.66,
+                    base + 1.15,
+                    1.04,
+                    depth - 0.01,
+                    depth + 0.08,
+                    2.30,
+                    C['wood'],
+                )
+                w.panel(
+                    u + 0.236,
+                    u + 1.084,
+                    base + 1.16,
+                    base + 2.205,
+                    depth + 0.09,
+                    C['eastNeighbourShade'],
+                )
+                sash(
+                    w,
+                    C,
+                    u - 0.8,
+                    base + 0.84,
+                    1.19,
+                    1.92,
+                    2,
+                    C['eastNeighbourGlass'],
+                    depth=depth,
+                )
+            else:
+                sash(
+                    w,
+                    C,
+                    u,
+                    base + 0.84,
+                    pitch - 0.64,
+                    1.92,
+                    4,
+                    C['eastNeighbourGlass'],
+                    depth=depth,
+                )
+            if i and i % 2 == 0:
+                w.box(
+                    u - pitch / 2, base + 2.989, 0.21, depth - 0.01, 0.008, 0.284, trim
+                )
+    # Stop the warm ground-floor finish at both cheeks of the actual entry.
+    strips = [(0.06, w.length - 0.06)]
+    if door_u is not None:
+        half = entry['stairFlight']['width'] / 2
+        strips = [(0.06, door_u - half), (door_u + half, w.length - 0.06)]
+    for a, b in strips:
+        w.box((a + b) / 2, 1.40, b - a, -0.016, 0.036, 3.37, C['livingWarm'])
+        for h in (0.87, 2.74):
+            w.box((a + b) / 2, h, b - a - 0.02, 0.024, 0.066, 0.078, trim)
+        n = round((b - a) / 3.8)
+        step = (b - a) / n
+        for i in range(n):
+            u = a + (i + 0.5) * step
+            if i == 0 and f['edge'] == 4:
+                w.box(u, 1.15, 1.58, 0.027, 0.142, 2.38, C['wood'])
+                w.box(u, 2.46, 1.96, 0.02, 0.68, 0.071, C['shadeGlass'])
+                w.box(u, 1.16, 0.044, 0.12, 0.18, 2.34, C['metal'])
+            else:
+                sash(
+                    w,
+                    C,
+                    u,
+                    0.966,
+                    min(step - 0.81, 2.22),
+                    1.55,
+                    3,
+                    C['eastNeighbourShade'],
+                    guard=detail,
+                )
+            if i:
+                w.box(u - step / 2, 1.50, 0.215, -0.027, 0.184, 3.18, trim)
+    if door_u is not None:
+        portal(w, C, entry, door_u)
+    for u in (0.45, w.length - 0.45):
+        x, y, h = w.vertex(u, 0.144, f['height'] / 2)
+        w.mesh.cylinder(x, y, h, 0.085, f['height'], C['stone'], 8)
+        for i in range(int(f['levels'])):
+            w.box(u, i * floor + 0.61, 0.145, -0.08, 0.134, 0.07, C['metal'])
+
+
+def portal(w, C, entry, center):
+    """Frames and pulls sit on the three glazed bays in the shared entrance."""
+    width = entry['width']
+    frame = entry['doorFrame']
+    pitch = width / frame['bays']
+    span = pitch - frame['pierWidth']
+    low = entry['landingHeight']
+    trim = C['eastShopMetal']
+    for i in range(frame['bays']):
+        u = center - width / 2 + (i + 0.5) * pitch
+        for up in (0.078, 2.04, 2.55):
+            w.box(u, low + up, span - 0.017, 0.152, 0.239, 0.074, trim)
+        for side in (-1, 1):
+            w.box(
+                u + side * (span / 2 - 0.03),
+                low + 1.293,
+                0.052,
+                0.163,
+                0.226,
+                2.58,
+                trim,
+            )
+        x = u + span * 0.31
+        for h in (1.01, 1.32):
+            w.box(x, low + h, 0.034, 0.17, 0.292, 0.034, trim)
+        w.box(x, low + 1.16, 0.038, 0.266, 0.318, 0.378, trim)
+    for side in (-1, 1):
+        sash(
+            w,
+            C,
+            center + side * 3.735,
+            low + 0.86,
+            0.83,
+            1.32,
+            2,
+            C['eastNeighbourShade'],
+        )
+        x, y, h = w.vertex(center + side * 1.76, 0.62, low + 2.714)
+        w.mesh.cylinder(x, y, h, 0.113, 0.046, C['eastShopFrame'], 10)
+        w.mesh.cylinder(x, y, h - 0.025, 0.083, 0.019, C['white'], 10)
+
+
+def west_block_windows(b, z, C, detail, facades):
+    mesh = Mesh()
+    entry = next(e for e in b['form']['entrances'] if e['id'] == 'north-court')
+    for f in facades:
+        w = Elevation(mesh, f, z)
+        edge = f['edge']
+        h = f['height']
+        floor = h / f['levels']
+        if edge == 2:
+            south_ribbons(w, f, C, detail)
+        elif edge in (4, 6):
+            court_gallery(w, f, C, detail, entry)
+        elif edge == 1:
+            # The lower storey is the party wall with the low annex.
+            for i in range(1, int(f['levels'])):
+                sill = i * floor + 0.96
+                sash(
+                    w,
+                    C,
+                    w.length / 2,
+                    sill,
+                    2.52,
+                    1.78,
+                    4,
+                    C['eastNeighbourShade'],
+                    guard=detail,
+                )
+                corner_rails(w, C, w.length / 2, sill, 2.52)
+        elif edge == 7:
+            # The eastern end in the 2021 approach has blind ochre-framed
+            # fields adjacent to the glazed corner. Retain a short court bay.
+            for u in (0.32, 3.73, w.length - 0.38):
+                w.box(u, h / 2, 0.38, -0.017, 0.183, h - 0.068, C['eastNeighbourOchre'])
+            for i in range(int(f['levels'])):
+                w.box(
+                    (w.length + 3.73) / 2,
+                    i * floor + 0.17,
+                    w.length - 4.13,
+                    -0.01,
+                    0.115,
+                    0.33,
+                    C['eastNeighbourOchre'],
+                )
+                sash(w, C, 2, i * floor + 0.91, 2.32, 1.81, 3, C['eastNeighbourGlass'])
+        elif edge == 3:
+            # 65°: mostly solid pale gable, small paired lights and a wide
+            # gridded corner at the street. The hidden bottom is estimated.
+            for i in range(int(f['levels'])):
+                w.box(
+                    w.length / 2,
+                    i * floor + 0.123,
+                    w.length,
+                    -0.015,
+                    0.085,
+                    0.214,
+                    C['white'],
+                )
+                sash(
+                    w, C, 1.99, i * floor + 0.86, 2.89, 1.97, 4, C['eastNeighbourGlass']
+                )
+                for u in (7.14, 8.14):
+                    sash(
+                        w,
+                        C,
+                        u,
+                        i * floor + 1.27,
+                        0.64,
+                        0.91,
+                        1,
+                        C['eastNeighbourShade'],
+                    )
+            for u in (0.21, 3.95, w.length - 0.28):
+                w.box(u, h / 2, 0.315, -0.01, 0.185, h - 0.068, C['white'])
+        elif edge == 5:
+            for i in range(int(f['levels'])):
+                sash(
+                    w,
+                    C,
+                    w.length / 2,
+                    i * floor + 1.12,
+                    1.36,
+                    1.64,
+                    2,
+                    C['eastNeighbourGlass'],
+                )
+    return mesh
+
+
 def facade_details(b, z, C, detail, facades):
+    if b['id'] == WEST_SHOPS and any(
+        e['id'] == 'north-court' for e in b['form']['entrances']
+    ):
+        return west_block_windows(b, z, C, detail, facades)
     m = Mesh()
     trim = C['eastNeighbourWhite']
     east = b['id'] == EAST_25
@@ -380,8 +799,27 @@ def shopfront_details(b, z, C, detail, facades):
                 )
             box(middle, 3.29, span + 0.08, 0.18, 0.06, 'eastNeighbourWhite', 0.10)
         else:
-            box(middle, 3.01, span, 0.16, 0.85, 'eastShopRed', 0.10)
-            box(middle, 3.465, span + 0.08, 0.20, 0.06, 'eastNeighbourWhite', 0.10)
+            # Pale end bay, a wider red fascia, then several narrower
+            # finishes in the 292° panorama. No tenant lettering.
+            for first, last, mat in (
+                (0, 1, 'eastNeighbourSpandrel'),
+                (1, 3, 'eastShopRed'),
+                (3, 4, 'eastNeighbourWhite'),
+                (4, 5, 'eastNeighbourOchre'),
+                (5, 6, 'eastNeighbourCream'),
+                (6, 8, 'eastShopFrame'),
+                (8, 9, 'eastShopNeutral'),
+            ):
+                box(
+                    start + (first + last) * pitch / 2,
+                    3.026,
+                    (last - first) * pitch - 0.036,
+                    0.252,
+                    0.812,
+                    mat,
+                    0.113,
+                )
+            box(middle, 3.471, span + 0.08, 0.324, 0.091, 'eastNeighbourWhite', 0.15)
 
         def point(u, offset, height):
             return (
@@ -457,8 +895,16 @@ def shopfront_details(b, z, C, detail, facades):
                 'eastNeighbourGlass' if east else 'eastNeighbourShade',
                 0.065,
             )
-            leaf_width = door_width - 0.06 if east else door_width
-            box(door_u, 0.28, leaf_width, 0.035, 0.20, 'eastShopMetal', 0.09)
+            leaf_width = door_width - 0.06 if east else door_width - 0.078
+            box(
+                door_u,
+                0.28,
+                leaf_width,
+                0.035,
+                0.20 if east else 0.18,
+                'eastShopMetal',
+                0.09,
+            )
             if east:
                 # Thin leaf stiles sit behind the deeper opening frame. Rails butt
                 # into the stiles instead of layering bright faces at the corners.
@@ -524,13 +970,40 @@ def shopfront_details(b, z, C, detail, facades):
                 m.face(ends[0][::-1], C['eastNeighbourWhite'])
                 m.face(ends[1], C['eastNeighbourWhite'])
             else:
-                box(u, -0.16, width + 0.20, 0.32, 0.68, 'eastNeighbourWhite', 0.16)
+                box(u, -0.192, width + 0.20, 0.36, 0.636, 'eastNeighbourWhite', 0.148)
+                for side in (-1, 1):
+                    box(
+                        door_u + side * 0.44,
+                        1.447,
+                        0.044,
+                        0.048,
+                        2.16,
+                        'eastShopMetal',
+                        0.094,
+                    )
+                box(
+                    door_u,
+                    2.49,
+                    door_width - 0.086,
+                    0.054,
+                    0.06,
+                    'eastShopMetal',
+                    0.104,
+                )
             if not east:
-                box(u, -0.27, width + 0.20, 0.30, 0.46, 'eastNeighbourWhite', 0.47)
+                box(u, -0.27, width + 0.19, 0.30, 0.46, 'eastNeighbourWhite', 0.47)
             handle_u = split + 0.15
             box(handle_u, 1.20, 0.035, 0.035, 0.40, 'eastNeighbourWhite', 0.18)
             for height in (1.03, 1.37):
-                box(handle_u, height, 0.035, 0.10, 0.025, 'eastNeighbourWhite', 0.13)
+                box(
+                    handle_u,
+                    height,
+                    0.035 if east else 0.024,
+                    0.10 if east else 0.126,
+                    0.025,
+                    'eastNeighbourWhite',
+                    0.13,
+                )
             if detail:
                 for side in (-1, 1):
                     bracket_u = u + side * (width / 2 - 0.12)
@@ -548,7 +1021,9 @@ def shopfront_details(b, z, C, detail, facades):
                 0.20,
                 0.12,
                 2.52,
-                'eastNeighbourWhite' if east else 'eastShopRed',
+                'eastNeighbourWhite'
+                if east
+                else ('eastShopRed' if divider == 2 else 'eastShopNeutral'),
                 0.065,
             )
     return m

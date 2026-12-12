@@ -491,7 +491,9 @@ def main():
         high.object(l['name'], source, editable_props)
         raw = export(high, node, models / (key + '.glb'), props)
         entries[key] = dict(id=key, url=f'models/{key}.glb', **attributes(raw))
-        low = export(low_mesh, node, work / 'patch.glb', props, True)
+        low = export(
+            low_mesh, node, work / 'patch.glb', props, far=key != 'new-east-gate'
+        )
         current = splice_nodes(current, low, {node})
         updated.add(node)
     if args.fields:

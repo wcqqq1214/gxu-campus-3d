@@ -18,6 +18,10 @@ from geometry import MATERIALS, Mesh, material
 from incremental_glb import validate_retained
 from liangfeng_bed import AUXILIARY_LAYERS
 from liangfeng_channel import WATER as LIANGFENG_WATER
+from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
+from south_gate_axis import WALKS as SOUTH_GATE_AXIS_WALKS
+from south_gate_fork import DECK as SOUTH_GATE_FORK_DECK
+from south_gate_fork import LAYERS as SOUTH_GATE_FORK_LAYERS
 
 
 def full_build_export(directory):
@@ -31,6 +35,10 @@ def full_build_export(directory):
     namespace = dict(
         AUXILIARY_LAYERS=AUXILIARY_LAYERS,
         LIANGFENG_WATER=LIANGFENG_WATER,
+        SOUTH_GATE_ACCESS_WALKS=SOUTH_GATE_ACCESS_WALKS,
+        SOUTH_GATE_AXIS_WALKS=SOUTH_GATE_AXIS_WALKS,
+        SOUTH_GATE_FORK_DECK=SOUTH_GATE_FORK_DECK,
+        SOUTH_GATE_FORK_LAYERS=SOUTH_GATE_FORK_LAYERS,
         bpy=bpy,
         Path=Path,
         nullcontext=nullcontext,
