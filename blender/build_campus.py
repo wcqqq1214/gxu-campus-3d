@@ -1517,6 +1517,15 @@ clean_paths(base['roads'], C['path'])
 close_market_ramp(base['roads'], C['path'])
 add_market_crossing(base['roads'], C)
 
+# Dry grass shoulders along way/760193720 and its two bridge returns, in ENU metres.
+verge = json.loads((ROOT / 'blender/lake_road_verge.json').read_text())
+verge_mesh = Mesh()
+verge_mesh.v = verge['vertices']
+verge_mesh.f = verge['faces']
+verge_mesh.m = [C['grass']] * len(verge_mesh.f)
+verge_mesh.xy_uv_materials.add(C['grass'])
+base['paving-lake-road-verge'] = verge_mesh
+
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
         m.object(
