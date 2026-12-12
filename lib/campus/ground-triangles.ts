@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Drop only exactly collapsed faces in decoded, static ground meshes. */
+/** Drop exactly collapsed ground faces and narrow eligible terrain indices before upload. */
 export function pruneGroundTriangles(root: THREE.Object3D) {
   const visited = new Set<THREE.BufferGeometry>();
   let removed = 0;
@@ -58,7 +58,16 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
       }
       maxIndex = Math.max(maxIndex, a, b, c);
     }
-    if (!collapsed) return;
+    if (!collapsed) {
+      // Draco returns Uint32 even for small terrain tiles. Narrow before upload.
+      if (
+        owner?.userData.layer === 'terrain' &&
+        indices instanceof Uint32Array &&
+        maxIndex < 65535
+      )
+        geometry.setIndex(new THREE.Uint16BufferAttribute(indices, 1));
+      return;
+    }
     // Match Three's fixed primitive restart reservation for index 65535.
     const IndexArray = maxIndex >= 65535 ? Uint32Array : Uint16Array;
     const retained = new IndexArray(index.count - dropped * 3);
