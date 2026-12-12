@@ -24,6 +24,8 @@ from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
 from civil_bld_refinements import CIVIL, fit_west_link
 from college_facades import BUILDERS as COLLEGE_FACADES
+from college_facades import wall_frame
+from courtyard_homes import FRONTS as COURTYARD_FRONTS
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
 from engineering_training import BUILDING_ID as TRAINING_ID
 from generic_buildings import COLLEGE_MODELS, compact_form_source
@@ -130,6 +132,42 @@ def hall_samples(b):
                 probe('membrane', mid + (u - 0.5) * (edge.length + 1.2) * across, h, 2)
             )
     return result
+
+
+def courtyard_entry_samples(b, entry):
+    # Only a fallback at the midpoint of a replaced wall loses its platform.
+    # The plinth flanks the original entrance and leaves it intact.
+    if entry.get('status') != 'estimated' or not entry['id'].startswith('fallback-'):
+        return []
+    for edge, count, style in COURTYARD_FRONTS.get(b['id'], ()):
+        x, y, angle, length = wall_frame(b['polygons'][0][0], edge)
+        if style == 'plinth' or math.dist(entry['center'], (x, y)) >= 0.1:
+            continue
+        # Sample features shared by both LODs, clear of grilles and trim.
+        # Each tuple gives the bay, lateral offset, outward depth and top height.
+        probes = {
+            'rose': [('balcony-cap', i, 0, 0.65, 3.53) for i in range(count)],
+            'garage': [('garage-lintel', i, 0, 0.24, 2.495) for i in range(count)],
+            'steps': [('door-sidelight', i, 1.68, 0.06, 2.13) for i in range(count)],
+            'masonry': [('door-window-head', i, 0, 0.18, 1.84) for i in range(count)],
+            'corner': [('corner-balcony-cap', count - 1, 0, 0.45, 0.88)],
+        }[style]
+        c, s = math.cos(angle), math.sin(angle)
+        result = []
+        for kind, bay, offset, out, height in probes:
+            along = ((bay + 0.5) / count - 0.5) * length + offset
+            expected = b['elevation'] + height
+            result.append(
+                dict(
+                    kind=kind,
+                    x=x + along * c + out * s,
+                    y=y + along * s - out * c,
+                    top=expected + 0.25,
+                    expected=expected,
+                )
+            )
+        return result
+    return []
 
 
 def samples(b):
@@ -475,6 +513,11 @@ def samples(b):
                 )
         return points
     for e in form['entrances']:
+        if b['id'] in COURTYARD_FRONTS:
+            facade = courtyard_entry_samples(b, e)
+            if facade:
+                points.extend(facade)
+                continue
         x, y = e['center']
         a = math.radians(e['bearing'])
         nx, ny = math.sin(a), math.cos(a)
@@ -1028,6 +1071,7 @@ def main():
         'gateJoint',
         'lampMetal',
         'courtMetal',
+        'courtFrame',
         'courtGreen',
         'bridgeConcrete',
         'asphalt',
@@ -1040,6 +1084,7 @@ def main():
         'roadWhite',
         'roadYellow',
         'sportWhite',
+        'track',
         'water',
         'libraryStone',
         'libraryMullion',
@@ -1052,6 +1097,7 @@ def main():
         'slate',
         'paleRoof',
         'blueRoof',
+        'tentBlue',
         'red',
         'dark',
         'path',

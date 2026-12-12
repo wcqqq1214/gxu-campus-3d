@@ -1189,6 +1189,8 @@ def ordinary_building(b, z, C, detail):
         if b['id'] == BI
         else None
     )
+    from west_homes import add_front as west_home_front
+
     for edge, facade in enumerate(facade_segments(b)):
         if b['id'] in (colleges.LAB, colleges.HALL) or (
             facade.get('ring', 0) == 0
@@ -1241,6 +1243,7 @@ def ordinary_building(b, z, C, detail):
         nx, ny = facade['normal']
         theta = math.atan2(dy, dx)
         num = max(1, int(length / rule.get('spacing', 4)))
+        home_slots = west_home_front(b['id'], edge, windows, facade, z, C, detail, num)
         floor_heights = facade.get('floorHeights')
         for level in range(levels):
             if b['id'] == PHYSICS and edge == 16 and level == 4:
@@ -1280,6 +1283,8 @@ def ordinary_building(b, z, C, detail):
                 'firstLevel'
             ] <= level <= corridor.get('lastLevel', levels - 1)
             for i in range(num):
+                if home_slots and (level, i) in home_slots:
+                    continue
                 f = (i + 0.5) / num
                 x, y = a[0] + dx * f + nx * 0.07, a[1] + dy * f + ny * 0.07
                 if b['id'] == PHYSICS and edge == 2 and level == levels - 1:

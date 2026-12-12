@@ -2,6 +2,7 @@
 
 import campus_offices
 import civil_west_block
+import courtyard_homes
 import east_graduate_residence
 import east_north_buildings
 import expert_house
@@ -13,6 +14,7 @@ import student_residences
 import teaching_classrooms
 import teaching_two_three
 import west_lawn_neighbours
+import west_tennis
 from generic_buildings import ordinary_building
 from roof_finishes import repair_roof
 from terrain_building_contacts import add_building_contacts
@@ -22,6 +24,7 @@ SURVEYED = {
     fid: module.build
     for module in (
         west_lawn_neighbours,
+        west_tennis,
         civil_west_block,
         library_east_pair,
         stand_neighbour_detail,
@@ -52,4 +55,6 @@ def _building_mesh(b, z, colors, detail):
         return student_residences.build(b, z, colors, detail)
     if b['id'] in campus_offices.IDS:
         return campus_offices.build(b, z, colors, detail, ordinary_building)
+    if b['id'] in courtyard_homes.FRONTS:
+        return courtyard_homes.build(b, z, colors, detail)
     return ordinary_building(b, z, colors, detail)
