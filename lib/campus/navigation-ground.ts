@@ -12,17 +12,19 @@ import {
 import { MeshBVH } from 'three-mesh-bvh';
 
 export interface NavigationGround {
-  heightAt(x: number, z: number): number;
+  heightAt(x: number, z: number, eyeY?: number): number;
   /** First entry into the ground, measured in world metres along a unit ray. */
   hitDistance(origin: Vector3, direction: Vector3, limit: number): number;
   obstructionDistance(
     origin: Vector3,
     direction: Vector3,
     limit: number,
+    clearance?: number,
   ): number;
 }
 
 interface Surface {
+  overpass: boolean;
   geometry: BufferGeometry;
   bounds: Box3;
   world: Matrix4;
@@ -59,16 +61,22 @@ export function createNavigationGround(floorY: number) {
         point.distanceToSquared(path.origin) <= far * far)
     );
   }
-  function distance(limit: number, twoSided: boolean) {
+  function distance(limit: number, twoSided: boolean, eyeY = Infinity) {
     const { origin, direction } = path;
     let nearest = Infinity;
     if (direction.y < 0) {
       const floor = (floorY - origin.y) / direction.y;
       if (floor >= 0 && floor <= limit) nearest = floor;
     }
+    const fallback = nearest;
+    let overhead = Infinity;
     for (const surface of surfaces) {
       if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
-      ray.copy(path).applyMatrix4(surface.inverse);
+      ray.copy(path);
+      // A foot exactly on the deck can round just behind the face in local space.
+      if (surface.overpass && !twoSided)
+        ray.origin.addScaledVector(direction, -1e-8);
+      ray.applyMatrix4(surface.inverse);
       const hit = treeFor(surface).raycastFirst(
         ray,
         twoSided ? DoubleSide : FrontSide,
@@ -78,9 +86,11 @@ export function createNavigationGround(floorY: number) {
         .copy(hit.point)
         .applyMatrix4(surface.world)
         .distanceTo(origin);
-      if (d <= limit) nearest = Math.min(nearest, d);
+      if (surface.overpass && point.y > eyeY) overhead = Math.min(overhead, d);
+      else if (d <= limit) nearest = Math.min(nearest, d);
     }
-    return nearest;
+    // A deck alone is still ground. Only a real lower hit allows passage below.
+    return nearest === fallback ? Math.min(nearest, overhead) : nearest;
   }
   // Open terrain edges (cuts and the campus perimeter) can sit entirely above
   // a ray. Also intersect their vertical projections up to the first face hit.
@@ -88,6 +98,7 @@ export function createNavigationGround(floorY: number) {
     origin: Vector3,
     direction: Vector3,
     limit: number,
+    clearance = 0,
   ) {
     path.set(origin, direction);
     let nearest = distance(limit, false);
@@ -100,7 +111,7 @@ export function createNavigationGround(floorY: number) {
       box.min.y = -Infinity;
       return reaches(box, Math.min(nearest, limit));
     }
-    function checkEdge(start: Vector3, end: Vector3) {
+    function checkEdge(start: Vector3, end: Vector3, overpass: boolean) {
       const ex = end.x - start.x,
         ez = end.z - start.z;
       const cross = direction.x * ez - direction.z * ex;
@@ -110,15 +121,15 @@ export function createNavigationGround(floorY: number) {
       const t = (x * ez - z * ex) / cross;
       if (t < 0 || t > limit || t >= nearest) return;
       const u = (x * direction.z - z * direction.x) / cross;
-      if (
-        u >= 0 &&
-        u <= 1 &&
-        start.y + u * (end.y - start.y) > origin.y + t * direction.y + 1e-8
-      )
-        nearest = t;
+      if (u < 0 || u > 1) return;
+      const footY = origin.y + t * direction.y;
+      const edgeY = start.y + u * (end.y - start.y);
+      // Pass beneath a deck only when the eye also clears its edge.
+      if (overpass && edgeY > footY + clearance) return;
+      if (edgeY > footY + 1e-8) nearest = t;
     }
     for (const surface of surfaces) {
-      const { world } = surface;
+      const { world, overpass } = surface;
       box.copy(surface.bounds);
       if (!reachesProjection()) continue;
       treeFor(surface).shapecast({
@@ -130,9 +141,9 @@ export function createNavigationGround(floorY: number) {
           a.copy(triangle.a).applyMatrix4(world);
           b.copy(triangle.b).applyMatrix4(world);
           c.copy(triangle.c).applyMatrix4(world);
-          checkEdge(a, b);
-          checkEdge(b, c);
-          checkEdge(c, a);
+          checkEdge(a, b, overpass);
+          checkEdge(b, c, overpass);
+          checkEdge(c, a, overpass);
           return nearest === 0;
         },
       });
@@ -160,6 +171,9 @@ export function createNavigationGround(floorY: number) {
           .expandByScalar(1e-8);
         ceiling = Math.max(ceiling, bounds.max.y + 1);
         surfaces.push({
+          overpass:
+            owner?.userData.layer === 'navigation' &&
+            owner.name.startsWith('navigation-overpass-'),
           geometry,
           bounds,
           world,
@@ -167,10 +181,10 @@ export function createNavigationGround(floorY: number) {
         });
       });
     },
-    heightAt(x: number, z: number) {
+    heightAt(x: number, z: number, eyeY = Infinity) {
       above.set(x, ceiling, z);
       path.set(above, down);
-      return ceiling - distance(Infinity, true);
+      return ceiling - distance(Infinity, true, eyeY);
     },
     hitDistance(origin: Vector3, direction: Vector3, limit: number) {
       path.set(origin, direction);

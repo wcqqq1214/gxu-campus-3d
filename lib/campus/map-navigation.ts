@@ -30,7 +30,12 @@ export function safeTravel(
   if (length <= 0) return 0;
   const foot = eye.clone();
   foot.y -= MIN_EYE_HEIGHT;
-  const hit = terrain.obstructionDistance(foot, direction, length);
+  const hit = terrain.obstructionDistance(
+    foot,
+    direction,
+    length,
+    MIN_EYE_HEIGHT,
+  );
   return Math.min(length, Math.max(0, hit - 0.0001));
 }
 
@@ -38,11 +43,14 @@ export function liftAboveGround(
   position: Vector3,
   terrain: NavigationGround,
   target?: Vector3,
+  previousY = position.y,
 ) {
-  const lift = Math.max(
-    0,
-    terrain.heightAt(position.x, position.z) + MIN_EYE_HEIGHT - position.y,
+  const ground = terrain.heightAt(
+    position.x,
+    position.z,
+    Math.max(previousY, position.y),
   );
+  const lift = Math.max(0, ground + MIN_EYE_HEIGHT - position.y);
   position.y += lift;
   if (target) target.y += lift;
 }
@@ -112,12 +120,15 @@ export function keyboardPan(
     .multiplyScalar(right)
     .addScaledVector(forward, ahead)
     .normalize();
-  const ground = terrain.heightAt(position.x, position.z);
+  const ground = terrain.heightAt(position.x, position.z, position.y);
   const speed = Math.max(4, (position.y - ground) * 0.85);
   direction.multiplyScalar(speed * seconds);
   direction.y =
-    terrain.heightAt(position.x + direction.x, position.z + direction.z) -
-    ground;
+    terrain.heightAt(
+      position.x + direction.x,
+      position.z + direction.z,
+      position.y,
+    ) - ground;
   position.add(direction);
   target.add(direction);
 }

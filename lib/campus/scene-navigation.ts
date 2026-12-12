@@ -316,8 +316,8 @@ export function bindMapNavigation(
     if (Math.abs(dx) + Math.abs(dz) > 1e-9) {
       subject = false;
       const grade =
-        terrain.heightAt(position.x, position.z) -
-        terrain.heightAt(position.x - dx, position.z - dz);
+        terrain.heightAt(position.x, position.z, previousEye.y) -
+        terrain.heightAt(position.x - dx, position.z - dz, previousEye.y);
       position.y += grade;
       target.y += grade;
     }
@@ -334,7 +334,7 @@ export function bindMapNavigation(
             safeTravel(start, travel, length, terrain),
           );
     }
-    liftAboveGround(position, terrain, target);
+    liftAboveGround(position, terrain, target, previousEye.y);
     recordDragPose();
   });
   return {
