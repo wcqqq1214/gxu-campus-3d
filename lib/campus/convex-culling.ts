@@ -115,6 +115,8 @@ export function closedConvexParts(
  * May prepare after first GPU upload. One index buffer and one draw per mesh stay.
  */
 export function createConvexCulling(root: THREE.Object3D) {
+  const tiles: { mesh: THREE.Mesh; bounds: THREE.Box3 }[] = [];
+  const hiddenTiles: THREE.Mesh[] = [];
   const uses = new Map<THREE.BufferGeometry, number>();
   root.traverse((o) => {
     if (o instanceof THREE.Mesh)
@@ -143,6 +145,21 @@ export function createConvexCulling(root: THREE.Object3D) {
     while (owner && !owner.userData.layer) owner = owner.parent;
     const material = object.material,
       geometry = object.geometry;
+    // GLTFLoader puts the baked node extras on the group of static primitives.
+    if (
+      owner === object.parent &&
+      owner?.userData.layer === 'terrain' &&
+      owner.userData.campusTerrainNormals === true &&
+      !object.matrixWorldAutoUpdate &&
+      !object.children.length &&
+      object.frustumCulled &&
+      geometry.boundingBox
+    ) {
+      tiles.push({
+        mesh: object,
+        bounds: geometry.boundingBox.clone().applyMatrix4(object.matrixWorld),
+      });
+    }
     if (
       owner?.userData.layer !== 'buildings' ||
       uses.get(geometry) !== 1 ||
@@ -191,6 +208,25 @@ export function createConvexCulling(root: THREE.Object3D) {
   return {
     meshes: records.length,
     parts: records.reduce((n, r) => n + r.parts.length, 0),
+    render(
+      camera: THREE.PerspectiveCamera,
+      enabled: boolean,
+      draw: () => void,
+    ) {
+      this.update(camera, enabled);
+      if (!enabled) return draw();
+      try {
+        for (const { mesh, bounds } of tiles) {
+          if (!mesh.visible || frustum.intersectsBox(bounds)) continue;
+          hiddenTiles.push(mesh);
+          mesh.visible = false;
+        }
+        draw();
+      } finally {
+        for (const mesh of hiddenTiles) mesh.visible = true;
+        hiddenTiles.length = 0;
+      }
+    },
     update(camera: THREE.PerspectiveCamera, enabled: boolean) {
       camera.updateMatrixWorld();
       camera.getWorldPosition(eye);

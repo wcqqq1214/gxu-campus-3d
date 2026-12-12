@@ -203,6 +203,14 @@ export function createScene(
   });
   const syncEffects = () => effects.sync(profile.postprocessing, initialReady);
   function renderScene() {
+    if (!convexCulling) return drawScene();
+    convexCulling.render(
+      camera,
+      modeSmooth && !renderer.shadowMap.enabled,
+      drawScene,
+    );
+  }
+  function drawScene() {
     if (scene.fog instanceof THREE.Fog) {
       Object.assign(
         scene.fog,
@@ -1059,7 +1067,6 @@ export function createScene(
         trees.updateLOD(camera.position, profile.detailRanges?.treeSector ?? 0)
       )
         renderer.shadowMap.needsUpdate = true;
-      convexCulling?.update(camera, modeSmooth);
       renderScene();
       // Paint the complete geometry first. Only the shadow-free smooth tier
       // needs this CPU-side optimisation; switching away cancels its need.
@@ -1150,7 +1157,6 @@ export function createScene(
     zoomStart: (direction: 1 | -1) => navigation.zoomPress(direction),
     zoomStop: () => navigation.zoomRelease(),
     exportImage: async () => {
-      convexCulling?.update(camera, modeSmooth);
       renderScene();
       const segments = [t('广西大学 校园地图'), '© OpenStreetMap contributors'];
       if (layers.boundary && boundaryReady)
