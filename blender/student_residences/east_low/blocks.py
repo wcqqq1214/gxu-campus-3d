@@ -265,23 +265,10 @@ def comb(m, b, z, P, detail):
         [cross(r[3])] + r[3:9] + [cross(r[8])],
         [cross(r[9])] + r[9:15],
     ]
-    for ring in bars:
-        shell(
-            m,
-            ring,
-            z,
-            6,
-            3.3,
-            lambda e: (
-                'combGallery'
-                if e.length > 12 and e.ny < -0.76
-                else 'plain'
-                if e.length > 12
-                else 'endCream'
-            ),
-            P,
-            detail,
-        )
+    from .gate_wings import west_lobby, wing
+
+    for index, ring in enumerate(bars):
+        wing(m, ring, z, P, detail, main=index == 0)
     for low, high in [(22, 23), (2, 3), (8, 9)]:
         ring = [cross(r[low]), r[low], r[high], cross(r[high])]
         # The crossbars abut the wings. Emit exposed faces only.
@@ -292,7 +279,10 @@ def comb(m, b, z, P, detail):
         for i, (a, c) in enumerate(zip(ring, ring[1:] + ring[:1])):
             edge = Edge(a, c)
             if abs(edge.uy) > 0.9:
-                facade(m, edge, z, 2, 3.3, 'plain', P, detail)
+                if low == 2 and edge.nx < 0:
+                    west_lobby(m, edge, z, P, detail)
+                else:
+                    facade(m, edge, z, 2, 3.3, 'framed', P, detail)
                 roof_ring[i] = edge.p(0, 0.16, 0)[:2]
                 roof_ring[(i + 1) % len(ring)] = edge.p(edge.length, 0.16, 0)[:2]
                 edge.rect(m, 0, edge.length, z + 6.55, z + 6.70, 0.16, P['roof'])

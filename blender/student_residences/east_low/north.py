@@ -6,7 +6,6 @@ from math import cos, pi, sin
 
 from geometry import Mesh
 
-from .blocks import facade
 from .walls import Edge, cell, clockwise, sash
 
 
@@ -58,7 +57,6 @@ def north_roof(b, z, P, m):
     fields = {
         'way/760176670': [(-36.5, 1, 17, 11), (1, 1, 38, 10), (32, 1, 14, 10)],
         'way/760176671': [(-2, 1, 27, 5.6), (15, 0.6, 6.3, 5.8)],
-        'way/760176668': [(0.8, 0.7, 9.6, 5.2)],
     }
     r = clockwise(b['polygons'][0][0])
     a, c = max(zip(r, r[1:] + r[:1]), key=lambda p: math.dist(*p))
@@ -298,23 +296,27 @@ def north_facade(m, b, z, C, P, detail):
                 curved_coping(m, e, z, h, P)
             curved_end(m, e, z, h, P['cream'], P['band'])
         if key == 'way/760176670' and e.ny < -0.94 and e.length > 15:
+            from .lane_details import south_rooms
+
             strip_wall(m, e, z, h)
+            south_rooms(m, e, z, h, P, detail, central=e.length > 45)
             if e.length > 45:
                 from .surveyed_details import shop_elevation
 
                 shop_elevation(m, e, z, h, P, detail)
-            else:
-                facade(m, e, z, 7, h / 7, 'framed', P, detail)
-        if key != 'way/760176670' and e.ny > 0.94 and e.length > 15:
-            strip_wall(m, e, z, h)
-            if key == 'way/760176671':
-                from .bihu_fronts import north_bays
-                from .surveyed_details import north_units
+        if key == 'way/760176671' and e.ny > 0.94 and e.length > 15:
+            from .bihu_fronts import north_bays
+            from .surveyed_details import north_units
 
-                north_bays(m, e, z, h, P, detail)
-                north_units(m, e, z, h, P, detail)
-            else:
-                facade(m, e, z, 6, h / 6, 'framed', P, detail)
+            # The estimated entrance projects beyond the wall removal depth.
+            for label, start, end in m.parts:
+                if label == '03_入口与平台':
+                    discard_faces(
+                        m, {i for i, f in enumerate(m.f) if start <= f[0] < end}
+                    )
+            strip_wall(m, e, z, h)
+            north_bays(m, e, z, h, P, detail)
+            north_units(m, e, z, h, P, detail)
 
     if key == 'way/760176670':
         from .bihu_fronts import through_passage

@@ -2,7 +2,6 @@
 
 from math import cos, pi, sin
 
-from .blocks import facade
 from .walls import Edge, sash
 
 
@@ -40,7 +39,6 @@ def street_shops(m, e, left, right, z, height, p, near, sign_finishes):
 
 def shop_elevation(m, edge, z, height, p, near):
     storey = height / 7
-    facade(m, edge, z + 3 * storey, 4, storey, 'framed', p, near)
     axis = Edge((421.553755, -2.062781), (418.801423, 32.117797))
     delta = (edge.a[0] - axis.a[0]) * axis.nx + (edge.a[1] - axis.a[1]) * axis.ny
     slope = edge.ux * axis.nx + edge.uy * axis.ny
@@ -51,6 +49,11 @@ def shop_elevation(m, edge, z, height, p, near):
         m, edge, right, edge.length, z, 3 * storey, p, near, (p['render'], p['brick'])
     )
     bottom = z + 5.30
+    for t in (left - 0.55, right + 0.55):
+        edge.beam(m, t - 0.55, t + 0.55, z, bottom + 3.15, 0.12, 0.28, p['band'])
+        for k in range(5):
+            low = z + k * 0.36
+            edge.beam(m, t - 0.56, t + 0.56, low, low + 0.34, 0.2, 0.36, p['shade'])
     sill = bottom + 0.48
     edge.rect(m, left, right, bottom, sill, 0, p['cream'])
     segments = 16
@@ -143,11 +146,26 @@ def condenser(m, e, mid, center, p, near):
 
 
 def north_units(m, e, z, h, p, near):
-    # Four visible stacks. Model only the paired cabinets readable at these floors.
+    # 185° lane view: cabinets on alternate piers, starting at the east end.
     pitch = e.length / round(e.length / 4.4)
-    for gap, floors in [(5, (1, 2)), (6, (1, 2, 3)), (7, (1, 2, 3)), (8, (1, 2, 3, 4))]:
+    for gap, floors in [
+        (5, (1, 2)),
+        (7, (1, 2, 3)),
+        (9, (1, 2, 3, 5)),
+        (11, (1, 2, 3)),
+    ]:
         for floor in floors:
             center = z + floor * h / 6 + 1.35
+            e.beam(
+                m,
+                gap * pitch - 0.49,
+                gap * pitch + 0.49,
+                center - 0.67,
+                center - 0.58,
+                0.18,
+                0.49,
+                p['metal'],
+            )
             for off in (-0.305, 0.305):
                 condenser(m, e, gap * pitch, center + off, p, near)
 
