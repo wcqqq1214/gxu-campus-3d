@@ -509,7 +509,7 @@ test('发布模型的修整地面、后退上坡和东校园普通楼栋使用�
   );
 });
 
-test('立交下层可平移穿行，从上方下降则停在桥面', () => {
+test('立交下层可平穿，拉远再推进仍在桥下，从上方下降则停在桥面', () => {
   const road = new Mesh(new PlaneGeometry(20, 20).rotateX(-Math.PI / 2));
   road.userData.layer = 'navigation';
   const deck = road.clone();
@@ -525,7 +525,15 @@ test('立交下层可平移穿行，从上方下降则停在桥面', () => {
   keyboardPan(eye, new Vector3(), 0, 1, 0.75, terrain);
   liftAboveGround(eye, terrain);
   assert.deepEqual(eye.toArray(), [0, 2, 0]);
-  eye.y = 10;
+
+  const target = new Vector3(1, 0, 0);
+  dollyMeters(eye, target, -3, terrain, false);
+  const stop = eye.y;
+  liftAboveGround(eye, terrain, target);
+  dollyMeters(eye, target, 1, terrain, false);
+  assert.ok(2 < stop && stop < 4 && eye.y < stop);
+
+  eye.set(0, 10, 0);
   dollyMeters(eye, new Vector3(), 10, terrain, false);
   assert.ok(Math.abs(eye.y - 6) < 0.001);
 });

@@ -1,4 +1,5 @@
 import {
+  BackSide,
   Box3,
   DoubleSide,
   FrontSide,
@@ -39,6 +40,7 @@ function treeFor(surface: Surface) {
 /** Index the final decoded terrain without changing the indices used by the renderer. */
 export function createNavigationGround(floorY: number) {
   const surfaces: Surface[] = [];
+  let overpasses: Surface[] = [];
   const path = new Ray(),
     ray = new Ray(),
     point = new Vector3(),
@@ -102,6 +104,22 @@ export function createNavigationGround(floorY: number) {
   ) {
     path.set(origin, direction);
     let nearest = distance(limit, false);
+    // A rising eye can cross a deck while the foot stays below it.
+    if (overpasses.length && direction.y > 0 && clearance > 0) {
+      path.origin.y += clearance;
+      for (const surface of overpasses) {
+        if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
+        ray.copy(path).applyMatrix4(surface.inverse);
+        const hit = treeFor(surface).raycastFirst(ray, BackSide);
+        if (!hit) continue;
+        const d = point
+          .copy(hit.point)
+          .applyMatrix4(surface.world)
+          .distanceTo(path.origin);
+        if (d <= limit) nearest = Math.min(nearest, d);
+      }
+      path.origin.copy(origin);
+    }
     if (Math.hypot(direction.x, direction.z) < 1e-10) return nearest;
     const box = new Box3(),
       a = new Vector3(),
@@ -180,6 +198,7 @@ export function createNavigationGround(floorY: number) {
           inverse: world.clone().invert(),
         });
       });
+      overpasses = surfaces.filter((surface) => surface.overpass);
     },
     heightAt(x: number, z: number, eyeY = Infinity) {
       above.set(x, ceiling, z);
