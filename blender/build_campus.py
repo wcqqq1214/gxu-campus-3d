@@ -511,6 +511,10 @@ hh = terrain['heights']
 
 
 from civil_forecourt_grade import building_datum, grade_forecourt, load_grade
+from civil_platform_grade import DATUM as PLATFORM_DATUM
+from civil_platform_grade import FEATURE as PLATFORM_FEATURE
+from civil_platform_grade import add_repairs as close_platform_seams
+from civil_platform_grade import apply as grade_civil_platform
 from civil_west_lane import APARTMENT as WEST_LANE_APARTMENT
 from civil_west_lane import DATUM as WEST_LANE_DATUM
 from civil_west_lane import (
@@ -526,6 +530,8 @@ civil_grade = load_grade(ROOT)
 
 
 def building_elevation(b):
+    if b['id'] == PLATFORM_FEATURE:
+        return PLATFORM_DATUM
     if b.get('customModel') == 'west-market':
         return MARKET_DATUM
     # Street views put the block level with the lane and the south road.
@@ -1437,6 +1443,10 @@ grade_physics_block(base, C)
 grade_dry_plats(base['terrain'])
 fair_roads(base['roads'])
 conform_native_terrain(base['terrain'])
+grade_civil_platform(base)
+from residence_grade import apply as grade_residence
+
+grade_residence(base)
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
@@ -1488,6 +1498,7 @@ if not base['site-mainwalk--1--3'].f:
     del base['site-mainwalk--1--3']
 refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
+close_platform_seams(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
