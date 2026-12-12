@@ -53,6 +53,28 @@ def signatures(raw):
     return result
 
 
+def align_cut_seams(mesh, first_new, float_slots, domain):
+    """Match new float corners to the grid side of a mixed-material cut."""
+    import numpy as np
+
+    grid, floating = set(), set()
+    for face, slot in zip(mesh.f, mesh.m):
+        group = floating if slot in float_slots else grid
+        group.update(i for i in face if i >= first_new)
+    shared = {tuple(np.float32(mesh.v[i])) for i in grid}
+    origin = np.array(domain['origin'], dtype=np.float32)
+    levels = (1 << domain['bits']) - 1
+    scale = np.float32(levels / domain['range'])
+    step = np.float32(domain['range'] / levels)
+    for i in floating:
+        x, y, z = np.float32(mesh.v[i])
+        if (x, y, z) in shared:
+            # Draco works in glTF Y-up and rounds each operation to Float32.
+            delta = np.array([x, z, -y]) - origin
+            a, b, c = np.floor(delta * scale + np.float32(0.5)) * step + origin
+            mesh.v[i] = (a, -c, b)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True)
@@ -133,7 +155,8 @@ def main():
 
     original = (input_root / 'public/models/base.glb').read_bytes()
     document, _ = unpack(original)
-    metadata = mesh_nodes_by_name(document)['roads'].get('extras', {})
+    road_node = mesh_nodes_by_name(document)['roads']
+    metadata = road_node.get('extras', {})
     if layer == 'roads' and (
         metadata.get('positionQuantizationBits') != 18
         or not metadata.get('sharedPositionQuantizationBounds')
@@ -223,6 +246,12 @@ def main():
         for o in bpy.context.scene.objects
         if o.type == 'MESH' and o.name.split('.')[0] == layer
     )
+    if layer == 'roads':
+        # Only the temporary GLB scene is live here. Restore each road slot's
+        # glTF name even when a different material claimed it earlier on import.
+        primitives = document['meshes'][road_node['mesh']]['primitives']
+        for slot, part in zip(delivered.data.materials, primitives, strict=True):
+            slot.rename(document['materials'][part['material']]['name'], mode='ALWAYS')
     mesh = Mesh()
     mesh.v = [tuple(delivered.matrix_world @ v.co) for v in delivered.data.vertices]
     mesh.f = [tuple(p.vertices) for p in delivered.data.polygons]
@@ -233,18 +262,21 @@ def main():
     ]
     # Earlier trims may already have removed every original extremal vertex.
     # Read Draco's encoded lattice instead of inferring it from decoded bounds.
-    domain = json.loads(
+    info = json.loads(
         subprocess.check_output(
             [
                 'node',
                 str(ROOT / 'scripts/road-position-domain.mjs'),
                 str(input_root / 'public/models/base.glb'),
                 *([] if layer == 'roads' else ['sports', 'sport']),
+                '--export',
             ],
             cwd=ROOT,
             text=True,
         )
     )
+    domain = info['domain']
+    lossless = changed.intersection(info['losslessMaterials'])
     fixed, decoded_report = trim_mesh(mesh, cuts)
     fixed, decoded_clearance_report = repair(fixed, delivered)
     geometry.MATERIALS = list(delivered.data.materials)
@@ -253,49 +285,62 @@ def main():
     }
     if layer == 'sports':
         assert changed == {'sport'}, changed
-        # Other sports materials have independent compression domains and are
-        # copied verbatim from the published GLB instead of being re-exported.
-        keep = [
-            i
-            for i, mat in enumerate(fixed.m)
-            if delivered.data.materials[mat].name in changed
-        ]
-        fixed.f = [fixed.f[i] for i in keep]
-        fixed.m = [fixed.m[i] for i in keep]
-        fixed.source_uvs = [fixed.source_uvs[i] for i in keep]
-        fixed.source_face_indices = [fixed.source_face_indices[i] for i in keep]
-    exported = fixed.object(layer, bpy.context.scene.collection, {'layer': layer})
-    for p, uvs, old_index in zip(
-        exported.data.polygons, fixed.source_uvs, fixed.source_face_indices
-    ):
-        p.use_smooth = delivered.data.polygons[old_index].use_smooth
-        for i, uv in zip(p.loop_indices, uvs):
-            exported.data.uv_layers.active.data[i].uv = uv
-    bpy.ops.object.select_all(action='DESELECT')
-    exported.select_set(True)
-    with omit_unused_uvs(
-        deduplicate_vertices=True, share_position_bounds=True, position_domain=domain
-    ):
-        bpy.ops.export_scene.gltf(
-            filepath=str(output / 'roads.glb'),
-            export_format='GLB',
-            use_selection=True,
-            export_extras=True,
-            export_draco_mesh_compression_enable=True,
-            export_draco_mesh_compression_level=6,
-            export_draco_position_quantization=domain['bits'],
-            export_draco_texcoord_quantization=12,
-            export_draco_normal_quantization=6,
-            export_materials='EXPORT',
-            export_cameras=False,
-            export_lights=False,
-        )
+
+    quantized = changed - lossless
+    if lossless and quantized:
+        float_slots = {
+            i for i, m in enumerate(geometry.MATERIALS) if m.name in lossless
+        }
+        align_cut_seams(fixed, len(mesh.v), float_slots, domain)
+
+    # Draco precision is per export. Re-quantizing a float material would
+    # move existing corners even far outside the cut.
     candidate = output / 'public/models/base.glb'
     candidate.parent.mkdir(parents=True, exist_ok=True)
     candidate.write_bytes(original)
-    preserve_geometry(
-        (output / 'roads.glb').read_bytes(), candidate, [layer], materials=changed
-    )
+    for materials, bits in ((quantized, domain['bits']), (lossless, 0)):
+        if not materials:
+            continue
+        keep = [
+            i
+            for i, mat in enumerate(fixed.m)
+            if delivered.data.materials[mat].name in materials
+        ]
+        part = Mesh()
+        part.v = fixed.v
+        part.f = [fixed.f[i] for i in keep]
+        part.m = [fixed.m[i] for i in keep]
+        exported = part.object(layer, bpy.context.scene.collection, {'layer': layer})
+        for p, i in zip(exported.data.polygons, keep):
+            old_index = fixed.source_face_indices[i]
+            p.use_smooth = delivered.data.polygons[old_index].use_smooth
+            for loop, uv in zip(p.loop_indices, fixed.source_uvs[i]):
+                exported.data.uv_layers.active.data[loop].uv = uv
+        bpy.ops.object.select_all(action='DESELECT')
+        exported.select_set(True)
+        donor = output / (
+            'roads-lossless.glb' if not bits and quantized else 'roads.glb'
+        )
+        with omit_unused_uvs(
+            deduplicate_vertices=True,
+            share_position_bounds=bool(bits),
+            position_domain=domain if bits else None,
+        ):
+            bpy.ops.export_scene.gltf(
+                filepath=str(donor),
+                export_format='GLB',
+                use_selection=True,
+                export_extras=True,
+                export_draco_mesh_compression_enable=True,
+                export_draco_mesh_compression_level=6,
+                export_draco_position_quantization=bits,
+                export_draco_texcoord_quantization=12,
+                export_draco_normal_quantization=6,
+                export_materials='EXPORT',
+                export_cameras=False,
+                export_lights=False,
+            )
+        preserve_geometry(donor.read_bytes(), candidate, [layer], materials=materials)
     compact_buffer_views(candidate)
     before, after = signatures(original), signatures(candidate.read_bytes())
     assert before.keys() == after.keys()
