@@ -16,6 +16,7 @@ function resources(root: THREE.Object3D) {
       for (const material of Array.isArray(object.material)
         ? object.material
         : [object.material]) {
+        if (materials.has(material)) continue;
         materials.add(material);
         for (const value of Object.values(material))
           if (value instanceof THREE.Texture) textures.add(value);
