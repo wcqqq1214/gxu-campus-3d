@@ -17,6 +17,7 @@ BASE_ONLY = '--base-only' in sys.argv
 if BASE_ONLY:
     # A rejected base-only update must leave even a fresh checkout untouched.
     sys.dont_write_bytecode = True
+import bocui_verges
 import campus_hospital
 import office_garden
 import student_residences
@@ -901,8 +902,10 @@ for chunk in infrastructure['chunks']:
         else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail, lake_by_id)
     )
     base[key] = build(False)
+    bocui_verges.apply(key, base[key], C)
     if not BASE_ONLY:
         high = build(True)
+        bocui_verges.apply(key, high, C)
         infra_near[key] = high
         if (
             chunk['kind'] == 'lake'
@@ -1402,6 +1405,9 @@ from library_south_terrain import apply as grade_library_south_terrain
 grade_library_south_road(base, C)
 grade_library_south_terrain(base, C)
 finalize_south_road(base, C)
+bocui_verges.apply(
+    'infra-approach-bocui-bridge', base['infra-approach-bocui-bridge'], C
+)
 
 from physics_block_grade import apply as grade_physics_block
 from road_surface_grade import fair_roads
