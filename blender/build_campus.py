@@ -1386,7 +1386,7 @@ add_mainwalks(base, C)
 add_huixue_west_lawn(base, C, elevation)
 add_yucai_garden_paths(base, C, elevation)
 grade_civil_west_walk(base)
-from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
+from liangfeng_bed import AUXILIARY_LAYERS, CROSSING_WALKS, hide_native_navigation
 from liangfeng_channel import WATER as LIANGFENG_WATER
 from liangfeng_lake_bridge import apply as add_liangfeng_lake_bridge
 
@@ -1784,13 +1784,19 @@ from yucai_plaza.build import add_to_base
 sizes = {}
 base_path = MODELS / 'base.glb'
 biyun_deck.apply(base, C, lake_by_id['lake-bridge-822812181'])
+for key, walk in CROSSING_WALKS.items():
+    mesh = Mesh()
+    mesh.v = walk['vertices']
+    mesh.f = walk['faces']
+    mesh.m = [C['bridgeConcrete']] * len(mesh.f)
+    base[key] = mesh
 export('base.glb', base)
-# Create the editable copy after export so the GLB keeps the exact node name.
+# Create editable copies after export so the GLB keeps the exact node names.
 if not BASE_ONLY:
-    key = biyun_deck.NAV
-    hide_native_navigation(
-        base[key].object(key, GROUND, {'layer': AUXILIARY_LAYERS[key]})
-    )
+    for key in (biyun_deck.NAV, *CROSSING_WALKS):
+        hide_native_navigation(
+            base[key].object(key, GROUND, {'layer': AUXILIARY_LAYERS[key]})
+        )
 add_to_base(base_path, GROUND, PLANTS)
 sizes['base.glb'] = optimize_base(base_path)
 # Base-only rebuilds also refresh these paired assets, so changing court data

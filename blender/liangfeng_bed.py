@@ -1,6 +1,11 @@
 """Retain submerged DEM triangles and lower the two old shoreline ridges."""
 
+import json
+from pathlib import Path
+
 from liangfeng_channel import CUT
+
+CROSSING_WALKS = json.loads(Path(__file__).with_name('crossing_walks.json').read_text())
 
 BED = 'terrain-liangfeng-bed'
 NAV = 'navigation-liangfeng-deck'
@@ -10,6 +15,7 @@ AUXILIARY_LAYERS = {
     BED: 'terrain',
     NAV: 'navigation',
     'navigation-biyun-deck': 'navigation',
+    **dict.fromkeys(CROSSING_WALKS, 'navigation'),
 }
 
 
