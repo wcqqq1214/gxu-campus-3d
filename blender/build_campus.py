@@ -1717,6 +1717,8 @@ def export(name, groups):
             key = obj.name.partition('.')[0]
             if key in {
                 'site-sidewalk-west-market-north',
+                'site-mainwalk--1--2',
+                'site-west-walk-grid-1-1',
                 SOUTH_GATE_AXIS_WALKS,
                 SOUTH_GATE_ACCESS_WALKS,
                 SOUTH_GATE_FORK_DECK,
