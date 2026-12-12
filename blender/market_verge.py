@@ -1,4 +1,4 @@
-"""Trim the two grass shoulders along the west market's U4.415 brick apron.
+"""Trim grass along the west market's U4.415 brick apron and close the ramp sides.
 
 The western toe follows N=-236.895. East of the ramp it follows
 N=-236.810+0.065*(E+584). Both turn back before the raised road edges.
@@ -57,3 +57,38 @@ def trim_market_verge(terrain):
         for points, corners in zip(children[1:], uvs[1:]):
             terrain.face(list(map(tuple, points)), material, list(map(tuple, corners)))
     return len(parents)
+
+
+def close_market_ramp(roads, path):
+    """Seat the two exposed sides of way/1544361470 below the market floor."""
+    local = []
+    for i in np.flatnonzero(np.asarray(roads.m) == path):
+        face = roads.f[i]
+        if len(face) == 3 and all(
+            -588 < roads.v[k][0] < -583 and -252.1 < roads.v[k][1] < -235.8
+            for k in face
+        ):
+            local.append([roads.v[k] for k in face])
+
+    # Mesh.face can give adjacent triangles distinct indices at one position.
+    # Identify shared edges on the same float32 grid as compact_source.
+    vertices, ids = np.unique(
+        np.asarray(local, dtype=np.float32).reshape(-1, 3), axis=0, return_inverse=True
+    )
+    edges = ids.reshape(-1, 3)[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    _, first, counts = np.unique(
+        np.sort(edges, axis=1), axis=0, return_index=True, return_counts=True
+    )
+    rim = vertices[edges[first[counts == 1]]]
+    x, y, z = rim.transpose(2, 0, 1)
+    west = (x.max(1) < -586.35) & (y[:, 1] < y[:, 0])
+    east = (x.min(1) > -584.9) & (y[:, 1] > y[:, 0])
+    # Exclude the buried edge on replay. Both ends join existing roads.
+    sides = rim[(west | east) & (z.min(1) > 4.24)]
+    for a, b in sides:
+        # U4.22 is 25 mm below the lowest approach soil. Reverse the top
+        # edge to face outward and project the new UVs along north and up.
+        c, d = (*a[:2], 4.22), (*b[:2], 4.22)
+        for tri in ((tuple(a), c, tuple(b)), (tuple(b), c, d)):
+            roads.face(tri, path, [(n / 4, u / 4) for _, n, u in tri])
+    return 2 * len(sides)
