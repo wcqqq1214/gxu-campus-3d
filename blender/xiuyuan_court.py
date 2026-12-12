@@ -59,22 +59,3 @@ def heights(x, y, z):
         (abs(x - 614.841) < 0.01) & (abs(y + 500.083) < 0.01) & (abs(z - 0.597) < 0.01)
     )
     return np.where(corner, 0.67, z)
-
-
-def apply(roads, path):
-    ids = [i for i, m in enumerate(roads.m) if m == path and len(roads.f[i]) == 3]
-    faces = np.asarray([roads.f[i] for i in ids], dtype=np.int32)
-    xyz = np.asarray(roads.v)
-    vertices = np.unique(faces)
-    x, y, z = xyz[vertices].T
-    levels = heights(x, y, z)
-    for i in np.flatnonzero(levels != z):
-        roads.v[vertices[i]] = (float(x[i]), float(y[i]), float(levels[i]))
-
-    removed = set(np.asarray(ids)[~keep_faces(xyz, faces)])
-    retained = [i for i in range(len(roads.f)) if i not in removed]
-    roads.f = [roads.f[i] for i in retained]
-    roads.m = [roads.m[i] for i in retained]
-    roads.face_uvs = {
-        j: roads.face_uvs[i] for j, i in enumerate(retained) if i in roads.face_uvs
-    }

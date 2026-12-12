@@ -1479,6 +1479,7 @@ if water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
+from campus_path_cleanup import apply as clean_paths
 from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
 from south_gate_access import apply as refine_south_gate_access
 from south_gate_axis import WALKS as SOUTH_GATE_AXIS_WALKS
@@ -1487,7 +1488,6 @@ from south_gate_fork import DECK as SOUTH_GATE_FORK_DECK
 from south_gate_fork import LAYERS as SOUTH_GATE_FORK_LAYERS
 from south_gate_fork import apply as refine_south_gate_fork
 from west_walk_connections import add_west_walk_connections, walk_layer
-from xiuyuan_court import apply as clean_xiuyuan_court
 
 refine_south_gate_access(base, C)
 align_south_gate_axis(base, C)
@@ -1499,7 +1499,7 @@ add_west_walk_connections(base, C)
 close_platform_seams(base, C)
 campus_grading.grade_pavements(base)
 
-clean_xiuyuan_court(base['roads'], C['path'])
+clean_paths(base['roads'], C['path'])
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
