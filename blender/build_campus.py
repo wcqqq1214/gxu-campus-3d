@@ -1777,12 +1777,20 @@ def export(name, groups):
     return path.stat().st_size
 
 
+import biyun_deck
 from ground_compression import optimize_base
 from yucai_plaza.build import add_to_base
 
 sizes = {}
 base_path = MODELS / 'base.glb'
+biyun_deck.apply(base, C, lake_by_id['lake-bridge-822812181'])
 export('base.glb', base)
+# Create the editable copy after export so the GLB keeps the exact node name.
+if not BASE_ONLY:
+    key = biyun_deck.NAV
+    hide_native_navigation(
+        base[key].object(key, GROUND, {'layer': AUXILIARY_LAYERS[key]})
+    )
 add_to_base(base_path, GROUND, PLANTS)
 sizes['base.glb'] = optimize_base(base_path)
 # Base-only rebuilds also refresh these paired assets, so changing court data

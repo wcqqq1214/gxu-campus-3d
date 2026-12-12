@@ -6,7 +6,11 @@ BED = 'terrain-liangfeng-bed'
 NAV = 'navigation-liangfeng-deck'
 # These local ground objects accompany the site-/shore- meshes whenever
 # draped roads or terrain are rebuilt. Match their exact names only.
-AUXILIARY_LAYERS = {BED: 'terrain', NAV: 'navigation'}
+AUXILIARY_LAYERS = {
+    BED: 'terrain',
+    NAV: 'navigation',
+    'navigation-biyun-deck': 'navigation',
+}
 
 
 def hide_native_navigation(obj):
