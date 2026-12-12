@@ -36,6 +36,8 @@ from terrain_patch import (
     append_patch_triangles,
     clone_unselected_faces,
     cut_grid_cells,
+)
+from terrain_patch import (
     local_faces as patch_local_faces,
 )
 
@@ -605,3 +607,14 @@ def apply(base, colors):
     approach.add_part(
         '图书馆南路 · 图书馆侧台阶', flight(_between(rows, STAIR), colors)
     )
+    # At the east tie-in the grass lip crosses the asphalt by up to 5 cm.
+    grass = {
+        i
+        for face, material in zip(approach.f, approach.m)
+        if material == colors['grass']
+        for i in face
+    }
+    for i in grass:
+        x, y, z = approach.v[i]
+        if 264.8 < x < 270 and -538.5 < y < -534.9:
+            approach.v[i] = (x, y, z - 0.07)

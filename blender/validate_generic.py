@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
+import east_gate_grade
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
 from campus_offices import IDS as OFFICE_IDS
@@ -844,7 +845,10 @@ def check_editable_source(bs, authored, zones, report):
         assert b['id'] in objects, (b['id'], 'missing editable source object')
         o = objects[b['id']]
         in_neighbour_chunk = b['id'] in neighbour_chunk_members
-        z = elevation(*b['center']) if in_neighbour_chunk else b['elevation']
+        if b['id'] in east_gate_grade.BUILDING_DATUM:
+            z = east_gate_grade.BUILDING_DATUM[b['id']]
+        else:
+            z = elevation(*b['center']) if in_neighbour_chunk else b['elevation']
         expected = building_mesh(b, z, C, b['insideCampus'])
         component_tolerance = 0.001 if in_neighbour_chunk else 0.011
         if b['id'] in authored:

@@ -522,6 +522,8 @@ from civil_west_lane import (
     finalize_south_road,
     grade_civil_west_walk,
 )
+from east_gate_grade import BUILDING_DATUM
+from east_gate_grade import apply as grade_east_gate
 from materials_civil_lanes import CIVIL, CIVIL_SHIFT, build_materials_civil_lanes
 from terrain_elevation import make_elevation
 
@@ -530,6 +532,8 @@ civil_grade = load_grade(ROOT)
 
 
 def building_elevation(b):
+    if b['id'] in BUILDING_DATUM:
+        return BUILDING_DATUM[b['id']]
     if b['id'] == PLATFORM_FEATURE:
         return PLATFORM_DATUM
     if b.get('customModel') == 'west-market':
@@ -1447,6 +1451,7 @@ grade_civil_platform(base)
 from residence_grade import apply as grade_residence
 
 grade_residence(base)
+grade_east_gate(base)
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint

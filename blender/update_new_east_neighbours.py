@@ -13,6 +13,7 @@ from mathutils.kdtree import KDTree
 
 from building_models import building_mesh
 from detail_export import export_detail, geometry_bytes
+from east_gate_grade import BUILDING_DATUM
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
 from incremental_glb import splice_nodes, validate_retained
@@ -60,7 +61,11 @@ def main():
         for fid in zone['featureIds']:
             b = buildings[fid]
             old = objects[fid]
-            z = elevation(*b['center'])
+            z = (
+                BUILDING_DATUM[fid]
+                if fid in BUILDING_DATUM
+                else elevation(*b['center'])
+            )
             assert abs(z - b['elevation']) < 0.0051, (fid, 'unexpected source datum')
             near = building_mesh(b, z, C, True)
             if fid in BUILDING_IDS:
