@@ -10,6 +10,7 @@ import re
 import shutil
 import struct
 import subprocess
+from collections import Counter
 
 
 def mesh_nodes_by_name(doc):
@@ -257,6 +258,23 @@ def preserve_geometry(previous, path, names, materials=None):
     old, oldbin = unpack(previous)
     new, newbin = unpack(path.read_bytes())
     binary = bytearray(newbin)
+    # Packed nodes can share descriptors even when their Draco streams differ.
+    uses = Counter(
+        index
+        for mesh in new['meshes']
+        for part in mesh['primitives']
+        for index in [*part['attributes'].values(), part.get('indices')]
+    )
+
+    def restore(index, target):
+        metadata = copy.deepcopy(old['accessors'][index])
+        assert 'bufferView' not in metadata
+        if target is None or uses[target] > 1:
+            new['accessors'].append(metadata)
+            return len(new['accessors']) - 1
+        new['accessors'][target] = metadata
+        return target
+
     old_nodes = mesh_nodes_by_name(old)
     new_nodes = mesh_nodes_by_name(new)
     for name in names:
@@ -307,22 +325,12 @@ def preserve_geometry(previous, path, names, materials=None):
             )
             binary.extend(blob)
             q['extensions']['KHR_draco_mesh_compression'] = ext
-            restored_attributes = {}
-            for attr, index in p['attributes'].items():
-                metadata = copy.deepcopy(old['accessors'][index])
-                assert 'bufferView' not in metadata
-                target = q['attributes'].get(attr)
-                if target is None:
-                    target = len(new['accessors'])
-                    new['accessors'].append(metadata)
-                else:
-                    new['accessors'][target] = metadata
-                restored_attributes[attr] = target
-            q['attributes'] = restored_attributes
+            q['attributes'] = {
+                attr: restore(index, q['attributes'].get(attr))
+                for attr, index in p['attributes'].items()
+            }
             if 'indices' in p:
-                metadata = copy.deepcopy(old['accessors'][p['indices']])
-                assert 'bufferView' not in metadata
-                new['accessors'][q['indices']] = metadata
+                q['indices'] = restore(p['indices'], q['indices'])
     path.write_bytes(pack_glb(new, binary))
 
 
