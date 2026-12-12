@@ -3,6 +3,7 @@
 import numpy as np
 
 import campus_alignment
+import campus_banks
 import campus_ground_repairs
 import campus_leveling
 import campus_road_bed
@@ -29,7 +30,8 @@ def affected(name):
 def finish(name, x, y, z):
     """Use surveyed XY for every height profile before shifting road sections."""
     if name in ('terrain', 'green'):
-        return x, y, campus_leveling.heights(name, x, y, z)
+        z = campus_leveling.heights(name, x, y, z)
+        return x, y, campus_banks.heights(name, x, y, z)
     surface = _surface(name)
     z = campus_smoothing.heights(surface, x, y, z)
     if name == 'roads':
