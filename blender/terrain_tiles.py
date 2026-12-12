@@ -51,7 +51,7 @@ def _tiles(position, faces):
     yield from split(order, 6)
 
 
-def _encode_tile(attrs, triangles, material, views, accessors, binary):
+def _encode_tile(attrs, triangles, material, views, accessors, binary, *, uv_bits=0):
     # Remap source indices only. Equal positions can have different UVs or normals.
     used, inverse = np.unique(triangles, return_inverse=True)
     faces = inverse.reshape(-1, 3)
@@ -65,9 +65,9 @@ def _encode_tile(attrs, triangles, material, views, accessors, binary):
         faces[rows, columns] = len(used) + np.arange(len(rows))
         used = np.concatenate((used, duplicates))
     local = {key: values[used] for key, values in attrs.items()}
-    # Level 3 decodes faster in WASM. Quantize only the baked normals.
+    # Level 3 decodes faster in WASM. Terrain keeps its original UV bits.
     body, ids, count, indices = campus_draco.encode(
-        local, faces, pos=0, norm=14, uv=0, level=3
+        local, faces, pos=0, norm=14, uv=uv_bits, level=3
     )
     if indices != faces.size:
         raise ValueError('Draco changed the terrain triangle count')

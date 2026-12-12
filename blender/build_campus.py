@@ -20,6 +20,7 @@ if BASE_ONLY:
 import bocui_verges
 import campus_hospital
 import office_garden
+import road_verge_meshes
 import student_residences
 from biyun_lake import add_biyun_lake, correct_bridge_water_levels, correct_water_level
 from building_chunks import CHUNK_METERS, grid_chunk
@@ -1525,6 +1526,8 @@ verge_mesh.f = verge['faces']
 verge_mesh.m = [C['grass']] * len(verge_mesh.f)
 verge_mesh.xy_uv_materials.add(C['grass'])
 base['paving-lake-road-verge'] = verge_mesh
+road_verges = road_verge_meshes.build(C)
+base.update(road_verges)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
@@ -1827,7 +1830,7 @@ if not BASE_ONLY:
             base[key].object(key, GROUND, {'layer': AUXILIARY_LAYERS[key]})
         )
 add_to_base(base_path, GROUND, PLANTS)
-sizes['base.glb'] = optimize_base(base_path)
+sizes['base.glb'] = optimize_base(base_path, verges=road_verges)
 # Base-only rebuilds also refresh these paired assets, so changing court data
 # cannot leave an older full-detail bank over a newer distant representation.
 for bank in basketball['banks']:

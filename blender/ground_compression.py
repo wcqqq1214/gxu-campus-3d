@@ -144,7 +144,7 @@ def compact_ground(doc, binary):
     return changed
 
 
-def optimize_base(path):
+def optimize_base(path, *, verges=None):
     """Optimize a finished campus base GLB in place and return its final byte size."""
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -162,6 +162,10 @@ def optimize_base(path):
     changed = compact_ground(doc, binary)
     replace_terrain_tiles(doc, binary)
     changed.add('terrain')
+    if verges:
+        from road_verge_meshes import replace_export
+
+        changed.update(replace_export(doc, binary, verges))
     candidate = pack(doc, binary)
     del doc, binary
     optimized = splice_nodes(original, candidate, changed)
