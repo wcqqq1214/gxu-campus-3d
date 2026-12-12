@@ -17,7 +17,7 @@ from shore_geometry import bounds as xy_bounds
 from shore_geometry import overlaps
 from terrain_export_faces import omit_collapsed_terrain_triangles
 from terrain_planar import planar_terrain_candidate
-from terrain_seams import terrain_face_repairs
+from terrain_seams import conform_measured_edges, terrain_face_repairs
 
 
 def subset(source, ids, name, repairs=None):
@@ -44,6 +44,8 @@ def subset(source, ids, name, repairs=None):
             faces.append(tuple(range(start, len(vertices))))
             uvs.append(values)
             source_indices.append(i)
+    if name == 'terrain-main':
+        conform_measured_edges(vertices, faces, uvs, source_indices, export=True)
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     for material in m.materials:

@@ -1419,7 +1419,11 @@ from terrain_lotus_bank import seat_lotus_bank
 from terrain_north_sites import apply as grade_north_sites
 from terrain_pond_banks import fair_pond_banks
 from terrain_road_profiles import apply as grade_road_profiles
-from terrain_seams import conform_native_terrain
+from terrain_seams import (
+    add_east_bed,
+    conform_measured_edges,
+    conform_native_terrain,
+)
 from terrain_southwest_sites import apply as grade_southwest_sites
 from terrain_west_central_sites import apply as grade_west_central_sites
 from terrain_west_slope import grade_physics_verges
@@ -1456,6 +1460,9 @@ for surface in ('terrain', 'green'):
     campus_grading.grade(base[surface], surface)
 trim_market_verge(base['terrain'])
 add_biyun_bed(base['terrain'], C['grass'])
+ground = base['terrain']
+conform_measured_edges(ground.v, ground.f, ground.face_uvs, ground.m)
+add_east_bed(ground, C['grass'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
 from tree_water_clearance import filter_water_footprint
