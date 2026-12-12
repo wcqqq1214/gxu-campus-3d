@@ -52,10 +52,26 @@ def _open_chains(xyz, triangles):
                 interior.append((vertex, 1 - station / length))
         if vertex == end and interior:
             face = valid[edge // 3]
-            if wall_vertices.intersection(triangles[face]) or any(
-                k in wall_vertices for k, _ in interior
-            ):
+            if any(k in wall_vertices for k, _ in interior):
                 continue
+            wall_corners = wall_vertices.intersection(triangles[face])
+            if wall_corners:
+                # Only one endpoint may touch a wall. Axis-aligned edges stay
+                # collinear on the Draco grid, but diagonal midpoints can drift.
+                tip = triangles[face, (edge + 2) % 3]
+                if len(wall_corners) != 1 or tip in wall_corners:
+                    continue
+                if len(interior) != 1 or dx == 0 or dy == 0:
+                    continue
+                mid = interior[0][0]
+                error = xyz[mid] - (xyz[start] + xyz[end]) * 0.5
+                half_ulp = 0.5 * abs(float(np.spacing(np.float32(xyz[mid, 2]))))
+                if error[:2].any() or abs(error[2]) > half_ulp:
+                    continue
+                # Keep another open edge from losing wall protection on a rerun.
+                a, b = (tip, end) if start in wall_corners else (start, tip)
+                if any(ends[e, 1] == b for e in outgoing[a]):
+                    continue
             yield face, edge % 3, interior[::-1]
 
 
