@@ -7,10 +7,12 @@ from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
 
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
+import biyun_verge
 from geometry import Mesh
 from lakes_east import LANDING, LVRONG, _plane
 from refine_roads_west import _source_uv
@@ -140,6 +142,16 @@ def lake_profile(surface):
         return old + (bank - old) * smooth(1 - d / 8)
 
     return height
+
+
+def _trim_biyun_verge(mesh, grass):
+    ids = [i for i, mat in enumerate(mesh.m) if mat == grass and len(mesh.f[i]) == 3]
+    triangles = np.asarray([[mesh.v[j] for j in mesh.f[i]] for i in ids]).reshape(
+        -1, 3, 3
+    )
+    keep = biyun_verge.keep(triangles)
+    removed = {i for i, retain in zip(ids, keep) if not retain}
+    return clone_unselected_faces(mesh, removed)
 
 
 def apply(base, colors):
@@ -328,14 +340,14 @@ def apply(base, colors):
 
     base['terrain'] = refit(terrain, colors['grass'], regions, index, grade, controls)
     base['terrain'].east_sites_graded = True
-    verge = base['site-biyun-lake']
-    base['site-biyun-lake'] = refit(
-        verge,
+    verge = refit(
+        base['site-biyun-lake'],
         colors['grass'],
         [(BIYUN_ROAD, 0.65, lakeside_road)],
         {k: [0] for k in bins(BIYUN_ROAD)},
         lakeside_road,
     )
+    base['site-biyun-lake'] = _trim_biyun_verge(verge, colors['grass'])
 
     # The main walk almost touches the back of the granite coping at the
     # north-west bend. Extend the buried foot of the existing rear closure
