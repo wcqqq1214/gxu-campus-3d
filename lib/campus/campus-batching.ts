@@ -801,7 +801,7 @@ function staticRoadSignature(mesh: THREE.Mesh) {
 /** Batch static road/site surfaces; replaceable corridor and bridge LODs stay separate. */
 export function batchStaticRoadSurfaces(root: THREE.Object3D) {
   const buckets = new Map<string, THREE.Mesh[]>();
-  for (const parent of root.children) {
+  for (const parent of root.children.slice()) {
     if (parent.matrixAutoUpdate) parent.updateMatrix();
     if (
       !STATIC_ROAD_NAME.test(parent.name) ||
@@ -811,6 +811,19 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
       parent.renderOrder !== 0
     )
       continue;
+    if (parent.userData.campusTerrainNormals === true) {
+      // Keep the baked tile out of the global merge. Its layer owner must
+      // survive batchBaseCampus retiring the single-primitive Mesh.
+      if (parent instanceof THREE.Mesh) {
+        const owner = new THREE.Group();
+        owner.name = parent.name;
+        owner.userData = parent.userData;
+        parent.name = '';
+        root.add(owner);
+        owner.add(parent);
+      }
+      continue;
+    }
     // glTF represents a one-material node as a Mesh, multiple materials as a Group.
     for (const child of parent instanceof THREE.Mesh
       ? [parent]
