@@ -149,9 +149,21 @@ def _trim_biyun_verge(mesh, grass):
     triangles = np.asarray([[mesh.v[j] for j in mesh.f[i]] for i in ids]).reshape(
         -1, 3, 3
     )
-    keep = biyun_verge.keep(triangles)
+    keep = biyun_verge.keep_graded(triangles)
     removed = {i for i, retain in zip(ids, keep) if not retain}
-    return clone_unselected_faces(mesh, removed)
+    result = clone_unselected_faces(mesh, removed)
+    for i, face in enumerate(result.f):
+        if result.m[i] != grass or len(face) != 3:
+            continue
+        for j, k in enumerate(face):
+            x, y, z = mesh.v[k]
+            point = biyun_verge.WEST_RIM.get((round(x * 1000), round(y * 1000)))
+            if point is not None:
+                result.v[k] = (*point, z)
+                uv = list(result.face_uvs[i])
+                uv[j] = (point[0] / 4, point[1] / 4)
+                result.face_uvs[i] = uv
+    return result
 
 
 def apply(base, colors):
