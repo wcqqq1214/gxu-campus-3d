@@ -671,9 +671,12 @@ correct_water_level(surfaces)
 from lakes_east_bank import grade_banks, lower_water_levels
 
 lower_water_levels(surfaces, base['terrain'])
+import campus_road_cleanup
+
 for si, original in enumerate(surfaces):
     if (
         original.get('suppressed')
+        or original['id'] == 'way/974196230'  # Covered by way/760167440.
         or original['id'] in north_replaced
         or original['id'] in west_court_ids
         or original['id'] in garden_path_ids
@@ -699,6 +702,8 @@ for si, original in enumerate(surfaces):
     kind = s['kind']
     verts = s['vertices']
     tri = s['triangles']
+    if s['id'] == 'way/759187867':
+        verts, tri = campus_road_cleanup.approaches()
     mat = (
         C['water']
         if kind == 'water'
