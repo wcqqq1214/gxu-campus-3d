@@ -4,10 +4,9 @@ Portal locations follow the university's 2025 entrance diagram. Dimensions,
 back/side facade details and thresholds are estimates, not a measured survey.
 """
 
-import math
-
 from geometry import Mesh
 from sixth_bull import add_sixth_bull
+from sixth_courts import LANDING, SOFFIT, courts
 from sixth_frontage import (
     corner_pavilions,
     east_end,
@@ -26,18 +25,20 @@ def teaching_six(l, b, z, C, detail=True):
     wall = C['stone']
     trim = C['white']
     glass = C['glass']
-    dark = C['dark']
     h = b['height'] - 3.0
     for i, p in enumerate(e['parts']):
         part = Mesh()
         part.extrude(
             p['polygons'],
             p['triangles'],
-            z + (5.2 if i else -0.3),
-            (h - 5.2) if i else p['height'] + 0.3,
+            z + (SOFFIT if i else -0.3),
+            (h - SOFFIT) if i else p['height'] + 0.3,
             wall,
             trim,
         )
+        # The packed shells run clockwise outside and CCW around voids.
+        # Earcut roof triangles already face up. Reverse only the wall quads.
+        part.f = [face[::-1] if len(face) == 4 else face for face in part.f]
         m.add_part(p['name'], part)
     ceiling = Mesh()
     cp = e['passageCeilings']
@@ -45,105 +46,54 @@ def teaching_six(l, b, z, C, detail=True):
         flat = [v for ring in poly for v in ring[:-1]]
         for i in range(0, len(tri), 3):
             ceiling.face(
-                [(flat[k][0], flat[k][1], z + 5.2) for k in reversed(tri[i : i + 3])],
+                [
+                    (flat[k][0], flat[k][1], z + SOFFIT)
+                    for k in reversed(tri[i : i + 3])
+                ],
                 trim,
             )
     m.add_part('南北及侧门架空通道顶板', ceiling)
+    # The long fronts and east end have their own surveyed bay rhythms.
     facade = Mesh()
-    for ri, ring in enumerate(b['polygons'][0]):
-        # Work in the same local axes as the partitioned walls.
-        ca, sa = math.cos(e['angle']), math.sin(e['angle'])
-        ox, oy = e['origin']
-        ring = [
-            ((x - ox) * ca + (y - oy) * sa, -(x - ox) * sa + (y - oy) * ca)
-            for x, y in ring
-        ]
-        area = sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(ring, ring[1:]))
-        sign = (1 if area > 0 else -1) * (1 if ri == 0 else -1)
-        for a, c in zip(ring, ring[1:]):
-            dx, dy = c[0] - a[0], c[1] - a[1]
-            length = math.hypot(dx, dy)
-            if ri == 0 and (length > 100 or min(a[0], c[0]) > 55):
+    for i in range(13):
+        y = (i - 6) * 59.932 / 13
+        for f in range(6):
+            if f == 0 and abs(y) < 6:
                 continue
-            if length < 1:
-                continue
-            ux, uy = dx / length, dy / length
-            nx, ny = uy * sign, -ux * sign
-            theta = math.atan2(dy, dx)
-            count = max(1, int(length / 4.5))
-            for f in range(6):
-                wh = 2.8 if f == 0 else 1.9
-                zz = z + (2.8 if f == 0 else 5.2 + (f - 0.5) * (h - 5.2) / 5)
-                for i in range(count):
-                    t = (i + 0.5) / count
-                    x = a[0] + dx * t
-                    y = a[1] + dy * t
-                    ww = length / count * 0.70
-                    # No glass, frame or sill is allowed to seal any open portal.
-                    if f == 0 and (abs(x) < 8 or (abs(x) > 29 and abs(y) < 6)):
-                        continue
-                    x += nx * 0.14
-                    y += ny * 0.14
-                    if detail:
-                        facade.box(x, y, zz, ww + 0.18, 0.16, wh + 0.18, trim, theta)
-                        facade.box(
-                            x + nx * 0.11, y + ny * 0.11, zz, ww, 0.09, wh, glass, theta
-                        )
-                        facade.box(
-                            x + nx * 0.18,
-                            y + ny * 0.18,
-                            zz,
-                            0.06,
-                            0.10,
-                            wh,
-                            trim,
-                            theta,
-                        )
-                    else:
-                        pts = [
-                            (x - ux * ww / 2, y - uy * ww / 2, zz - wh / 2),
-                            (x + ux * ww / 2, y + uy * ww / 2, zz - wh / 2),
-                            (x + ux * ww / 2, y + uy * ww / 2, zz + wh / 2),
-                            (x - ux * ww / 2, y - uy * ww / 2, zz + wh / 2),
+            wh = 2.8 if f == 0 else 1.9
+            zz = z + (2.8 if f == 0 else SOFFIT + (f - 0.5) * (h - SOFFIT) / 5)
+            if detail:
+                facade.box(-57.254, y, zz, 0.16, 3.41, wh + 0.18, trim)
+                facade.box(-57.364, y, zz, 0.09, 3.23, wh, glass)
+                facade.box(-57.434, y, zz, 0.1, 0.06, wh, trim)
+            else:
+                facade.face(
+                    [
+                        (-57.254, y + dy, zz + dz)
+                        for dy, dz in [
+                            (1.615, -wh / 2),
+                            (-1.615, -wh / 2),
+                            (-1.615, wh / 2),
+                            (1.615, wh / 2),
                         ]
-                        facade.face(pts if sign > 0 else pts[::-1], glass)
-                if detail and f > 0:
-                    facade.box(
-                        (a[0] + c[0]) / 2 + nx * 0.18,
-                        (a[1] + c[1]) / 2 + ny * 0.18,
-                        zz - wh / 2 - 0.24,
-                        length,
-                        0.5,
-                        0.25,
-                        trim,
-                        theta,
-                    )
+                    ],
+                    glass,
+                )
+    if detail:
+        for f in range(5):
+            level = z + SOFFIT + (f + 0.5) * (h - SOFFIT) / 5
+            facade.box(-57.294, 0, level - 1.19, 0.5, 59.932, 0.25, trim)
+        for i in range(14):
             facade.box(
-                (a[0] + c[0]) / 2,
-                (a[1] + c[1]) / 2,
-                z + h + 0.35,
-                length + 0.35,
-                0.8,
-                0.35,
+                -57.464,
+                (i - 6.5) * 59.932 / 13,
+                z + (h + SOFFIT) / 2,
+                0.72,
+                0.65,
+                h - SOFFIT,
                 trim,
-                theta,
             )
-            if ri == 0 and detail:
-                for i in range(count + 1):
-                    t = i / count
-                    x = a[0] + dx * t
-                    y = a[1] + dy * t
-                    # Raised stone piers stop above the open ground floor.
-                    facade.box(
-                        x + nx * 0.35,
-                        y + ny * 0.35,
-                        z + (h + 5.2) / 2,
-                        0.65,
-                        0.72,
-                        h - 5.2,
-                        trim,
-                        theta,
-                    )
+    facade.box(-57.114, 0, z + h + 0.25, 0.8, 60.282, 0.55, trim)
     m.add_part('窗框、层间线脚与竖向石材立柱', facade)
     roof = Mesh()
     # Thin canopy along the perimeter, lifted on posts like the official photograph.
@@ -167,53 +117,66 @@ def teaching_six(l, b, z, C, detail=True):
     forecourt(m, C, detail)
     add_sixth_bull(m, C, detail)
     southwest_stair(m, z, C)
-    floor = Mesh()
-    floor.box(0, 0, z + 0.68, 8, 60, 0.16, C['path'])
-    for sy in [-1, 1]:
-        floor.box(0, sy * 22, z + 0.68, 14, 16, 0.16, C['path'])
-    for sx in [-1, 1]:
-        floor.box(sx * 46, 0, z + 0.68, 24, 7, 0.16, C['path'])
-    m.add_part('南北贯通地面与两侧入院铺装', floor)
+    courts(m, e, z, h, C, detail)
     for ent in e['entrances']:
         part = Mesh()
         w = 26.9 if ent['id'] == 'south' else ent['width']
         major = ent['id'] in ('south', 'north')
-        cw = 30 if major else 10
         # Open portals: do not insert a cosmetic door slab across the through passage.
         if not major:
+            cw = 10
             part.box(0, -1.5, z + 4.85, cw, 4, 0.35, trim)
             part.box(0, -1.52, z + 5.08, cw + 0.6, 4.5, 0.18, C['wood'])
-            for x in [-14, -8, 8, 14] if major else [-4.1, 4.1]:
-                part.box(x, -1, z + 2.64, 0.85, 0.85, 4.0, dark)
+            for x in [-4.1, 4.1]:
+                part.box(x, -1, z + 2.25, 0.85, 0.85, 4.9, C['sixthGranite'])
                 if detail:
                     part.box(x, -1, z + 4.62, 1.08, 1.08, 0.22, trim)
         # Northern/western DEM rises up to 0.33 m above the building anchor.
         stair_base = 0.34 if ent['id'] in ('north', 'west') else 0
+        rise = (LANDING - stair_base) / 5
+        slabs = round(w / 1.8)
         for i in range(5):
-            depth = 4 - i * 0.7
-            top = stair_base + (0.76 - stair_base) * (i + 1) / 5
+            front = -4 + i * 0.7
+            run = 0.7 if i < 4 else 1.2
+            top = stair_base + rise * (i + 1)
             part.box(
-                0, -depth / 2, z + (top - 0.3) / 2, w + 0.4, depth, top + 0.3, trim
+                0,
+                front + run / 2,
+                z + (top - 0.3) / 2,
+                w + 0.4,
+                run,
+                top + 0.3,
+                C['gateStone'],
+                bottom=False,
             )
+            if detail:
+                part.box(0, front + 0.03, z + top - 0.024, w + 0.41, 0.1, 0.043, trim)
+                for j in range(1, slabs):
+                    x = (w + 0.4) * (j / slabs - 0.5)
+                    part.face(
+                        [
+                            (x + dx, front + dy, z + top + 0.006)
+                            for dx, dy in [
+                                (-0.009, 0.035),
+                                (0.009, 0.035),
+                                (0.009, run),
+                                (-0.009, run),
+                            ]
+                        ],
+                        C['libraryStone'],
+                    )
         if detail and ent['id'] != 'south':
-            for sx in [-1, 1]:
-                for i in range(5):
-                    yy = -3.8 + i * 0.7
-                    hh = z + stair_base + (0.76 - stair_base) * (i + 1) / 5 + 0.15
+            for sx in (-1, 1):
+                x = sx * (6.45 if major else w / 2 + 0.06)
+                for i in (0, 2, 4):
+                    y = -3.8 + i * 0.7
+                    foot = z + stair_base + rise * (i + 1)
                     part.line(
-                        (sx * (w / 2 + 0.45), yy, hh),
-                        (sx * (w / 2 + 0.45), yy, hh + 0.9),
-                        0.035,
-                        C['metal'],
-                        6,
+                        (x, y, foot - 0.02), (x, y, foot + 0.95), 0.035, C['metal'], 6
                     )
                 part.line(
-                    (
-                        sx * (w / 2 + 0.45),
-                        -3.8,
-                        z + stair_base + (0.76 - stair_base) / 5 + 1.05,
-                    ),
-                    (sx * (w / 2 + 0.45), -1, z + 1.81),
+                    (x, -3.8, z + stair_base + rise + 0.95),
+                    (x, -1, z + LANDING + 0.95),
                     0.045,
                     C['metal'],
                     6,
