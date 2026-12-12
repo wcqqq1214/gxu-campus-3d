@@ -255,7 +255,9 @@ function mergeBatch(inputs: THREE.BufferGeometry[]) {
     }
     offset = end;
   }
-  const Index = wide ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute;
+  const Index = wide
+    ? THREE.Uint32BufferAttribute
+    : THREE.Uint16BufferAttribute;
   const result = new Index(count, 1);
   copyBatchIndices(inputs, result.array);
   return merged.setIndex(result);
