@@ -1,5 +1,8 @@
 """Bake grass normals on the final base GLB before splitting it for culling."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 
 import campus_draco
@@ -28,6 +31,59 @@ def _baked_mesh(doc, binary, primitives):
         offset += len(position)
     position, normal, uv, faces = (np.concatenate(rows) for rows in zip(*parts))
     return dict(zip(_ATTRIBUTES, (position, normal, uv))), faces
+
+
+def _join_web_seams(attrs, faces):
+    """Bridge five cracks on the quantized surface, before the culling split."""
+    groups = json.loads(Path(__file__).with_name('terrain_web_joins.json').read_text())
+    pos, normal, uv = (attrs[k] for k in _ATTRIBUTES)
+    east = [row[0] for group in groups.values() for row in group['corners']]
+    candidates = np.flatnonzero(np.isin(pos[:, 0], np.asarray(east, np.float32)))
+    # The two exports share exact E, -N and UV. At seam 236 the UV selects
+    # the local (26-bit) ends of the edges meeting the lower terrace.
+    points = np.column_stack((pos[candidates][:, [0, 2]], uv[candidates]))
+    additions = []
+    for name, group in groups.items():
+        corners = np.asarray(group['corners'], dtype=np.float32)
+        rebuilt = np.asarray(group.get('rebuiltU', corners[:, 1]), dtype=np.float32)
+        indices = []
+        for row, height in zip(corners, rebuilt):
+            hits = candidates[(points == row[[0, 2, 3, 4]]).all(axis=1)]
+            u = pos[hits, 1]
+            hits = hits[(u == row[1]) | (u == height)]
+            if not len(hits) or np.ptp(pos[hits, 1]):
+                raise ValueError(f'Terrain seam {name} changed at {row[:3]}')
+            # Only use the reference normal to distinguish coincident copies.
+            if len(hits) > 1:
+                error = np.linalg.norm(normal[hits] - row[5:], axis=1)
+                if error.min() > 0.001:
+                    raise ValueError(f'Ambiguous terrain seam {name} at {row[:3]}')
+                indices.append(hits[error.argmin()])
+            else:
+                indices.append(hits[0])
+        additions.append(np.asarray(indices, dtype=faces.dtype)[group['faces']])
+    additions = np.concatenate(additions)
+    _split_steep_corners(attrs, additions)
+    return np.concatenate((faces, additions))
+
+
+def _split_steep_corners(attrs, additions):
+    """Give wall-like joins their own flat normals and vertical metre UVs."""
+    pos = attrs['POSITION']
+    a, b, c = pos[additions].astype(float).transpose(1, 0, 2)
+    normals = np.cross(b - a, c - a)
+    # Mesh.object chooses the dominant axis in ENU order. Here Y is up.
+    axis = np.abs(normals[:, [0, 2, 1]]).argmax(axis=1)
+    steep = axis != 2
+    xyz = pos[additions[steep]]
+    n = normals[steep]
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    horizontal = np.where(axis[steep, None] == 0, -xyz[:, :, 2], xyz[:, :, 0])
+    uv = np.stack((horizontal / 4, 1 - xyz[:, :, 1] / 4), axis=-1)
+    additions[steep] = len(pos) + np.arange(xyz.size // 3).reshape(-1, 3)
+    attrs['POSITION'] = np.vstack((pos, xyz.reshape(-1, 3)))
+    attrs['NORMAL'] = np.vstack((attrs['NORMAL'], n.astype('f').repeat(3, axis=0)))
+    attrs['TEXCOORD_0'] = np.vstack((attrs['TEXCOORD_0'], uv.reshape(-1, 2)))
 
 
 def _tiles(position, faces):
@@ -106,6 +162,7 @@ def replace_terrain_tiles(doc, binary):
     primitives = mesh['primitives']
     (material,) = {p['material'] for p in primitives}
     attrs, faces = _baked_mesh(doc, binary, primitives)
+    faces = _join_web_seams(attrs, faces)
     views, accessors = doc['bufferViews'], doc['accessors']
     tiles = [
         _encode_tile(attrs, part, material, views, accessors, binary)
