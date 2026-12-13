@@ -254,6 +254,9 @@ test('batchDetailModel merges compatible meshes and disposes retired geometries'
   assert.equal(g2Disposed, 1);
   assert.equal(root.children.length, 1);
   const merged = root.children[0];
+  const reference = merged.geometry.clone();
+  reference.computeBoundingSphere();
+  assert.deepEqual(merged.geometry.boundingSphere, reference.boundingSphere);
   assert.ok(merged.geometry.hasAttribute('campusRM'));
   assert.ok(merged.geometry.hasAttribute('color'));
   disposeObject(root);

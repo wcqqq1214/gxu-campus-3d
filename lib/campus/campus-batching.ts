@@ -227,6 +227,24 @@ function batchInput(source: THREE.BufferGeometry) {
   return input;
 }
 
+// These new static geometries have no morph targets. Reuse the box for
+// Three's sphere center, then measure every position, including unused ones.
+function computeBatchBounds(geometry: THREE.BufferGeometry) {
+  geometry.computeBoundingBox();
+  const position = geometry.getAttribute('position');
+  const sphere = new THREE.Sphere();
+  const center = geometry.boundingBox!.getCenter(sphere.center);
+  let maxRadiusSq = 0;
+  for (let i = 0; i < position.count; i++) {
+    const dx = center.x - position.getX(i);
+    const dy = center.y - position.getY(i);
+    const dz = center.z - position.getZ(i);
+    maxRadiusSq = Math.max(maxRadiusSq, dx * dx + dy * dy + dz * dz);
+  }
+  sphere.radius = Math.sqrt(maxRadiusSq);
+  geometry.boundingSphere = sphere;
+}
+
 // These buckets have uniform indexing, no groups and no morph targets.
 function mergeBatch(inputs: THREE.BufferGeometry[]) {
   if (!inputs[0].index) return mergeGeometries(inputs);
@@ -515,8 +533,7 @@ export async function batchBaseCampus(
         for (const g of prepared) g.dispose();
       }
       if (!merged) continue;
-      merged.computeBoundingBox();
-      merged.computeBoundingSphere();
+      computeBatchBounds(merged);
       totalVertices += merged.getAttribute('position').count;
       totalIndices += merged.index?.count ?? 0;
       ownerGeometries.push({ owner, geom: merged });
@@ -631,8 +648,7 @@ export function batchDetailModel(
     const merged = mergeBatch(prepared);
     for (const g of prepared) g.dispose();
     if (!merged) continue;
-    merged.computeBoundingBox();
-    merged.computeBoundingSphere();
+    computeBatchBounds(merged);
 
     const first = bucket.meshes[0];
     const material = createBucketMaterial(bucket.kind, first);
@@ -743,8 +759,7 @@ export function batchSportsSurfaces(root: THREE.Object3D) {
       const geometry = mergeGeometries(inputs, false);
       for (const input of inputs) input.dispose();
       if (!geometry) continue;
-      geometry.computeBoundingBox();
-      geometry.computeBoundingSphere();
+      computeBatchBounds(geometry);
       const first = meshes[0];
       const material = (first.material as THREE.MeshStandardMaterial).clone();
       material.name = 'trackSurfaceColours';
@@ -846,8 +861,7 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
     if (meshes.length < 2) continue;
     const geometry = mergeBatch(meshes.map((m) => m.geometry));
     if (!geometry) continue;
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
+    computeBatchBounds(geometry);
     const first = meshes[0];
     const merged = new THREE.Mesh(geometry, first.material);
     merged.name = `${combined.name}-${combined.children.length}`;
