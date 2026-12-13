@@ -1500,6 +1500,7 @@ print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
 from biyun_landing import close_north_edges, join_landing
 from campus_path_cleanup import apply as clean_paths
+from lvrong_bank import grade_lvrong_bank
 from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
 from south_gate_access import apply as refine_south_gate_access
 from south_gate_axis import WALKS as SOUTH_GATE_AXIS_WALKS
@@ -1535,6 +1536,7 @@ verge_mesh.xy_uv_materials.add(C['grass'])
 base['paving-lake-road-verge'] = verge_mesh
 road_verges = road_verge_meshes.build(C)
 base.update(road_verges)
+grade_lvrong_bank(base['terrain'], C['grass'])
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
