@@ -1,5 +1,20 @@
 import * as THREE from 'three';
 
+/** Pack baked normals before the first upload. Road verges share the flag. */
+function packTerrainNormals(geometry: THREE.BufferGeometry) {
+  const normal = geometry.getAttribute('normal');
+  if (
+    !(normal instanceof THREE.BufferAttribute) ||
+    !(normal.array instanceof Float32Array)
+  )
+    return;
+  const source = normal.array;
+  const packed = new THREE.Int16BufferAttribute(source.length, 3, true);
+  for (let i = 0; i < source.length; i++)
+    packed.array[i] = Math.round(source[i] * 32767);
+  geometry.setAttribute('normal', packed);
+}
+
 /** Drop exactly collapsed ground faces and narrow eligible ground indices before upload. */
 export function pruneGroundTriangles(root: THREE.Object3D) {
   const visited = new Set<THREE.BufferGeometry>();
@@ -28,6 +43,11 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     const positions = geometry.getAttribute('position');
     const index = geometry.getIndex();
     if (!positions || !index || index.count % 3) return;
+    if (
+      owner?.userData.layer === 'terrain' &&
+      owner.userData.campusTerrainNormals === true
+    )
+      packTerrainNormals(geometry);
     const indices = index.array;
     let collapsed: Uint8Array | undefined;
     let dropped = 0;
@@ -76,8 +96,6 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     }
     removed += dropped;
     geometry.setIndex(new THREE.BufferAttribute(retained, 1));
-    // Keep attributes and bounds: surviving vertices, shading, UVs and culling
-    // are identical, and there is no retained GPU index buffer before upload.
   });
   return removed;
 }
