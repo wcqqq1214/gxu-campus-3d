@@ -6,6 +6,7 @@ import bpy
 from mathutils import Vector
 
 from geometry import MATERIALS, Mesh, material
+from west22_court import porch
 
 TEX = Path(__file__).parent / 'textures'
 FACADE_TEXTURES = TEX / 'west23'
@@ -189,7 +190,7 @@ def west23(building, elevation, colors, detail):
         m.cylinder(u, -0.28, (h + 2.5) / 2, 0.092, h - 2.5, cream, n=16)
         m.box(u, -0.01, 2.50, 0.19, 0.57, 0.18, cream)
     # Floor and threshold form a single street-level approach, with a thin door mat.
-    rect(left - 1, right + 1.2, -7.4, depth - 0.50, -0.075, 0, cement)
+    porch(m, left, right, depth, cement)
     for j in range(5):
         l0 = -(j + 1) * BAY
         rect(l0 + 0.05, l0 + BAY - 0.11, -0.87, -0.84, 0.001, 0.004, paintline)
