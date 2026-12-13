@@ -468,6 +468,8 @@ export async function batchBaseCampus(
       layer: string;
       owners: Map<THREE.Object3D, THREE.Mesh[]>;
       count: number;
+      vertices: number;
+      indices: number;
     }
   >();
 
@@ -485,6 +487,8 @@ export async function batchBaseCampus(
           layer,
           owners: new Map(),
           count: 0,
+          vertices: 0,
+          indices: 0,
         };
         buckets.set(candidate.bucketKey, bucket);
       }
@@ -495,6 +499,9 @@ export async function batchBaseCampus(
       }
       list.push(candidate.mesh);
       bucket.count++;
+      // Preparation and merging preserve the counts of these indexed meshes.
+      bucket.vertices += candidate.mesh.geometry.attributes.position.count;
+      bucket.indices += candidate.mesh.geometry.index!.count;
     });
   }
 
@@ -512,12 +519,8 @@ export async function batchBaseCampus(
       sliceStart = performance.now();
     }
 
-    const ownerGeometries: { owner: THREE.Object3D; geom: THREE.BufferGeometry }[] =
-      [];
+    let batch: THREE.BatchedMesh | undefined;
     const sourceMeshes: THREE.Mesh[] = [];
-    let totalVertices = 0;
-    let totalIndices = 0;
-
     const floatColor =
       (bucket.kind === 'solid-pbr' || bucket.kind === 'solid-glass') &&
       Array.from(bucket.owners.values()).some((list) => needsFloatColor(list));
@@ -534,39 +537,43 @@ export async function batchBaseCampus(
       }
       if (!merged) continue;
       computeBatchBounds(merged);
-      totalVertices += merged.getAttribute('position').count;
-      totalIndices += merged.index?.count ?? 0;
-      ownerGeometries.push({ owner, geom: merged });
-      sourceMeshes.push(...meshes);
-    }
 
-    if (sourceMeshes.length < 2 || ownerGeometries.length === 0) {
-      for (const { geom } of ownerGeometries) geom.dispose();
-      continue;
-    }
-
-    const first = sourceMeshes[0];
-    const material = createBucketMaterial(bucket.kind, first);
-    const batch = new THREE.BatchedMesh(
-      ownerGeometries.length,
-      totalVertices,
-      totalIndices,
-      material,
-    );
-    batch.name = `base-batch-${bucket.layer}-${createdBatches.length}`;
-    batch.userData.layer = bucket.layer;
-    copyMeshRenderProps(batch, first);
-    batch.perObjectFrustumCulled = true;
-
-    for (const { owner, geom } of ownerGeometries) {
-      const gid = batch.addGeometry(geom);
+      batch ??= new THREE.BatchedMesh(
+        bucket.owners.size,
+        bucket.vertices,
+        bucket.indices,
+        createBucketMaterial(bucket.kind, meshes[0]),
+      );
+      const gid = batch.addGeometry(merged);
+      merged.dispose();
       const iid = batch.addInstance(gid);
       batch.setMatrixAt(iid, IDENTITY);
       batch.setVisibleAt(iid, owner.visible);
-      geom.dispose();
       bindings.push({ batch, instanceId: iid, owner });
+      sourceMeshes.push(...meshes);
     }
 
+    if (!batch) continue;
+    if (sourceMeshes.length < 2) {
+      // Only one single-mesh owner survived. Leave its source in place.
+      bindings.pop();
+      batch.dispose();
+      if (bucket.kind !== 'exact-mat') batch.material.dispose();
+      continue;
+    }
+    if (batch.instanceCount !== bucket.owners.size) {
+      // Remove capacity reserved for failed merges before computing window lights.
+      batch.setInstanceCount(batch.instanceCount);
+      batch.setGeometrySize(
+        bucket.vertices - batch.unusedVertexCount,
+        bucket.indices - batch.unusedIndexCount,
+      );
+    }
+
+    batch.name = `base-batch-${bucket.layer}-${createdBatches.length}`;
+    batch.userData.layer = bucket.layer;
+    copyMeshRenderProps(batch, sourceMeshes[0]);
+    batch.perObjectFrustumCulled = true;
     batch.computeBoundingBox();
     batch.computeBoundingSphere();
     if (bucket.kind === 'solid-glass') nightStyle.apply(batch, night());
