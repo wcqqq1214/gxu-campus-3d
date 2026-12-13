@@ -48,6 +48,12 @@ def close_paving_gaps(attrs, faces):
         vertices = _vertices(attrs, data['points'])
         remove = _parents(faces, count, vertices, data['parents'], data['banks'])
 
+        # Align the three short-bank corners to the opposite edge before tiling.
+        seam = _vertices(attrs, data['seam_points'])
+        yzv = data['seam_yzv']
+        attrs['POSITION'][seam, 1:] = yzv[:, :2]
+        attrs['TEXCOORD_0'][seam, 1] = yzv[:, 2]
+
         # Smooth corners follow the current bake. Walls have separate flat normals and UVs.
         normals = attrs['NORMAL'][vertices[data['sources']]]
         smooth = (normals * data['weights'][:, :, None]).sum(axis=1)
