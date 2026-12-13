@@ -92,10 +92,7 @@ def check_building_and_entry_clearances(
     for other in buildings:
         for poly in other['polygons']:
             target = Polygon(poly[0], poly[1:])
-            if (
-                paving_area is not None
-                and paving_area.intersection(target).area > 1e-5
-            ):
+            if paving_area is not None and paving_area.intersection(target).area > 1e-5:
                 raise ValueError(paving_building_message)
             if (
                 skip_building_id is None or other['id'] != skip_building_id
@@ -103,10 +100,7 @@ def check_building_and_entry_clearances(
                 raise ValueError(building_message)
         if terrace_message is not None:
             stairs = other.get('form', {}).get('terracedStairs')
-            if (
-                stairs
-                and shape.intersection(Polygon(stairs['footprint'])).area > 1e-5
-            ):
+            if stairs and shape.intersection(Polygon(stairs['footprint'])).area > 1e-5:
                 raise ValueError(terrace_message)
         if gallery_message is not None:
             for facade in other.get('form', {}).get('facades', []):

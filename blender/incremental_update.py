@@ -499,6 +499,7 @@ def export_and_splice_detail(
     base_tmp_relpath,
 ):
     import bpy
+
     from detail_export import export_detail
     from incremental_glb import splice_nodes, validate_retained
 
@@ -552,6 +553,7 @@ def run_landmark_gate_update(
     base_tmp_name=None,
 ):
     import bpy
+
     from campus_gates import campus_gate
     from geometry import MATERIALS
     from preserve_glb_geometry import mesh_nodes_by_name, unpack
@@ -692,6 +694,7 @@ def sync_source_surface_layers(base_meshes, *, include_shore_terrain=False):
 
 def replace_blend_object(old, mesh, *, name=None, props=None, compact=False):
     import bpy
+
     from huicui import compact_source
 
     target_name = old.name if name is None else name
@@ -746,9 +749,7 @@ def draco_node_signature(doc, binary, node):
         result.append(
             (
                 doc['materials'][primitive['material']]['name'],
-                hashlib.sha256(
-                    binary[start : start + view['byteLength']]
-                ).hexdigest(),
+                hashlib.sha256(binary[start : start + view['byteLength']]).hexdigest(),
             )
         )
     return result

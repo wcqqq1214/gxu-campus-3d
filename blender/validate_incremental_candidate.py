@@ -41,9 +41,7 @@ for x, y in surface['vertices']:
     # Tessellation may omit a collinear shoreline vertex while retaining its
     # boundary; accept the same 2 cm shore tolerance as the exported-GLB check.
     near_water = [
-        z
-        for px, py, z in water_z
-        if abs(px - x) < 0.02 and abs(py - y) < 0.02
+        z for px, py, z in water_z if abs(px - x) < 0.02 and abs(py - y) < 0.02
     ]
     assert any(abs(z - level) < 0.0001 for z in near_water), (
         'Biyun water vertex does not use the corrected datum',
@@ -52,9 +50,7 @@ for x, y in surface['vertices']:
         near_water,
     )
     bank_z = [
-        z
-        for px, py, z in revetment_points
-        if abs(px - x) < 0.02 and abs(py - y) < 0.02
+        z for px, py, z in revetment_points if abs(px - x) < 0.02 and abs(py - y) < 0.02
     ]
     assert any(
         abs(z - (level - config['revetment']['foot'])) < 0.0001 for z in bank_z

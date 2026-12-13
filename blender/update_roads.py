@@ -131,7 +131,9 @@ for key, mesh in [
     )
 for key, mesh in high.items():
     replace_blend_object(
-        next(o for o in bpy.data.objects if o.get('landmark') == key), mesh, compact=True
+        next(o for o in bpy.data.objects if o.get('landmark') == key),
+        mesh,
+        compact=True,
     )
 for key, mesh in lake_near.items():
     replace_blend_object(

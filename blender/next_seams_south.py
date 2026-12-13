@@ -13,8 +13,10 @@ from terrain_patch import (
     append_patch_triangles,
     clone_unselected_faces,
     cut_grid_cells,
-    local_faces as patch_local_faces,
     smooth,
+)
+from terrain_patch import (
+    local_faces as patch_local_faces,
 )
 
 # Central entrance projection of way/759129515, with short side/slope feathers.

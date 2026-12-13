@@ -114,9 +114,7 @@ try:
     # Pad footprints must actually carry their new floor, not leave floating
     # context buildings after removing the DEM hump. Check source and export
     # independently so a failure identifies the first damaging stage.
-    report['sourceContextPads'] = check_context_pads(
-        samples, p['contextPads'], probes
-    )
+    report['sourceContextPads'] = check_context_pads(samples, p['contextPads'], probes)
     assert not report['sourceContextPads']['failures'], (
         'source context floor detached',
         report['sourceContextPads']['failures'][:12],
@@ -151,9 +149,7 @@ try:
     samples = {n: sampler(n) for n in ('terrain', 'roads')}
     errors = []
     report['exportSeams'] = check_seams(samples)
-    report['exportContextPads'] = check_context_pads(
-        samples, p['contextPads'], probes
-    )
+    report['exportContextPads'] = check_context_pads(samples, p['contextPads'], probes)
     contact_failures = (
         report['sourceContextPads']['failures']
         + report['exportContextPads']['failures']
@@ -166,7 +162,9 @@ try:
             errors.append((abs(actual - z), name, q, z, actual))
     worst = max(errors)
     assert worst[0] < 0.025, ('export edge drift', worst)
-    report.update(exportMaximumError=worst[0], exportMaximumErrorAt=worst[1:], passed=True)
+    report.update(
+        exportMaximumError=worst[0], exportMaximumErrorAt=worst[1:], passed=True
+    )
 except Exception as e:
     report['failure'] = str(e)
     raise

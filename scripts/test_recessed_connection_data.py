@@ -9,9 +9,11 @@ from shapely.geometry import Polygon
 from building_overrides import footprint_revision
 from data_test_helpers import (
     find_site_override,
-    json_revision as revision,
     load_effective_surfaces,
     read_public,
+)
+from data_test_helpers import (
+    json_revision as revision,
 )
 from front_connection_data import derive_front_connection
 
