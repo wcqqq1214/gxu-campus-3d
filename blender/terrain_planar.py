@@ -62,7 +62,7 @@ def read_mesh(mesh):
     }
 
 
-def simplify_mesh_arrays(source):
+def simplify_mesh_arrays(source, seam=()):
     unique, canonical, vertex_map = {}, [], []
     for point in source['vertices']:
         key = tuple(point)
@@ -70,6 +70,7 @@ def simplify_mesh_arrays(source):
             unique[key] = len(canonical)
             canonical.append(key)
         vertex_map.append(unique[key])
+    stations = {unique[p] for p in seam if p in unique}
     xyz = np.array(canonical)
     faces = np.array(vertex_map)[source['triangles']]
     uv, normals, materials = (source[k] for k in ('uvs', 'normals', 'materials'))
@@ -159,6 +160,8 @@ def simplify_mesh_arrays(source):
                 if valid:
                     bm.normal_update()
                     protected = {i for i, v in verts.items() if v.is_boundary}
+                    # Interior vertices here can be boundary stations of a different precision mesh.
+                    protected.update(stations.intersection(members[root]))
                     bmesh.ops.dissolve_limit(
                         bm,
                         angle_limit=math.pi / 2,
@@ -240,7 +243,9 @@ def simplify_mesh_arrays(source):
 
 
 @contextmanager
-def planar_terrain_candidate(obj, *, dump_directory=None, shared_position_bounds=False):
+def planar_terrain_candidate(
+    obj, *, dump_directory=None, shared_position_bounds=False, seam=()
+):
     # Multi-material roads use the same 18-bit position domain for every
     # primitive. Without that exporter guarantee, retain terrain-only use.
     original = obj.data
@@ -277,7 +282,7 @@ def planar_terrain_candidate(obj, *, dump_directory=None, shared_position_bounds
     source = read_mesh(original)
     if len(set(source['materials'])) != 1 and not shared_position_bounds:
         raise ValueError('Terrain quantization domain requires one material')
-    result, report = simplify_mesh_arrays(source)
+    result, report = simplify_mesh_arrays(source, seam)
     temporary = bpy.data.meshes.new('terrain-planar-candidate')
     try:
         # Preserve original polygons, including nonplanar quads and their flat

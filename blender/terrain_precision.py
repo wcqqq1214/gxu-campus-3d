@@ -62,13 +62,13 @@ def subset(source, ids, name, repairs=None):
     return obj
 
 
-def export(obj, path, bits):
+def export(obj, path, bits, seam=()):
     bpy.context.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
     with (
         omit_zero_area_terrain_faces(obj, position_quantization_bits=bits),
-        planar_terrain_candidate(obj),
+        planar_terrain_candidate(obj, seam=seam),
         omit_unused_uvs(deduplicate_vertices=True),
         omit_collapsed_terrain_triangles(),
     ):
@@ -269,13 +269,13 @@ def replace_with_local_precision(
         with tempfile.TemporaryDirectory(prefix='gxu-terrain-local-') as directory:
             directory = Path(directory)
             a = directory / 'main.glb'
-            export(main, a, 18)
+            seams = [main_coords & coordinates(part) for part, _ in patches]
+            export(main, a, 18, set().union(*seams))
             tree = decoded_positions(a)
             streams = [a.read_bytes()]
             seam_vertices, seam_error = 0, 0.0
             main_edge_errors, patch_edge_errors = [], []
-            for part, bits in patches:
-                seam = main_coords & coordinates(part)
+            for (part, bits), seam in zip(patches, seams):
                 if not seam:
                     raise ValueError('Missing local terrain seam')
                 snapped = {}
@@ -300,7 +300,7 @@ def replace_with_local_precision(
                     refit_decoded_forecourt(part, target)
                 split_collinear_seam_quads(part, set(snapped.values()))
                 b = directory / f'{part.name}.glb'
-                export(part, b, bits)
+                export(part, b, bits, snapped.values())
                 if part != patch:
                     compact_forecourt(b)
                 decoded = decoded_positions(b)
