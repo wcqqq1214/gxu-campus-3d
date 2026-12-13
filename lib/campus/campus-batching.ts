@@ -547,7 +547,6 @@ export async function batchBaseCampus(
       const gid = batch.addGeometry(merged);
       merged.dispose();
       const iid = batch.addInstance(gid);
-      batch.setMatrixAt(iid, IDENTITY);
       batch.setVisibleAt(iid, owner.visible);
       bindings.push({ batch, instanceId: iid, owner });
       sourceMeshes.push(...meshes);
@@ -563,7 +562,6 @@ export async function batchBaseCampus(
     }
     if (batch.instanceCount !== bucket.owners.size) {
       // Remove capacity reserved for failed merges before computing window lights.
-      batch.setInstanceCount(batch.instanceCount);
       batch.setGeometrySize(
         bucket.vertices - batch.unusedVertexCount,
         bucket.indices - batch.unusedIndexCount,
