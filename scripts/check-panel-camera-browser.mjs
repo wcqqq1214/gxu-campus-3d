@@ -63,7 +63,15 @@ try {
       );
     }
     begin('全景保持相机与投影');
-    const page = await browser.newPage({ viewport });
+    // Quarter the SwiftShader pixel count across both navigations without
+    // changing the CSS viewport, camera framing or detail streaming policy.
+    const page = await browser.newPage({
+      viewport,
+      deviceScaleFactor:
+        process.env.SWIFTSHADER === '1' && viewport === viewports.get('desktop')
+          ? 0.5
+          : 1,
+    });
     page.on('console', (message) => {
       const text = message.text();
       if (text.startsWith('[camera]'))
