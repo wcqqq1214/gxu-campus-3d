@@ -10,11 +10,18 @@ def finishes(colors):
     # The side wings carry small pink-beige tiles. The entrance piers are
     # clad in larger, lighter panels. Neither uses a photograph as texture.
     for name, color, roughness, metallic in (
+        ('libraryLimestone', (0.655, 0.555, 0.426), 0.63, 0.02),
         ('libraryTile', (0.56, 0.407, 0.361), 0.82, 0.02),
         ('libraryNorthGlazing', (0.235, 0.525, 0.545), 0.28, 0.15),
         ('libraryNorthPane', (0.198, 0.442, 0.458), 0.31, 0.18),
         ('libraryCourtShutter', (0.22, 0.235, 0.158), 0.72, 0.18),
         ('libraryCourtPaving', (0.43, 0.39, 0.33), 0.90, 0.0),
+        ('libraryPavingJoint', (0.30, 0.27, 0.23), 0.93, 0.0),
+        ('libraryPavingKerb', (0.31, 0.31, 0.30), 0.88, 0.0),
+        ('libraryPavingIron', (0.16, 0.16, 0.16), 0.70, 0.30),
+        ('libraryDriveConcrete', (0.52, 0.42, 0.27), 0.92, 0.0),
+        ('libraryPavingConcrete', (0.52, 0.42, 0.27), 0.92, 0.0),
+        ('libraryForecourtPaving', (0.43, 0.39, 0.33), 0.90, 0.0),
         ('libraryCourtStone', (0.43, 0.33, 0.23), 0.91, 0.0),
         ('libraryRibbon', (0.105, 0.225, 0.236), 0.28, 0.30),
         ('libraryLobbyGlass', (0.019, 0.049, 0.051), 0.21, 0.25),
@@ -30,6 +37,85 @@ def finishes(colors):
                     'Alpha'
                 ].default_value = 0.43
     return colors
+
+
+def _north_panel(mesh, x, y, h, width, height, mat):
+    """Outward face for inlays on opaque backing, in the library's +Y frame."""
+    mesh.face(
+        [
+            (x + u * width, y, h + v * height)
+            for u, v in ((-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5))
+        ],
+        mat,
+    )
+
+
+def _north_lights(mesh, x, y, z, w, h, C, detail):
+    # Pink tile separates a large central light from eight smaller ones.
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            _north_panel(
+                mesh,
+                x + i * w * 0.41,
+                y,
+                z + j * h * 0.42,
+                w * (0.18 if i else 0.46),
+                h * (0.16 if j else 0.39),
+                C['libraryNorthPane'] if j else C['libraryGlass'],
+            )
+    if detail:
+        mesh.box(x, y + 0.018, z, 0.048, 0.065, h * 0.39, C['libraryMullion'])
+
+
+def north_screen(windows, frames, cx, z, C, detail):
+    """Approx. 40 glass bays and six groups above in the 2024 library panorama."""
+    trim, metal = C['libraryTrim'], C['libraryMullion']
+    windows.box(cx, 27.02, z + 17, 24.8, 0.18, 13, C['libraryNorthGlazing'])
+    # Darker sill bands are visible behind the continuous vertical grid.
+    for level in (12.15, 16.08, 19.05, 22.90):
+        _north_panel(windows, cx, 27.13, z + level, 24.8, 0.92, C['libraryNorthPane'])
+    for i in range(-20, 21):
+        x = cx + i * 0.62
+        if detail:
+            windows.box(x, 27.17, z + 17, 0.042, 0.13, 13, metal)
+        else:
+            _north_panel(windows, x, 27.21, z + 17, 0.055, 13, metal)
+    for level in range(11, 24):
+        _north_panel(windows, cx, 27.16, z + level, 24.8, 0.049, metal)
+    # The outer legs continue to the canopy. The inner pair stop at the
+    # lower rail. Each leaf covers 13 panes with a four-pane gap between.
+    for side in (-1, 1):
+        x = cx + side * 8.5 * 0.62
+        frames.box(cx + side * 14.5 * 0.62, 27.28, z + 15.32, 0.58, 0.40, 9.74, trim)
+        frames.box(cx + side * 2.5 * 0.62, 27.28, z + 17.92, 0.58, 0.40, 4.54, trim)
+        for level in (15.96, 17.92, 19.88):
+            frames.box(x, 27.28, z + level, 6.86, 0.40, 0.62, trim)
+    if detail:
+        for level in (12.1, 16.0, 19.94):
+            for j in range(4):
+                frames.box(
+                    cx,
+                    27.25,
+                    z + level + (j - 1.5) * 0.31,
+                    24.7,
+                    0.065,
+                    0.053,
+                    C['metal'],
+                )
+    for i in range(6):
+        _north_lights(
+            frames, cx + (i - 2.5) * 3.15, 26.925, z + 25.13, 2.61, 1.74, C, detail
+        )
+    # Short paired ribs below the open roof. The outer clusters have two
+    # extra blades each and meet the returns of the taller wing cornices.
+    frames.box(cx, 26.52, z + 30.73, 25.5, 3.05, 0.54, trim)
+    frames.box(cx, 26.67, z + 31.09, 26.0, 3.72, 0.18, trim)
+    for i in range(-3, 4):
+        x = cx + i * 3.34
+        frames.box(x, 26.44, z + 29.10, 0.61, 1.87, 2.76, C['libraryStone'])
+        offsets = (-0.60, -0.20, 0.20, 0.60) if abs(i) == 3 else (-0.20, 0.20)
+        for dx in offsets:
+            frames.box(x + dx, 27.41, z + 29.0, 0.32, 0.56, 2.99, trim)
 
 
 def tapered_piers(cx, face, z, C, north, detail):
@@ -67,21 +153,62 @@ def tapered_piers(cx, face, z, C, north, detail):
             width,
             depth,
             crown_height,
-            stone,
+            C['libraryTile'] if north else stone,
         )
-        for col in range(3):
-            xx = x + (col - 1) * width / 3.35
-            for row in range(2):
-                mesh.box(
-                    xx,
-                    front + outward * 0.025,
-                    z + top + (row + 0.55) * crown_height / 2,
-                    width * 0.21,
-                    0.09,
-                    crown_height * 0.32,
-                    C['libraryRibbon'],
-                )
-        if not north:
+        if north:
+            # The grille sits against the inner corner. The outer part of
+            # the crown carries the three slit windows of the reading wing.
+            _north_lights(
+                mesh, cx + side * 13.96, front + 0.035, z + 25.0, 2.70, 2.47, C, detail
+            )
+            for level in (2.95, 7.35):
+                for offset in (15.45, 20.30):
+                    _north_panel(
+                        mesh,
+                        cx + side * offset,
+                        front + 0.02,
+                        z + level,
+                        1.12,
+                        2.25,
+                        C['libraryRibbon'],
+                    )
+                    if detail:
+                        _north_panel(
+                            mesh,
+                            cx + side * offset,
+                            front + 0.04,
+                            z + level + 0.37,
+                            1.12,
+                            0.06,
+                            C['libraryMullion'],
+                        )
+            if detail:
+                for level in (12.76, 17.05, 21.34):
+                    for y in (33.26, 35.84):
+                        xx = cx + side * (inner - 0.035)
+                        mesh.box(xx, y, z + level, 0.09, 0.89, 1.96, C['libraryRibbon'])
+                        mesh.box(
+                            xx - side * 0.06,
+                            y,
+                            z + level + 0.4,
+                            0.065,
+                            0.90,
+                            0.065,
+                            C['libraryMullion'],
+                        )
+        else:
+            for col in range(3):
+                xx = x + (col - 1) * width / 3.35
+                for row in range(2):
+                    mesh.box(
+                        xx,
+                        front + outward * 0.025,
+                        z + top + (row + 0.55) * crown_height / 2,
+                        width * 0.21,
+                        0.09,
+                        crown_height * 0.32,
+                        C['libraryRibbon'],
+                    )
             # Thin flared lid, with a real underside at the side and rear.
             lid = top + crown_height
             for level, extra, height in (
@@ -98,7 +225,25 @@ def tapered_piers(cx, face, z, C, north, detail):
                     height,
                     trim,
                 )
-        if detail:
+        if north:
+            # Three square bosses below the pierced attic in the frontal view.
+            for j in (-1, 0, 1):
+                xx, h = x + j * 1.9, z + top - 0.76
+                if detail:
+                    rim = [
+                        (xx + u, front - 0.01, h + v)
+                        for u, v in (
+                            (-0.28, -0.28),
+                            (-0.28, 0.28),
+                            (0.28, 0.28),
+                            (0.28, -0.28),
+                        )
+                    ]
+                    for i in range(4):
+                        mesh.face([rim[i - 1], rim[i], (xx, front + 0.21, h)], trim)
+                else:
+                    _north_panel(mesh, xx, front + 0.03, h, 0.56, 0.56, trim)
+        elif detail:
             for j in range(3):
                 mesh.box(
                     x + (j - 1) * 1.7,
@@ -118,7 +263,7 @@ def north_crowns(cx, z, C, detail):
     roof = 27.2
     for side in (-1, 1):
         x = cx + side * 25.4
-        yface = 35.89 if side < 0 else 36.82
+        back = 35.89 if side < 0 else 36.82
         # Continuous bearing course cantilevers from the mapped structural roof.
         for y in (26.4, 36.5):
             mesh.box(x, y - 0.48, z + roof - 0.27, 25.0, 2.32, 0.54, stone)
@@ -132,92 +277,189 @@ def north_crowns(cx, z, C, detail):
         for dx in (-8.3, -4.15, 0, 4.15, 8.3):
             mesh.box(x + dx, 33.4, z + roof + 1.98, 0.43, 12.5, 0.37, trim)
         mesh.box(x, 33.4, z + roof + 1.98, 25.0, 0.40, 0.37, trim)
-        # Three narrow rows sit over the four broad reading-room ribbons.
-        for i in range(3):
-            mesh.box(
-                x + side * 4.05,
-                yface + 0.23,
-                z + 23.6 + 1.14 * i,
-                16.5,
-                0.40,
-                0.65,
-                glass,
-            )
-            mesh.box(
-                x + side * 4.05,
-                yface + 0.39,
-                z + 23.08 + 1.14 * i,
-                16.65,
-                0.67,
-                0.30,
-                stone,
-            )
-            for j in range(-4, 5):
+        # The wing steps back from the pier on the west. Return the three
+        # narrow bands over that step, right up to the corner grille.
+        inner, joint, outer = 15.75, 21.20, 37.70
+        for start, end, front in ((inner, joint, 37.25), (joint, outer, back + 0.43)):
+            mid = cx + side * (start + end) / 2
+            width = end - start
+            if start == inner:
                 mesh.box(
-                    x + side * 4.05 + j * 1.65,
-                    yface + 0.46,
-                    z + 23.6 + 1.14 * i,
-                    0.075 if detail else 0.11,
-                    0.09,
-                    0.66,
-                    C['libraryMullion'],
+                    mid,
+                    (front + back) / 2 - 0.09,
+                    z + 24.47,
+                    width,
+                    front - back - 0.18,
+                    4.44,
+                    C['libraryTile'],
                 )
+            for i in range(3):
+                h = z + 23.6 + 1.14 * i
+                mesh.box(mid, (front + back) / 2, h, width, front - back, 0.65, glass)
+                mesh.box(
+                    mid,
+                    (front + back) / 2 + 0.14,
+                    h - 0.52,
+                    width,
+                    front - back + 0.31,
+                    0.30,
+                    stone,
+                )
+                for j in range(1, round(width / 1.65)):
+                    xx = cx + side * (end - j * 1.65)
+                    if detail:
+                        mesh.box(
+                            xx, front + 0.03, h, 0.075, 0.09, 0.66, C['libraryMullion']
+                        )
+                    else:
+                        _north_panel(
+                            mesh, xx, front + 0.075, h, 0.11, 0.66, C['libraryMullion']
+                        )
     return mesh
 
 
+def _north_hall(m, cx, z, C, detail):
+    """Wrap the two projecting reading rooms around the recessed glazed doors."""
+    stone, frame = C['libraryStone'], C['libraryMullion']
+    dark, glass = C['libraryLobbyGlass'], C['libraryRibbon']
+
+    def bars(x, y, width, bottom, top, count, side=0):
+        # The opaque glazing provides the backing. Only the exposed faces of
+        # the glazing bars are needed, including on the inward-facing returns.
+        def strip(u, v, low, high, offset):
+            points = []
+            for t, h in ((u, low), (u, high), (v, high), (v, low)):
+                if side:
+                    points.append((x - side * offset, y + side * t, z + h))
+                else:
+                    points.append((x + t, y + offset, z + h))
+            m.face(points, dark)
+
+        r = 0.032 if detail else 0.051
+        for i in range(1, count):
+            t = width * (i / count - 0.5)
+            strip(t - r, t + r, bottom, top, 0.015)
+        for f in (0.42, 0.72):
+            h = bottom + f * (top - bottom)
+            strip(-width / 2, width / 2, h - r, h + r, 0.028)
+
+    # Back wall. The dark sidelights and fanlight surround the 6.60 m door
+    # specified separately; stop the clerestory bars at the stone spandrel.
+    m.box(cx, 27.08, z + 3.5, 25.5, 0.28, 7.0, stone)
+    m.box(cx, 27.245, z + 2.84, 11.45, 0.06, 3.28, dark)
+    m.box(cx, 27.29, z + 4.30, 7.32, 0.06, 0.38, glass)
+    m.box(cx, 27.06, z + 8.31, 24.75, 0.32, 2.62, glass)
+    bars(cx, 27.22, 11.45, 7, 9.62, 12)
+    for side in (-1, 1):
+        x = cx + side * 8.8
+        # Stone sill, continuous lintel and ceiling return. Recess both
+        # panes behind the outer faces, leaving a solid corner downstairs.
+        for low, high in ((1.20, 2.06), (5.12, 7.0)):
+            m.box(x, 28.64, z + (low + high) / 2, 6.15, 2.84, high - low, stone)
+        # The clerestory returns into the lightwell without a solid lid.
+        m.box(x, 29.91, z + 9.50, 6.15, 0.30, 0.30, stone)
+        for offset in (-2.8, 2.8):
+            m.box(x + offset, 29.79, z + 3.59, 0.55, 0.54, 3.06, stone)
+        for low, high, width, panes in ((2.06, 5.12, 5.05, 5), (7.0, 9.35, 5.85, 6)):
+            mid = z + (low + high) / 2
+            m.box(x, 29.85, mid, 5.85, 0.12, high - low, glass)
+            m.box(x - side * 2.90, 28.505, mid, 0.05, 2.57, high - low, glass)
+            bars(x, 29.91, width, low, high, panes)
+            bars(x - side * 2.925, 28.565, 2.69, low, high, 3, side)
+            if detail:
+                m.box(x, 29.94, z + low + 0.035, width, 0.14, 0.07, frame)
+                m.box(x - side * 2.88, 28.565, z + low + 0.035, 0.16, 2.69, 0.07, frame)
+        m.box(cx + side * 5.52, 27.68, z + 5.41, 0.71, 0.92, 8.42, stone)
+    if detail:
+        # Keep the thin joints in the spandrel in the shadow of the lintel.
+        for row in range(4):
+            joints = [-5.18, *(i * 0.74 for i in range(-6 + row % 2, 7, 2)), 5.18]
+            for left, right in zip(joints, joints[1:]):
+                m.box(
+                    cx + (left + right) / 2,
+                    27.22,
+                    z + 4.80 + 0.63 * row,
+                    right - left - 0.014,
+                    0.042,
+                    0.616,
+                    stone,
+                )
+
+
+def _north_column(m, x, y, z, C, detail, rear=False):
+    # Revolve a continuous stone profile. The mouldings share rings with
+    # the shaft instead of closing every short drum with two hidden caps.
+    foot = 1.20 if rear else 0.35
+    profile = [(foot, 0.79), (1.23, 0.79), (1.23, 0.73)]
+    if detail:
+        profile += [(1.31, 0.68), (1.39, 0.68), (1.42, 0.74), (1.47, 0.74)]
+    profile.append((1.47, 0.57))
+    shaft = len(profile)
+    profile.append((9.38, 0.49))
+    if detail:
+        profile += [(9.38, 0.56), (9.435, 0.56), (9.495, 0.62)]
+    profile += [(9.50, 0.68), (9.62, 0.68)]
+    count = 20 if detail else 10
+    circle = [
+        (math.cos(i * math.tau / count), math.sin(i * math.tau / count))
+        for i in range(count)
+    ]
+    previous = None
+    for index, (h, r) in enumerate(profile):
+        ring = [(x + u * r, y + v * r, z + h) for u, v in circle]
+        if previous:
+            finish = C['libraryTrim'] if index == shaft else C['libraryLimestone']
+            for i in range(count):
+                m.face(
+                    [previous[i - 1], previous[i], ring[i], ring[i - 1]],
+                    finish,
+                )
+        else:
+            m.face(ring[::-1], C['libraryStone'])
+        previous = ring
+
+
 def north_portico(cx, z, C, detail):
-    """South wall of the recess, side vestibule windows and a glazed lightwell."""
+    """North entrance, as seen from the plaza and under the 2022 skylight."""
     m = Mesh()
-    stone, trim, glass = C['libraryStone'], C['libraryTrim'], C['libraryRibbon']
-    front, back, half = 37.95, 27.06, 22.2
-    # Solid front architrave and rear transverse beam frame a separate skylight.
-    for y, width, depth in ((front - 0.15, 2 * half, 2.45), (back + 0.55, 25.4, 1.15)):
-        m.box(cx, y, z + 10.04, width, depth, 0.85, stone)
+    stone, trim = C['libraryStone'], C['libraryTrim']
+    _north_hall(m, cx, z, C, detail)
+    m.box(cx, 37.80, z + 10.04, 44.4, 2.45, 0.85, stone)
+    m.box(cx, 27.61, z + 10.04, 25.4, 1.15, 0.85, trim)
     for side in (-1, 1):
         m.box(cx + side * 15.9, 32.6, z + 10.03, 12.4, 9.2, 0.82, stone)
         m.box(cx + side * 9.95, 32.6, z + 9.74, 0.45, 8.7, 0.64, trim)
-        # Side rooms project ahead of the rear doors, with glass on two faces.
-        x = cx + side * 8.8
-        m.box(x, back + 1.5, z + 3.5, 6.15, 3.0, 7.0, stone)
-        m.box(x, back + 3.04, z + 3.3, 4.95, 0.10, 3.40, glass)
-        m.box(x - side * 3.10, back + 1.55, z + 3.3, 0.10, 2.84, 3.40, glass)
-        m.box(x, back + 3.02, z + 7.94, 6.15, 0.12, 1.65, glass)
-        for i in (-1, 0, 1):
-            m.box(
-                x + i * 1.20,
-                back + 3.11,
-                z + 3.3,
-                0.075,
-                0.09,
-                3.40,
-                C['libraryMullion'],
-            )
-    m.box(cx, back + 0.02, z + 7.9, 24.75, 0.21, 2.32, glass)
-    for i in range(-7, 8):
-        m.box(
-            cx + i * 1.55, back + 0.16, z + 7.9, 0.07, 0.09, 2.32, C['libraryMullion']
-        )
-    m.box(cx, back + 0.16, z + 8.2, 24.75, 0.09, 0.07, C['libraryMullion'])
+        # The 2020 elevation shows three projecting courses at either end.
+        x = cx + side * 19.92
+        m.box(x, 37.94, z + 10.67, 4.42, 2.38, 0.56, C['libraryCourtStone'])
+        for j in range(3):
+            m.box(x, 37.95, z + 9.995 + j * 0.411, 4.66, 2.76, 0.35, stone)
+        m.box(cx + side * 16.90, 35.49, z + 0.60, 8.60, 6.12, 1.20, stone)
+        for i in range(1, 5):
+            _north_column(m, cx + side * i * 4.48, 37.65, z, C, detail)
+        # The second pair visible through the main bay bears on the landing.
+        _north_column(m, cx + side * 4.48, 35.48, z, C, detail, rear=True)
+    m.box(cx, 35.48, z + 9.95, 19.7, 1.40, 0.68, trim)
     for j in range(13):
         x = cx - 9.6 + j * 1.6
         m.box(x, 32.45, z + 10.17, 0.11, 8.45, 0.23, C['libraryMullion'])
     m.box(cx, 32.45, z + 10.28, 19.2, 8.43, 0.06, C['librarySkylight'])
     for y in (29.1, 32.4, 36.3):
         m.box(cx, y, z + 10.15, 19.7, 0.16, 0.30, trim)
-    # Outer axes follow the 2020 full photograph (4+4). The central gap is double.
-    for axis in (-4, -3, -2, -1, 1, 2, 3, 4):
-        x = cx + axis * 4.48
-        # Local plinths carry the circular bases across the inherited north steps.
-        # Their feet extend into the treads; the signed plaza edge is at Y=39.15.
-        m.cylinder(x, front - 0.3, z + 0.79, 0.79, 0.88, stone, 20 if detail else 12)
-        m.cylinder(
-            x, front - 0.3, z + 5.53, 0.57, 8.26, trim, 24 if detail else 12, topr=0.49
-        )
-        for h, radius in ((1.32, 0.73), (9.55, 0.68)):
-            m.cylinder(x, front - 0.3, z + h, radius, 0.30, stone, 20 if detail else 12)
-    # Continuous side landings carry the two outer columns beyond the stair width.
-    for side in (-1, 1):
-        m.box(cx + side * 16.90, 35.49, z + 0.60, 8.60, 6.12, 1.20, stone)
+    if detail:
+        for side in (-1, 1):
+            for j in range(7):
+                m.box(
+                    cx + side * 11.17,
+                    28.65 + 1.23 * j,
+                    z + 9.50,
+                    2.02,
+                    0.24,
+                    0.28,
+                    trim,
+                )
+        for j in range(-23, 24):
+            m.box(cx + j * 0.74, 39.03, z + 10.07, 0.724, 0.044, 0.755, stone)
     return m
 
 
@@ -234,6 +476,8 @@ def wing_wall(a, b, length, angle, nx, ny, h, floors, z, C, detail, kind):
     bright = C['libraryNorthGlazing'] if kind.startswith('north') else glass
 
     def box(t, out, level, w, depth, height, mat):
+        # The flush inlays have no side faces in either LOD.
+        flat = depth == 0 or (not detail and depth <= 0.24)
         # The +X footprint sits 0.885 m farther forward than its opposite.
         # Return only its last window bay behind the battered pier. Keep
         # the existing grid axes and a solid exposed jamb at the step.
@@ -244,7 +488,14 @@ def wing_wall(a, b, length, angle, nx, ny, h, floors, z, C, detail, kind):
             if right > joint:
                 if left < joint:
                     emit_box(
-                        (left + joint) / 2, out, level, joint - left, depth, height, mat
+                        (left + joint) / 2,
+                        out,
+                        level,
+                        joint - left,
+                        depth,
+                        height,
+                        mat,
+                        flat,
                     )
                 start = max(left, joint)
                 emit_box(
@@ -255,13 +506,13 @@ def wing_wall(a, b, length, angle, nx, ny, h, floors, z, C, detail, kind):
                     depth * 0.20,
                     height,
                     mat,
-                    flat=depth <= 0.24,
+                    flat,
                 )
                 return
-        emit_box(t, out, level, w, depth, height, mat)
+        emit_box(t, out, level, w, depth, height, mat, flat)
 
-    def emit_box(t, out, level, w, depth, height, mat, flat=None):
-        if not detail and (depth <= 0.24 if flat is None else flat):
+    def emit_box(t, out, level, w, depth, height, mat, flat):
+        if flat:
             # A pane/engraving on an opaque backing only needs its outward face.
             centre = (
                 a[0] + dx * t + nx * (out + depth / 2),
@@ -442,29 +693,40 @@ def wing_wall(a, b, length, angle, nx, ny, h, floors, z, C, detail, kind):
                 C['libraryLobbyGlass'] if not north and f < 5 else bright,
                 out + 0.075,
             )
+        # On the north-front ribbons the pale fret turns the corner and
+        # repeats under each reading-room window (Hualan oblique photograph).
+        fret = kind in ('north-front', 'north-turn')
+        band = floor + 0.24 * pitch
         box(
             length / 2,
             out + 0.07,
-            floor + 0.24 * pitch,
+            band,
             length,
             0.18,
-            0.32,
+            0.57 if fret else 0.32,
             C['libraryInlay'],
         )
         if detail:
-            # Engraved meander band, shared by the two wings in the award photograph.
-            units = max(1, round(length / 2.45))
+            units = max(1, round(length / (1.83 if fret else 2.45)))
+            unit = length / units
             for j in range(units):
-                t = (j + 0.5) * length / units
-                box(
-                    t,
-                    out + 0.172,
-                    floor + 0.24 * pitch,
-                    length / units * 0.78,
-                    0.035,
-                    0.065,
-                    tile,
-                )
+                t = (j + 0.5) * unit
+                if not fret:
+                    box(t, out + 0.172, band, unit * 0.78, 0.035, 0.065, tile)
+                    continue
+                for y in (-0.20, 0.20):
+                    box(t, out + 0.18, band + y, unit - 0.08, 0, 0.068, trim)
+                for side in (-1, 1):
+                    box(
+                        t + side * (unit / 2 - 0.074),
+                        out + 0.18,
+                        band,
+                        0.068,
+                        0,
+                        0.332,
+                        trim,
+                    )
+                box(t, out + 0.18, band, unit - 0.49, 0, 0.068, trim)
     return mesh
 
 
@@ -492,6 +754,31 @@ def end_door(a, b, length, angle, nx, ny, z, C, detail):
             C['libraryTrim'],
             angle,
         )
+    if nx > 0.99:
+        # E-road shows warm double doors in a dark recess and a thin
+        # stepped soffit. Keep the existing canopy and doorway stations.
+        for sign in (-1, 1):
+
+            def jamb(t, out, h, width, depth, height, mat):
+                m.box(
+                    x + sign * t * dx + nx * out,
+                    y + sign * t * dy + ny * out,
+                    z + h,
+                    width,
+                    depth,
+                    height,
+                    C[mat],
+                    angle,
+                )
+
+            jamb(0.455, 0.585, 1.43, 0.884, 0.097, 2.57, 'wood')
+            jamb(0.961, 0.53, 1.65, 0.115, 0.34, 3.16, 'libraryLimestone')
+            jamb(0.102, 0.683, 1.45, 0.046, 0.13, 0.51, 'metal')
+            jamb(2.87, 1.01, 3.89, 0.25, 1.98, 0.27, 'libraryStone')
+            if detail:
+                jamb(0.445, 0.642, 1.46, 0.032, 0.03, 2.43, 'libraryMullion')
+        block(0.59, 2.75, 1.84, 0.17, 0.105, C['libraryMullion'])
+        block(1.22, 3.98, 7.19, 1.61, 0.093, C['libraryLimestone'])
     return m
 
 

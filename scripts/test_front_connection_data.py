@@ -1,49 +1,25 @@
 import copy
-import hashlib
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
+from building_overrides import footprint_revision
+from data_test_helpers import (
+    find_site_override,
+    json_revision as revision,
+    load_effective_surfaces,
+    read_public,
+)
 from front_connection_data import derive_front_connection
-from shore_data import effective_surfaces
-
-
-def revision(v):
-    return hashlib.sha256(
-        json.dumps(v, sort_keys=True, separators=(',', ':')).encode()
-    ).hexdigest()
 
 
 class FrontConnectionTests(unittest.TestCase):
     def fixture(self):
-        r = Path(__file__).resolve().parents[1]
-        read = lambda n: json.loads((r / 'public/data' / f'{n}.json').read_text())
-        c = next(
-            s
-            for s in json.loads((r / 'data/site-overrides.json').read_text())['sites']
-            if s.get('type') == 'front-connection'
-        )
-        infra, sur, roads = (
-            read('infrastructure'),
-            read('surroundings'),
-            read('campus-roads'),
-        )
+        c = find_site_override(site_type='front-connection')
         target = next(
-            s
-            for s in effective_surfaces(
-                read('surfaces'),
-                [
-                    infra['surfaceOverrides'],
-                    sur['surfaceOverrides'],
-                    roads['surfaceOverrides'],
-                ],
-                set(infra['replaceSurfaceIds']),
-            )
-            if s['id'] == c['surfaceId']
+            s for s in load_effective_surfaces() if s['id'] == c['surfaceId']
         )
-        return c, read('buildings'), target, set(c['sourceRefs'])
+        return c, read_public('buildings'), target, set(c['sourceRefs'])
 
     def test_actual_stairs_and_road_share_full_width_boundary(self):
         c, b, s, refs = self.fixture()
@@ -104,9 +80,7 @@ class FrontConnectionTests(unittest.TestCase):
                     e[kind]['footprint'] = [rot(p) for p in e[kind]['footprint']]
         s['vertices'] = [rot(p) for p in s['vertices']]
         c['surfaceRevision'] = revision(s)
-        c['footprintRevision'] = hashlib.sha256(
-            json.dumps(x['polygons'], separators=(',', ':')).encode()
-        ).hexdigest()
+        c['footprintRevision'] = footprint_revision(x)
         self.assertAlmostEqual(
             derive_front_connection(c, b, s, refs)[1].area, area.area, places=6
         )

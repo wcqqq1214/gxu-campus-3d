@@ -14,7 +14,6 @@ from shapely import make_valid
 from shapely.geometry import Polygon, box, shape
 from shapely.ops import transform, unary_union
 
-from context_data import select_context
 from terrain_elevation import make_elevation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,13 +74,15 @@ def surface_shape(s):
     )
 
 
-def building_obstacles(buildings, campus):
-    # Full preparation reaches this stage before context_data removes distant
-    # buildings. Use the same display selection as an incremental rebuild so
-    # omitted buildings cannot leave holes in the surrounding road surface.
-    visible, _ = select_context(buildings, campus)
+def building_obstacles(buildings):
+    # Keep complete crossing footprints, including the part beyond the white line.
     return unary_union(
-        [Polygon(p[0], p[1:]) for b in visible for p in b['polygons']]
+        [
+            Polygon(p[0], p[1:])
+            for b in buildings
+            if b['insideCampus']
+            for p in b['polygons']
+        ]
     ).buffer(2.2)
 
 
@@ -106,7 +107,7 @@ def prepare_surroundings():
             ]
         ),
     )
-    obstacles = building_obstacles(bs, campus)
+    obstacles = building_obstacles(bs)
     features = {f['id']: f for f in geo['features']}
     overrides = {}
     groups = {'carriageway': [], 'walkway': []}

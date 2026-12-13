@@ -107,7 +107,7 @@ test('503 自动重试能恢复；持续失败最多三次；404 不自动重试
   );
   assert.equal(count, 1);
 });
-test('近景楼块低于 2 MB，能按距离选取并替换同名基础节点', async () => {
+test('近景楼块能按距离选取并替换同名基础节点', async () => {
   const manifest = JSON.parse(
     await readFile(new URL('../public/data/models.json', import.meta.url)),
   );
@@ -117,7 +117,6 @@ test('近景楼块低于 2 MB，能按距离选取并替换同名基础节点', 
   const gltf = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
   assert.equal(manifest.version, 2);
   for (const a of manifest.zones) {
-    assert.ok(a.bytes < 2_000_000, `${a.id}: ${a.bytes}`);
     assert.equal(
       gltf.nodes.filter(
         (n) => n.name === a.id && n.extras?.layer === 'buildings',

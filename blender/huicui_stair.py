@@ -1,11 +1,9 @@
 """Visible lower flight at the journalism teaching wing's southeast entrance."""
 
-import math
-
 from geometry import Mesh
 
 
-def east_stair_entry(entry, z, soffit, colors, detail, pane):
+def east_stair_entry(entry, z, soffit, colors, detail):
     mesh = Mesh()
     east, south, north = entry['east'], entry['south'], entry['north']
     west = east - entry['depth']
@@ -50,29 +48,94 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
         threshold + 0.38,
         stone,
     )
-    # Glazing wraps the side of the entrance, immediately south of the flight.
-    pane(
-        mesh,
-        door_x,
-        glass_y,
-        (soffit + threshold) / 2,
-        glass_width,
-        soffit - threshold,
-        angle=math.pi / 2,
-        divisions=3,
+    # Full-height sidelights flank the high stone portal.
+    glass = colors['huiDiningGlass']
+    sash = colors['huiSash']
+    mesh.box(door_x - 0.06, glass_y, z + 4.03, 0.12, glass_width, 8.05, glass)
+    mesh.box(door_x + 0.02, glass_y, z + 2.96, 0.06, 2.39, 4.96, colors['huiPortal'])
+    for offset in (-2.71, -1.38, 0, 1.38, 2.71) if detail else (0,):
+        mesh.box(door_x + 0.071, glass_y + offset, z + 4.24, 0.10, 0.073, 7.53, sash)
+    for h in (3.38, 5.65) if detail else (3.38,):
+        mesh.box(door_x + 0.076, glass_y, z + h, 0.12, glass_width, 0.082, sash)
+    # Pale projecting surround of the southeast door, visible in the 299° view.
+    for side in (-1, 1):
+        mesh.box(door_x + 0.30, glass_y + side * 1.38, z + 2.96, 0.68, 0.39, 4.96, trim)
+    mesh.box(door_x + 0.30, glass_y, z + 5.62, 0.68, 3.16, 0.38, trim)
+    mesh.box(
+        (west + door_x) / 2,
+        south + glass_width,
+        z + 4.05,
+        door_x - west,
+        0.16,
+        8.07,
+        trim,
+    )
+    mesh.box(
+        (west + door_x) / 2,
+        south + 0.09,
+        z + 4.05,
+        door_x - west,
+        0.16,
+        8.07,
+        colors['huiDiningGlass'],
     )
     if detail:
-        for offset in (-0.72, 0, 0.72):
+        for side in (-1, 1):
+            y = glass_y + side * 0.49
+            mesh.box(door_x + 0.09, y, z + 1.88, 0.06, 0.93, 2.70, colors['huiMirror'])
+            mesh.box(door_x + 0.15, y, z + 1.48, 0.03, 0.92, 0.06, colors['huiEtch'])
             mesh.box(
-                door_x + 0.19,
-                glass_y + offset,
-                z + threshold + 1.14,
-                0.09,
-                0.05,
-                2.28,
-                rail,
+                door_x + 0.21,
+                glass_y + side * 0.10,
+                z + 1.77,
+                0.074,
+                0.041,
+                0.79,
+                colors['huiAluminium'],
             )
-        mesh.box(door_x + 0.19, glass_y, z + threshold + 2.28, 0.09, 1.48, 0.07, rail)
+            for i in range(1, 6):
+                mesh.box(
+                    door_x + 0.645,
+                    glass_y + side * 1.38,
+                    z + threshold + i * 0.82,
+                    0.018,
+                    0.39,
+                    0.018,
+                    colors['huiJoint'],
+                )
+        for i in range(3):
+            mesh.box(
+                front - i * 0.32,
+                glass_y,
+                z + (i + 1) * threshold / 3 - 0.025,
+                0.046,
+                glass_width,
+                0.049,
+                colors['huiRiser'],
+            )
+        for i in range(4):
+            x = west + (door_x - west) * i / 3
+            mesh.box(x, south - 0.04, z + 4.21, 0.077, 0.12, 7.57, sash)
+        for h in (0.52, 2.79, 4.27, 6.34):
+            mesh.box(
+                (west + door_x) / 2,
+                south - 0.06,
+                z + h,
+                door_x - west,
+                0.13,
+                0.07,
+                sash,
+            )
+        for i in range(10):
+            mesh.box(
+                (west + door_x) / 2,
+                south - 0.15,
+                z + 2.86 + i * 0.145,
+                door_x - west - 0.12,
+                0.19,
+                0.087,
+                colors['huiRiser'],
+            )
     for y in (south + 0.4, south + glass_width, north - 0.45):
         mesh.cylinder(
             east - 0.50,
@@ -115,7 +178,7 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
             x = first_x - (n + 0.5) * tread
             foot = z + (n + 1) * rise
             mesh.line((x, y, foot), (x, y, foot + 0.89), 0.038, rail, 6)
-        for offset in (0.89, 0.51) if detail else (0.89,):
+        for offset in (0.89, 0.68, 0.47, 0.26) if detail else (0.89,):
             mesh.line(
                 (first_x - tread / 2, y, z + rise + offset),
                 (last_x + tread / 2, y, z + walk_height + offset),
@@ -154,7 +217,7 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
             rail,
             6,
         )
-    for h in (0.46, 0.88) if detail else (0.88,):
+    for h in (0.25, 0.46, 0.67, 0.88) if detail else (0.88,):
         mesh.line(
             (balcony_front - 0.07, north - bay_width, z + slab_level + h),
             (balcony_front - 0.07, north, z + slab_level + h),
@@ -192,3 +255,56 @@ def east_stair_entry(entry, z, soffit, colors, detail, pane):
                 side = [(a[0], y, z - 0.12), (b[0], y, z - 0.12), b, a]
                 mesh.face(side if offset < 0 else side[::-1], trim)
     return mesh
+
+
+def arcade_stair(m, c, detail, front, start, *, inset=2.62, width=2.36):
+    """Two visible straight runs behind the columns with an intermediate landing."""
+    trim, rail = c['huicuiTrim'], c['huiAluminium']
+    y = front - inset
+    foot = start
+    level = 0.58
+    for n, landing in [(18, 1.66), (10, 3.95)]:
+        run = n * 0.318
+        top = level + n * 0.165
+        end = foot + run
+        # Sloped soffit under a stepped silhouette; keep the space beneath open.
+        for i in range(n):
+            h = level + (i + 1) * 0.165
+            m.box(foot + (i + 0.5) * 0.318, y, h - 0.13, 0.32, width, 0.26, trim)
+        for side in (-1, 1):
+            edge = y + side * width / 2
+            q = [
+                (foot, edge, level - 0.43),
+                (end, edge, top - 0.43),
+                (end, edge, top),
+                (foot, edge, level),
+            ]
+            m.face(q if side < 0 else q[::-1], trim)
+            m.face(
+                [
+                    (foot, edge, level - 0.43),
+                    (end, edge, top - 0.43),
+                    (end, y, top - 0.43),
+                    (foot, y, level - 0.43),
+                ][::side],
+                trim,
+            )
+            for dist in [run * i / 4 for i in range(5)]:
+                h = level + (top - level) * dist / run
+                m.box(foot + dist, edge, h + 0.53, 0.047, 0.054, 1.12, rail)
+            for dz in (0.24, 0.40, 0.56, 0.72, 0.88, 1.05) if detail else (0.52, 1.05):
+                m.line((foot, edge, level + dz), (end, edge, top + dz), 0.026, rail, 5)
+                m.box(end + landing / 2, edge, top + dz, landing, 0.052, 0.052, rail)
+            for i in range(1, round(landing) + 1):
+                m.box(
+                    end + i * landing / round(landing),
+                    edge,
+                    top + 0.52,
+                    0.054,
+                    0.054,
+                    1.07,
+                    rail,
+                )
+        m.box(end + landing / 2, y, top - 0.23, landing, width, 0.46, trim)
+        m.box(end + 0.11, y, top / 2, 0.22, width - 0.12, top, trim)
+        foot, level = end + landing, top

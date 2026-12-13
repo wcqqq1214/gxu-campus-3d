@@ -1,24 +1,22 @@
 import copy
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
 from building_overrides import load_catalogue, resolve_building, source_catalogue
+from data_test_helpers import (
+    find_site_override,
+    load_effective_surfaces,
+    read_public,
+)
 from flush_entrance_data import validate_flush_canopy_footprint, validate_flush_entrance
 from front_connection_data import derive_front_connection
-from shore_data import effective_surfaces
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class FlushEntranceTests(unittest.TestCase):
     def test_math_lobby_can_share_edge_with_disjoint_bands_but_not_overlap_them(self):
         b = next(
-            b
-            for b in json.loads((ROOT / 'public/data/buildings.json').read_text())
-            if b['id'] == 'way/759129516'
+            b for b in read_public('buildings') if b['id'] == 'way/759129516'
         )
         record = load_catalogue()[b['id']]
         refs = {s['id'] for s in source_catalogue()}
@@ -96,8 +94,7 @@ class FlushEntranceTests(unittest.TestCase):
             resolve_building(b, r, refs)
 
     def fixture(self):
-        read = lambda n: json.loads((ROOT / 'public/data' / f'{n}.json').read_text())
-        buildings = read('buildings')
+        buildings = read_public('buildings')
         b = next(b for b in buildings if b['id'] == 'way/671978896')
         return b, load_catalogue()[b['id']], {s['id'] for s in source_catalogue()}
 
@@ -146,25 +143,11 @@ class FlushEntranceTests(unittest.TestCase):
             resolve_building(b, bad, refs)
 
     def test_flush_connection_attaches_to_door_and_road_without_stairs(self):
-        read = lambda n: json.loads((ROOT / 'public/data' / f'{n}.json').read_text())
-        c = next(
-            c
-            for c in json.loads((ROOT / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if c['id'] == 'office-north-front-connection'
-        )
-        i, s, r = read('infrastructure'), read('surroundings'), read('campus-roads')
+        c = find_site_override(site_id='office-north-front-connection')
         surface = next(
-            x
-            for x in effective_surfaces(
-                read('surfaces'),
-                [i['surfaceOverrides'], s['surfaceOverrides'], r['surfaceOverrides']],
-                set(i['replaceSurfaceIds']),
-            )
-            if x['id'] == c['surfaceId']
+            x for x in load_effective_surfaces() if x['id'] == c['surfaceId']
         )
-        buildings = read('buildings')
+        buildings = read_public('buildings')
         record, area, _ = derive_front_connection(
             c, buildings, surface, set(c['sourceRefs'])
         )

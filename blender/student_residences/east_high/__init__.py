@@ -23,7 +23,22 @@ def refine(b, z, C, detail, baseline):
     from .elevations import finish_elevations
 
     n = _NUMBERS[b['id']]
+    if n in (19, 20, 22, 25):
+        from .garden import Residence
+
+        model = Residence(b, z, C, detail)
+        if n == 25:
+            from .east25 import north_and_street
+
+            north_and_street(model, b, C)
+        elif n == 22:
+            from .court import courtyard
+
+            courtyard(model)
+        else:
+            from .peijia import east19, east20_21
+
+            (east19 if n == 19 else east20_21)(model)
+        return model.mesh()
     mesh = residence(b, z, C, detail, baseline, n)
-    if n == 25:
-        return mesh
     return finish_elevations(b, z, C, detail, mesh, n)

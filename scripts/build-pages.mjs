@@ -72,12 +72,35 @@ if (emitted.some((file) => file.startsWith('draco_')))
 // The page loads buildings.json before creating the scene. Publish only the
 // fields it reads; public/data keeps the full modelling record.
 const buildingsPath = path.join(out, 'data/buildings.json');
-await writeFile(
-  buildingsPath,
-  JSON.stringify(
-    runtimeBuildings(JSON.parse(await readFile(buildingsPath, 'utf8'))),
-  ),
-);
+const catalogue = JSON.parse(await readFile(buildingsPath, 'utf8'));
+const buildings = runtimeBuildings(catalogue);
+await writeFile(buildingsPath, JSON.stringify(buildings));
+
+const offCampus = catalogue.filter((b) => !b.insideCampus);
+const excluded = new Set(offCampus.map((b) => b.id));
+const geoPath = path.join(out, 'data/geography.geojson');
+const geo = JSON.parse(await readFile(geoPath, 'utf8'));
+geo.features = geo.features.filter((feature) => !excluded.has(feature.id));
+delete geo.metadata.contextBuildings;
+await writeFile(geoPath, JSON.stringify(geo));
+
+const overviewPath = path.join(out, 'data/overview.json');
+const overview = JSON.parse(await readFile(overviewPath, 'utf8'));
+overview.buildings = overview.layers.buildings = buildings.length;
+overview.contextBuildings = 0;
+delete overview.contextDistanceMeters;
+// The prepared total includes north-campus estimates. Public records omit
+// heightBasis, but the excluded OSM buildings retain their source tags.
+overview.estimatedHeights -= offCampus.filter(
+  ({ tags }) => !('height' in tags || 'building:levels' in tags),
+).length;
+overview.editYears = {};
+for (const b of catalogue) {
+  if (!b.insideCampus || !b.osmEditedAt) continue;
+  const year = b.osmEditedAt.slice(0, 4);
+  overview.editYears[year] = (overview.editYears[year] ?? 0) + 1;
+}
+await writeFile(overviewPath, JSON.stringify(overview));
 // Pages serves this for any unknown path, so links carry the full prefix.
 await writeFile(
   path.join(out, '404.html'),

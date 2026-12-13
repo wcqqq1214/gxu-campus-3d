@@ -264,7 +264,7 @@ export const campusNames: Record<string, readonly [string, string]> = {
   水塔: ['水塔', 'Water Tower'],
   游泳池: ['游泳池', 'Swimming Pool'],
   火炬路捐血屋: ['火炬路捐血屋', 'Huoju Road Blood Donation Center'],
-  物理资治楼: ['物理资治楼', 'Physics Zizhi Building'],
+  物理资治楼: ['马克思主义学院', 'School of Marxism'],
   电子信息产业国家高技能人才培训基地: [
     '电子信息产业国家高技能人才培训基地',
     'National Training Base for Highly Skilled Personnel in the Electronic Information Industry',
@@ -422,7 +422,8 @@ export const campusNames: Record<string, readonly [string, string]> = {
   南北连接空间: ['南北连接空间', 'North–South Connecting Space'],
   北侧六层教学翼: ['北侧六层教学翼', 'Northern Six-Storey Teaching Wing'],
   国际学院裙楼: ['国际学院裙楼', 'International College Podium'],
-  公寓西翼: ['公寓西翼', 'Residence West Wing'],
+  公寓南翼: ['公寓南翼', 'Residence South Wing'],
+  公寓东侧高区: ['公寓东侧高区', 'Residence East High Block'],
   公寓北翼: ['公寓北翼', 'Residence North Wing'],
   北楼中央阅览区: ['北楼中央阅览区', 'North Building Central Reading Area'],
   北楼西翼: ['北楼西翼', 'North Building West Wing'],

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mathutils.bvhtree import BVHTree
 
+from biyun_lake import correct_bridge_water_levels
 from infrastructure import lake_bridge
 
 
@@ -13,6 +14,7 @@ class EastLakeBridgeTest(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[1]
         bridges = json.loads((root / 'public/data/infrastructure.json').read_text())
+        correct_bridge_water_levels(bridges)
         cls.by_id = {b['osmId'].split('/')[-1]: b for b in bridges['lakeBridges']}
         colors = dict.fromkeys(
             'asphalt road path stone materialsRetainingStone bridgeConcrete wallStone '
@@ -120,6 +122,7 @@ class EastLakeBridgeTest(unittest.TestCase):
 
     def test_paired_culverts_are_open(self):
         key = '822812181'
+        level = self.by_id[key]['waterLevel']
         a, e = self.by_id[key]['path'][0], self.by_id[key]['path'][-1]
         dx, dy = e[0] - a[0], e[1] - a[1]
         length = math.hypot(dx, dy)
@@ -127,7 +130,9 @@ class EastLakeBridgeTest(unittest.TestCase):
         for detail in (False, True):
             for t in (0.376, 0.408):
                 x, y = a[0] + dx * t, a[1] + dy * t
-                for z, solid in ((4.58, False), (5.12, True)):
+                # The bore sits on the corrected water level, so it is open
+                # there and closed in the wall above it.
+                for z, solid in ((level + 0.15, False), (level + 0.9, True)):
                     hit = self.trees[key, detail].ray_cast(
                         (x - 10 * nx, y - 10 * ny, z), (nx, ny, 0), 20
                     )[0]

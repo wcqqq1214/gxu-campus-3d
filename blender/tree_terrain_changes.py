@@ -23,7 +23,9 @@ def apply_tree_heights(rows, previous_surface, final_surface):
         if previous is None:
             continue
         if current is None:
-            raise ValueError(f'Terrain edits removed tree support at {row[:2]}')
+            # Deliberate cuts (bridge approaches, junction slabs) replace the
+            # terrain under a tree; it then stands on the inserted surface.
+            continue
         if abs(current - previous) > 0.01:
             row[4] = round(current, 6)
             moved.append(i)

@@ -1,13 +1,30 @@
 """Ordinary buildings: one architectural form, two levels of facade detail."""
 
 import hashlib
+import json
 import math
+from pathlib import Path
 
+import campus_neighbourhoods
+import campus_residences
+import campus_teaching
 import college_facades as colleges
 from attached_gallery import add_attached_gallery
 from attached_portico import add_attached_portico
 from chemical_college import BUILDING_ID as CHEMICAL_ID
 from chemical_college import chemical_college
+from civil_bld_refinements import (
+    AERIAL_ROOF_DECKS,
+    AERIAL_ROOF_FINISH,
+    SOUTH_TOWER_PANEL,
+    civil_annex_front,
+    civil_bld_facades,
+    civil_design_institute,
+    fit_west_link,
+    south_tower_curtain,
+)
+from civil_bld_refinements import IDS as CIVIL_BLD
+from civil_bld_refinements import suppresses as civil_bld_suppresses
 from college_annexes import (
     ELECTRIC_CENTER,
     ENERGY,
@@ -33,7 +50,7 @@ from college_refinements import (
     materials_screen,
     physics_fronts,
 )
-from computer_college import RESEARCH_WING, computer_west_wing
+from computer_college import RESEARCH_WING, computer_west_outline, computer_west_wing
 from dining_halls import (
     BEI,
     BI,
@@ -80,12 +97,10 @@ from humanities_facades import (
     new_east_gatehouse,
     physics_lobby,
     red_house_ends,
-    rotunda,
-    rotunda_faces,
-    rotunda_shell,
     shaw_front,
-    yulin_front,
 )
+from materials_south import SOUTH_EDGES as MATERIALS_SOUTH
+from materials_south import south_front as materials_south_front
 from mechanical_college import BUILDING_ID as MECHANICAL_ID
 from mechanical_college import mechanical_college
 from nanyuan import CANTEEN_ID, nanyuan
@@ -108,6 +123,14 @@ from west22 import WEST22, west22
 from west23 import WEST23, west23
 from west_dorms import NUMBERS as WEST_DORMS
 from west_dorms import west_dorm
+from yulin import prepare as prepare_yulin
+from yulin import yulin_front
+
+# Extra depth in metres below the standard -5 mm lower tread. Surveyed at
+# single fallback entries in both LODs, including the downhill corners.
+ENTRANCE_FOOTINGS = json.loads(
+    Path(__file__).with_name('entrance_footings.json').read_text()
+)
 
 
 def compact_form_source(obj):
@@ -134,7 +157,6 @@ def wall_material(b, C):
     if b['id'] in (
         colleges.MEDICINE,
         colleges.LIFE,
-        colleges.SPORTS,
         colleges.SPORTS_WING,
     ):
         return C['white']
@@ -165,8 +187,8 @@ def wall_material(b, C):
     return wall
 
 
-def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
-    """All silhouette-defining components; never receives a detail flag."""
+def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
+    """All silhouette-defining components; only the glazing panels vary with detail."""
     if 'stairTower' in b['form']:
         from stair_tower import stair_tower_model
 
@@ -324,6 +346,8 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
             roof_material = (
                 C['red']
                 if b['id'] == XIU
+                else C[AERIAL_ROOF_FINISH]
+                if b['id'] == CIVIL and part.get('id') in AERIAL_ROOF_DECKS
                 else C['blueRoof']
                 if roof.get('finish') == 'blue-metal'
                 else C['paleRoof']
@@ -451,13 +475,6 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
                 add_corridor_openings(part_body, facade, z, opening_colors)
         if podium_entry:
             podium_entry.face_returns(part_body, C['shawPinkGranite'])
-        custom_rotunda = (
-            b['id'] == MANAGEMENT
-            and part.get('id') == 'main'
-            and any(f['rule'].get('panels') for f in form.get('facades', []))
-        )
-        if custom_rotunda:
-            rotunda_shell(part_body, b, z, C)
         if b['id'] == PHYSICS and part.get('id') == 'body':
             open_physics_portal(part_body, b, z, C)
         body.extend(part_body)
@@ -507,11 +524,6 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
                 if b['id'] == colleges.LAB and part['id'].endswith('-top')
                 else 0.8
             )
-            if custom_rotunda:
-                curved = {
-                    (tuple(f['start']), tuple(f['end'])) for f in rotunda_faces(b)
-                }
-                edges = [(a, c) for a, c in edges if (tuple(a), tuple(c)) not in curved]
             for a, c in edges:
                 if replaces_parapet(form.get('roofEave'), part.get('id', 'body'), a, c):
                     continue
@@ -579,10 +591,11 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
         add_roof_edge_frames(top, form['roofEdgeFrames'], z, C['white'])
     if 'roofEave' in form:
         add_roof_eave(top, form['roofEave'], z, C['white'])
+    civil_tower = b['id'] == CIVIL and 'roofCrown' in form
     if 'roofCrown' in form:
         from roof_crown import add_roof_crown
 
-        add_roof_crown(top, form['roofCrown'], z, C)
+        add_roof_crown(top, form['roofCrown'], z, C, front_glazing=not civil_tower)
     if 'gableScreen' in form:
         from gable_screen import add_gable_screen
 
@@ -590,8 +603,23 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
     for facade in form.get('facades', []):
         if 'attachedGallery' in facade:
             add_attached_gallery(body, facade, z, wall, C)
-        if 'panels' in facade['rule']:
+        if 'panels' in facade['rule'] and not facade['rule'].get('panelsInFronts'):
             panel_colors = C
+            panel_facade = facade
+            if civil_tower and any(
+                p.get('id') == SOUTH_TOWER_PANEL for p in facade['rule']['panels']
+            ):
+                panel_facade = {
+                    **facade,
+                    'rule': {
+                        **facade['rule'],
+                        'panels': [
+                            p
+                            for p in facade['rule']['panels']
+                            if p.get('id') != SOUTH_TOWER_PANEL
+                        ],
+                    },
+                }
             if b['id'] == YULIN and any(
                 p['type'] == 'round-window-wall' for p in facade['rule']['panels']
             ):
@@ -609,7 +637,7 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
                     'glass': C['shawCurtainGlass'],
                     'dark': C['shawGlazingFrame'],
                 }
-            add_panels(panels, facade, z, panel_colors)
+            add_panels(panels, panel_facade, z, panel_colors, detail)
         if 'windowGrid' in facade['rule']:
             add_grid_pilasters(body, facade, z, C)
         if 'windowBands' in facade['rule']:
@@ -856,13 +884,14 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
                 C['stone'],
                 theta,
             )
+            extension = ENTRANCE_FOOTINGS.get(b['id'], 0)
             entrance.box(
                 x + nx * 0.9,
                 y + ny * 0.9,
-                z + 0.035,
+                z + 0.035 - extension / 2,
                 width + 1.6,
                 2,
-                0.08,
+                0.08 + extension,
                 C['stone'],
                 theta,
             )
@@ -885,6 +914,8 @@ def shared_form(b, z, C, *, entrance_mesh=None, shaw_entry=None):
     result.add_part('03_入口与平台', entrance)
     if panels.f:
         result.add_part('05_立面专项', panels)
+    if civil_tower:
+        result.add_part('东南玻璃塔南立面', south_tower_curtain(form, z, C, detail))
     return result
 
 
@@ -937,23 +968,25 @@ COLLEGE_CUSTOM_EDGES = {
     MECHANICAL_ID: {5, 6},
     CHEMICAL_ID: {2, 3, 5, 7, 8, 9, 10, 11, 13},
     TRAINING_ID: {0, 1, 2, 3},
-    FOOD_ID: {3, 4, 5, 6, 7, 8, 9, 10, 12},
+    FOOD_ID: set(range(14)),
     ELECTRICAL_ID: {1},
     LIGHTNING: {3},
-    RESEARCH_WING: {2, 3},
-    INORGANIC: {9, 11},
-    FOOD_ANNEX: {3, 4, 5, 6},
+    RESEARCH_WING: {2, 3, 4},
     ELECTRIC_CENTER: {*range(11), 16, 17},
     ENVIRONMENT: {1, 3},
 }
 COLLEGE_LEVELS = {
     RESEARCH_WING: (8, 30.5),
-    FOOD_ANNEX: (4, 14.8),
     ENVIRONMENT: (7, 25.1),
     ELECTRIC_CENTER: (6, 21.2),
-    FOOD_ID: (6, 20.6),
-    INORGANIC: (6, 23.45),
     CHEMICAL_ID: (5, 17.3),
+}
+
+
+INFILL = {
+    fid: module
+    for module in (campus_teaching, campus_residences, campus_neighbourhoods)
+    for fid in module.IDS
 }
 
 
@@ -962,13 +995,36 @@ def ordinary_building(b, z, C, detail):
         raise ValueError(
             f'{b["id"]}: run data:prepare before rebuilding ordinary buildings'
         )
+    if b['id'] in CIVIL_BLD:
+        # Photographed rules for the facades the catalogue still leaves generic.
+        # Rebind a copy: the catalogue object stays the product of data:prepare.
+        form = b['form']
+        if b['id'] == CIVIL:
+            form = fit_west_link(form)
+        b = {
+            **b,
+            'form': {
+                **form,
+                'facades': civil_bld_facades(form['facades']),
+            },
+        }
     if b['id'] == PHYSICS:
         from physics_east_front import fit_upper_storeys, source_grid
 
         physics_roof = b['height']
         b = source_grid(b)
+    import wuzhi_building as wuzhi
     from student_water_tower import TOWER_ID, water_tower
 
+    wuzhi_source = b
+    if b['id'] == 'way/957404988':
+        from civil_platform import build
+
+        return build(b, z, C, detail, shared_form)
+    if b['id'] == MANAGEMENT:
+        from management_colleges import build
+
+        return build(b, z, C, detail)
     if b['id'] == GATE and b['form']['levels'] == 1:
         return new_east_gatehouse(b, z, C, detail)
     if b['id'] in WEST_DORMS:
@@ -991,8 +1047,9 @@ def ordinary_building(b, z, C, detail):
             'glass': finish(
                 C, 'physicsBlueGreenGlass', (0.15, 0.28, 0.255), 0.22, 0.32
             ),
-            'physicsTile': finish(C, 'physicsWarmTile', (0.66, 0.55, 0.48), 0.78),
+            'physicsTile': finish(C, 'physicsWarmTile', (0.70, 0.53, 0.45), 0.78),
         }
+        b = wuzhi.calibrate(b)
     if b['id'] == 'way/1501460953' and any(
         e['id'] == 'north-court' for e in b['form']['entrances']
     ):
@@ -1003,19 +1060,23 @@ def ordinary_building(b, z, C, detail):
             ),
         }
     if b['id'] == YULIN and b['form'].get('roofVolumes'):
-        C = {
-            **C,
-            'glass': finish(C, 'yulinGreyGlass', (0.16, 0.175, 0.17), 0.30, 0.23),
-            'pink': finish(C, 'yulinPaleRender', (0.70, 0.62, 0.58), 0.84),
-        }
+        b, C = prepare_yulin(b, C)
     if b['id'] in ('way/759165563', 'way/880089961'):
         # The independent canopy and the west courtyard share a buff stone finish.
         # The college's frontal photograph also shows smoky windows and dark doors.
-        trim = finish(C, 'artsCourtyardStone', (0.49, 0.395, 0.32), 0.79)
+        if detail and b['id'] == 'way/759165563':
+            from geometry import tile_material
+
+            for key, shade in [('biIvoryTile', 'ivory'), ('biRoseTile', 'rose')]:
+                tile_material(C, key, f'bihuyuan-{shade}.png', (0.7, 0.62, 0.51))
+        trim = finish(C, 'artsPorticoLimestone', (0.58, 0.50, 0.39), 0.72)
+        ink = finish(C, 'artsLettering', (0.028, 0.036, 0.058), 0.43, 0.29)
+        finish(C, 'artsRose', (0.52, 0.275, 0.225), 0.81)
         C = {
             **C,
             'glass': finish(C, 'artsCourtyardGlass', (0.074, 0.085, 0.089), 0.27, 0.25),
-            'pink': finish(C, 'artsCourtyardPlaster', (0.63, 0.46, 0.38), 0.86),
+            'pink': finish(C, 'artsPeachCeramic', (0.74, 0.57, 0.47), 0.86),
+            'dark': ink,
             'white': trim,
         }
     hall_fronts = FRONTS.get(b['id'], {})
@@ -1031,7 +1092,6 @@ def ordinary_building(b, z, C, detail):
         entrance, civil_finish = civil_details(b, z, C, detail)
     if b['id'] in (
         colleges.MEDICINE,
-        colleges.SPORTS,
         colleges.SPORTS_WING,
         colleges.LIFE,
         colleges.HALL,
@@ -1041,6 +1101,8 @@ def ordinary_building(b, z, C, detail):
         entrance = Mesh()
     if b['id'] == BI:
         b = bihuyuan_shell(b)
+    if b['id'] == RESEARCH_WING:
+        b = computer_west_outline(b)
     shaw_entry = None
     if b['id'] == SHAW and any(p['id'] == 'stair-core' for p in b['form']['parts']):
         shaw_entry = ShawEntrance(b)
@@ -1065,25 +1127,14 @@ def ordinary_building(b, z, C, detail):
         for f in b['form'].get('facades', [])
     ):
         entrance = Mesh()
-    glazed_rotunda = (
-        b['id'] == MANAGEMENT
-        and any(p['id'] == 'main' for p in b['form']['parts'])
-        and any(f['rule'].get('panels') for f in b['form'].get('facades', []))
-    )
-    if glazed_rotunda:
-        C = {
-            **C,
-            'glass': finish(C, 'managementGreenGlass', (0.18, 0.27, 0.25), 0.27, 0.36),
-        }
-        entrance = Mesh()
     builder = COLLEGE_MODELS.get(b['id'])
     college = builder is not None or b['id'] == TRAINING_ID
     if builder:
         m = builder(b, z, C, detail)
-        if b['id'] == ENERGY:
+        if b['id'] in (ENERGY, INORGANIC, FOOD_ANNEX):
             return m
     else:
-        m = shared_form(b, z, C, entrance_mesh=entrance, shaw_entry=shaw_entry)
+        m = shared_form(b, z, C, detail, entrance_mesh=entrance, shaw_entry=shaw_entry)
         if b['id'] == TRAINING_ID:
             add_training_front(b, m, z, C, detail)
     if (
@@ -1091,7 +1142,18 @@ def ordinary_building(b, z, C, detail):
         and any(e.get('shelter') for e in b['form']['entrances'])
         and any(f['rule'].get('windowBands') for f in b['form'].get('facades', []))
     ):
-        m.add_part('西门院名与窗间壁柱', arts_entry_sign(b, z, C))
+        m.add_part('西门院名与窗间壁柱', arts_entry_sign(b, z, C, detail))
+        # The custom court includes the glazing on all three sides and the blind end.
+        form = b['form']
+        facades = [
+            {**f, 'rule': {'windows': False}} if f['edge'] in (9, 10, 11, 12) else f
+            for f in form['facades']
+        ]
+        b = {**b, 'form': {**form, 'facades': facades}}
+    if b['id'] == 'way/880089961':
+        from humanities_facades import arts_canopy_trim
+
+        m.add_part('门廊石材分缝与压顶', arts_canopy_trim(b, z, C, detail))
     if (
         detail
         and b['id'] == 'way/671978896'
@@ -1112,10 +1174,8 @@ def ordinary_building(b, z, C, detail):
         m.add_part('三层窗间板与首层竖窗', historic_windows(b, z, C))
     if shaw_entry:
         m.add_part('南廊腰线与邵逸夫楼塔面', shaw_front(b, z, C, shaw_entry))
-    if b['id'] == YULIN and 'roofVolumes' in b['form']:
-        m.add_part('育林楼中央弧饰与重檐', yulin_front(b, z, C, detail))
-    if glazed_rotunda:
-        m.add_part('圆厅柱列与幕墙腰线', rotunda(b, z, C))
+    if b['id'] == YULIN and b['form'].get('roofVolumes'):
+        m.add_part('育林楼南立面与文法两翼', yulin_front(b, z, C, detail))
     if b['id'] in NEW_EAST_NEIGHBOURS:
         facades = facade_segments(b)
         if (
@@ -1148,7 +1208,12 @@ def ordinary_building(b, z, C, detail):
         if b['id'] == BI
         else None
     )
+    from west_homes import add_front as west_home_front
+
+    infill = INFILL.get(b['id'])
     for edge, facade in enumerate(facade_segments(b)):
+        if infill and infill.facade(b, edge, facade, z, C, detail, windows):
+            continue
         if b['id'] in (colleges.LAB, colleges.HALL) or (
             facade.get('ring', 0) == 0
             and facade.get('edge', edge) in colleges.PHOTO_EDGES.get(b['id'], ())
@@ -1162,11 +1227,20 @@ def ordinary_building(b, z, C, detail):
         if (
             b['id'] == MATERIALS
             and facade.get('part') == 'high-body'
-            and facade.get('edge') in MATERIALS_REAR
+            and facade['ring'] == 0
+            and facade['edge'] in MATERIALS_REAR | MATERIALS_SOUTH
         ):
+            continue
+        if b['id'] in CIVIL_BLD and civil_bld_suppresses(b, facade):
             continue
         if rule.get('windows') is False:
             continue
+        if (
+            b['id'] == wuzhi.ID
+            and facade.get('ring', 0) == 0
+            and facade.get('edge', edge) in wuzhi.EDGES
+        ):
+            continue  # Rebuilt with the photographed stone, canopy and window grid.
         if 'windowGrid' in rule:
             add_grid_windows(windows, facade, z, C, detail)
             continue
@@ -1184,8 +1258,6 @@ def ordinary_building(b, z, C, detail):
                 levels, h = 6, 22.2
             if b['id'] == CHEMICAL_ID and edge in (0, 1):
                 levels, h = 6, 19.4
-            if b['id'] == FOOD_ID and edge in (1, 2):
-                levels, h = 6, 19.1
             if b['id'] == LIGHTNING:
                 levels, h = 3, 11.6
         if length < 2:
@@ -1193,6 +1265,7 @@ def ordinary_building(b, z, C, detail):
         nx, ny = facade['normal']
         theta = math.atan2(dy, dx)
         num = max(1, int(length / rule.get('spacing', 4)))
+        home_slots = west_home_front(b['id'], edge, windows, facade, z, C, detail, num)
         floor_heights = facade.get('floorHeights')
         for level in range(levels):
             if b['id'] == PHYSICS and edge == 16 and level == 4:
@@ -1232,6 +1305,8 @@ def ordinary_building(b, z, C, detail):
                 'firstLevel'
             ] <= level <= corridor.get('lastLevel', levels - 1)
             for i in range(num):
+                if home_slots and (level, i) in home_slots:
+                    continue
                 f = (i + 0.5) / num
                 x, y = a[0] + dx * f + nx * 0.07, a[1] + dy * f + ny * 0.07
                 if b['id'] == PHYSICS and edge == 2 and level == levels - 1:
@@ -1258,12 +1333,6 @@ def ordinary_building(b, z, C, detail):
                         and SOUTH_LIGHT_BAY[0] - 1.2 < y < SOUTH_LIGHT_BAY[1] + 1.2
                     )
                 ):
-                    continue
-                if b['id'] == INORGANIC and edge == 5 and -551.0 < x < -533.18:
-                    continue
-                if b['id'] == FOOD_ID and edge == 0 and x > -607.03 and level >= 5:
-                    continue
-                if b['id'] == FOOD_ANNEX and x > -598.87 and level >= 2:
                     continue
                 if college and b['id'] == MECHANICAL_ID:
                     if (x >= -261.35 and level >= 5) or (edge in (3, 4) and level > 0):
@@ -1452,8 +1521,22 @@ def ordinary_building(b, z, C, detail):
                         pane_glass,
                     )
     m.add_part('未核立面沿用原窗格' if college else '04_立面窗格', windows)
+    if b['id'] == wuzhi.ID:
+        m.add_part('05_物理资治楼立面', wuzhi.fronts(wuzhi_source, z, C, detail))
     if b['id'] == CIVIL and detail:
         m.add_part('土木东南檐面题字与分缝', civil_finish)
+    if b['id'] == CIVIL:
+        from civil_court import civil_court
+        from civil_elevations import civil_elevations
+
+        m.add_part('土木内庭、穿厅与附楼台阶', civil_court(m, b, z, C, detail))
+
+        m.add_part('土木端墙、附楼西窗与沿街立面', civil_elevations(b, z, C, detail))
+        m.add_part('土木附楼挑檐、墩柱与圆窗', civil_annex_front(b, z, C, detail))
+    if b['id'] == CIVIL:
+        m.add_part(
+            '设计院北翼柱廊、入口与铭牌', civil_design_institute(b, z, C, detail)
+        )
     if b['id'] == PHYSICS:
         m.add_part('沿街深色窗墙与东门台阶', physics_fronts(b, z, C, detail))
         if detail:
@@ -1468,6 +1551,7 @@ def ordinary_building(b, z, C, detail):
     if b['id'] == MATERIALS:
         m.add_part('东门北塔显示屏与门额', materials_screen(b, z, C, detail))
         m.add_part('西北侧深窗墙', materials_rear(b, z, C, detail))
+        m.add_part('南侧双翼、裙房与次入口', materials_south_front(b, z, C, detail))
     if b['id'] == BEI:
         # The guide identifies the second storey. Position within the hall is approximate.
         door = beiyuan_entry(C, detail)
@@ -1492,4 +1576,6 @@ def ordinary_building(b, z, C, detail):
         m.add_part('东南横带、分格窗与南侧门', side_walls(b, z, C, detail))
     if b['id'] in colleges.BUILDERS:
         m.add_part('05_学院外观', colleges.BUILDERS[b['id']](b, z, C, detail))
+    if infill:
+        m.add_part('入口和屋面细部', infill.finish_building(b, z, C, detail))
     return m

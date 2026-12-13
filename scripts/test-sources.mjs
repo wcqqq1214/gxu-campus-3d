@@ -60,3 +60,27 @@ test('建模依据分类覆盖全部地点，并与可再生成的源目录一�
     assert.equal(landmarks.find((p) => p.id === id).modelingBasis, 'inferred');
   }
 });
+
+test('来源条目日期遵循结构化格式且不使用占位文本', () => {
+  const isoDate = /^\d{4}(-\d{2}(-\d{2})?)?(T[\d:.]+Z)?$/;
+  const placeholder = /^(unknown|n\/a|未注明|未知|不详|待核)$/i;
+  for (const source of data.sources) {
+    assert.match(String(source.retrievedAt), isoDate, `${source.id}: retrievedAt`);
+    if (source.publishedAt !== null && source.publishedAt !== undefined) {
+      assert.match(
+        String(source.publishedAt),
+        isoDate,
+        `${source.id}: publishedAt`,
+      );
+    }
+    for (const field of ['publishedAt', 'capturedAt', 'eventAt', 'retrievedAt']) {
+      if (typeof source[field] === 'string') {
+        assert.equal(
+          placeholder.test(source[field].trim()),
+          false,
+          `${source.id}: placeholder ${field}=${source[field]}`,
+        );
+      }
+    }
+  }
+});

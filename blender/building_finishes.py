@@ -1,5 +1,6 @@
 """Shared building finishes, including unused colours omitted from saved scenes."""
 
+from civil_bld_refinements import AERIAL_ROOF_FINISH
 from geometry import material
 
 
@@ -15,6 +16,7 @@ def ensure_building_finishes(C):
         ('livingWarm', '#d0b39f'),
         ('livingCool', '#c3b0a4'),
         ('shadeGlass', '#3b6573'),
+        (AERIAL_ROOF_FINISH, '#595652'),
     ]:
         if name in C:
             continue

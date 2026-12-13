@@ -30,7 +30,12 @@ export function safeTravel(
   if (length <= 0) return 0;
   const foot = eye.clone();
   foot.y -= MIN_EYE_HEIGHT;
-  const hit = terrain.obstructionDistance(foot, direction, length);
+  const hit = terrain.obstructionDistance(
+    foot,
+    direction,
+    length,
+    MIN_EYE_HEIGHT,
+  );
   return Math.min(length, Math.max(0, hit - 0.0001));
 }
 
@@ -38,26 +43,48 @@ export function liftAboveGround(
   position: Vector3,
   terrain: NavigationGround,
   target?: Vector3,
+  previousY = position.y,
 ) {
-  const lift = Math.max(
-    0,
-    terrain.heightAt(position.x, position.z) + MIN_EYE_HEIGHT - position.y,
+  const ground = terrain.heightAt(
+    position.x,
+    position.z,
+    Math.max(previousY, position.y),
   );
+  const lift = Math.max(0, ground + MIN_EYE_HEIGHT - position.y);
   position.y += lift;
   if (target) target.y += lift;
 }
 
-export function dollyAlongView(
+/** Sight distance to the terrain; the reference for dolly steps and speeds. */
+export function sightDistance(
   position: Vector3,
   target: Vector3,
-  scale: number,
+  terrain: NavigationGround,
+) {
+  return groundDistance(
+    position,
+    target.clone().sub(position).normalize(),
+    terrain,
+  );
+}
+
+/**
+ * Moves the eye `meters` along the view axis, negative backing away, and stops
+ * at the first terrain obstruction. The target stays on the ground point under
+ * the view centre unless the selected subject remains within the orbit limits.
+ */
+export function dollyMeters(
+  position: Vector3,
+  target: Vector3,
+  meters: number,
   terrain: NavigationGround,
   keepSubject: boolean,
 ) {
   const forward = target.clone().sub(position).normalize();
   const ground = groundDistance(position, forward, terrain);
   const oldRadius = position.distanceTo(target);
-  const requested = Math.max(ground - MAX_ORBIT_DISTANCE, ground * (1 - scale));
+  // Neither direction may carry the eye past the farthest orbit distance.
+  const requested = Math.max(ground - MAX_ORBIT_DISTANCE, meters);
   const sign = Math.sign(requested);
   const step =
     sign *
@@ -93,12 +120,15 @@ export function keyboardPan(
     .multiplyScalar(right)
     .addScaledVector(forward, ahead)
     .normalize();
-  const ground = terrain.heightAt(position.x, position.z);
+  const ground = terrain.heightAt(position.x, position.z, position.y);
   const speed = Math.max(4, (position.y - ground) * 0.85);
   direction.multiplyScalar(speed * seconds);
   direction.y =
-    terrain.heightAt(position.x + direction.x, position.z + direction.z) -
-    ground;
+    terrain.heightAt(
+      position.x + direction.x,
+      position.z + direction.z,
+      position.y,
+    ) - ground;
   position.add(direction);
   target.add(direction);
 }

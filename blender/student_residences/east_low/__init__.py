@@ -4,12 +4,13 @@ COMB = 'way/759191492'
 EAST1 = 'way/1474800690'
 EAST7 = 'way/1474800689'
 ROW = {f'way/{n}' for n in range(759191479, 759191483)}
-NORTH = {'way/760176670', 'way/760176671', 'way/760176668'}
+NORTH = {'way/760176670', 'way/760176671'}
+EAST15 = 'way/760176668'
 EAST16 = 'relation/11971048'
 EAST18 = 'way/1474800688'
 EAST12 = 'student-dorm/east-12'
 BASELINE_IDS = frozenset(NORTH | {EAST16})
-IDS = BASELINE_IDS | ROW | {COMB, EAST1, EAST7, EAST12, EAST18}
+IDS = BASELINE_IDS | ROW | {COMB, EAST1, EAST7, EAST12, EAST15, EAST18}
 
 
 def seven_treatment(e):
@@ -43,6 +44,10 @@ def refine(b, z, C, detail, baseline):
     ring = b['polygons'][0][0]
     if key == COMB:
         comb(m, b, z, P, detail)
+    elif key == EAST15:
+        from .lane_details import fifteen
+
+        fifteen(m, b, z, P, detail)
     elif key == EAST18:
         shell(
             m,
@@ -78,22 +83,9 @@ def refine(b, z, C, detail, baseline):
     elif key == EAST7:
         shell(m, ring, z, 6, b['height'] / 6, seven_treatment, P, detail)
     elif key == EAST1:
-        shell(
-            m,
-            ring,
-            z,
-            6,
-            b['height'] / 6,
-            lambda e: (
-                'slant'
-                if e.length > 15 and e.ny < 0
-                else 'plain'
-                if e.length > 15
-                else 'slantEnd'
-            ),
-            P,
-            detail,
-        )
+        from .gate_wings import east_one
+
+        east_one(m, ring, z, b['height'], P, detail)
     elif key == EAST12:
         low_hipped_block(m, ring, z, b, P, detail)
     return m

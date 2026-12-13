@@ -414,7 +414,9 @@ def prepare_infrastructure():
         for i, p in enumerate(roadpoints):
             if start - 1e-6 <= road.project(Point(p[:2])) <= end + 1e-6:
                 roadframes[i] = [(c.x - a.x) / length, (c.y - a.y) / length]
-    building_data = json.loads((OUT / 'buildings.json').read_text())
+    building_data = [
+        b for b in json.loads((OUT / 'buildings.json').read_text()) if b['insideCampus']
+    ]
     building_shapes = [
         unary_union([Polygon(p[0], p[1:]) for p in b['polygons']])
         for b in building_data

@@ -695,6 +695,29 @@ def photographed_facade(b, z, colors, detail):
             bocui(e, offset)
             for mesh in (e.structure, e.glazing):
                 mesh.v = [(x + offset, y, height) for x, y, height in mesh.v]
+        elif build is xiuyuan:
+
+            class StairFinish(Mesh):
+                # Only the top and riser of each mortar joint are exposed.
+                def box(self, x, y, h, w, d, height, mat, *args, **kwargs):
+                    if mat != colors['xiuJoint'] or max(w, d) > 0.4:
+                        return super().box(x, y, h, w, d, height, mat, *args, **kwargs)
+                    a, c = x - w / 2, x + w / 2
+                    l, r = y - d / 2, y + d / 2
+                    lo, hi = h - height / 2, h + height / 2
+                    if height < 0.01:
+                        points = [(a, l, hi), (c, l, hi), (c, r, hi), (a, r, hi)]
+                    elif w < d:
+                        u = a if x < 0 else c
+                        points = [(u, l, lo), (u, r, lo), (u, r, hi), (u, l, hi)]
+                        if x < 0:
+                            points.reverse()
+                    else:
+                        points = [(a, l, lo), (c, l, lo), (c, l, hi), (a, l, hi)]
+                    self.face(points, mat)
+
+            e.glazing = StairFinish()
+            xiuyuan(e)
         elif build is wing:
             wing(e, edge)
         else:
@@ -719,6 +742,286 @@ def photographed_facade(b, z, colors, detail):
         upper_court(facade, left, right)
         for mesh, target in ((facade.structure, structure), (facade.glazing, glazing)):
             place(mesh, target, 0, (a[1] + c[1]) / 2, z, 0)
+    if b['id'] == XIU:
+        from campus_offices.masonry import Wall
+
+        # Above the loading lane, three white bays, a taller orange stair
+        # bay and a splayed eastern return. Place the recessed lights forward
+        # of the original load-bearing wall and its stock window geometry.
+        palette = dict(colors, reveal=colors['xiuCheek'])
+        a, p, c = ring[7:10]
+
+        def offset(s, t):
+            length = math.dist(s, t)
+            return ((s[1] - t[1]) / length, (t[0] - s[0]) / length)
+
+        west, east = offset(a, p), offset(p, c)
+        scale = 0.81 / (1 + sum(x * y for x, y in zip(west, east)))
+        joint = tuple(p[j] + scale * (west[j] + east[j]) for j in range(2))
+        start = tuple(a[j] + 0.81 * west[j] for j in range(2))
+        end = tuple(c[j] + 0.81 * east[j] for j in range(2))
+        for s, t, normal, first in (
+            (start, joint, west, True),
+            (joint, end, east, False),
+        ):
+            w = Wall(structure, s, t, normal, z, palette)
+            L = w.length
+            # The upper lights share a pair of transoms and tall lower sashes.
+            if first:
+                sections = [
+                    (0, 15.55, 16.72, 3, 'white'),
+                    (15.55, 19.36, 16.72, 0, 'white'),
+                    (19.36, L, 18.42, 1, 'xiuTerracotta'),
+                ]
+            else:
+                sections = [(0, L, 16.78, 2, 'xiuIvory')]
+            for left, right, top, count, finish in sections:
+                w.m = structure
+                if not count:
+                    w.panel(left, right, -0.29, top, 0, finish)
+                    w.box(
+                        (left + right) / 2,
+                        0.44,
+                        top + 0.049,
+                        right - left - 0.024,
+                        1.10,
+                        0.116,
+                        finish,
+                    )
+                    continue
+                # Three tall window bands in the white wing, four in the orange bay.
+                levels = 3 if count == 3 else 4
+                bottom = 2.66 if count == 3 else 2.08
+                w.panel(left, right, -0.29, bottom, 0, 'xiuPlinth')
+                pitch = (top - bottom - 0.62) / levels
+                for k in range(levels):
+                    lo = bottom + k * pitch
+                    head = lo + pitch - 0.34
+                    high = lo + pitch if k < levels - 1 else top
+                    apertures = []
+                    for j in range(count):
+                        x0 = left + 0.43 + j * (right - left - 0.86) / count + 0.105
+                        x1 = (
+                            left
+                            + 0.43
+                            + (j + 1) * (right - left - 0.86) / count
+                            - 0.105
+                        )
+                        portal = not first and j == 1 and k == 0
+                        landing = not first and j == 0 and k == 3
+                        sill = lo if portal else lo + 0.37
+                        depth = 0.45 if portal or landing else 0.29
+                        glass = (
+                            'xiuGasket'
+                            if landing
+                            else 'xiuDoorGlass'
+                            if portal
+                            else 'xiuClerestory'
+                        )
+                        apertures.append((x0, x1, sill, head, depth, glass, 1))
+                        w.m = glazing
+                        if landing:
+                            w.box(
+                                (x0 + x1) / 2,
+                                0.072,
+                                sill + 0.42,
+                                x1 - x0,
+                                0.16,
+                                0.84,
+                                finish,
+                            )
+                            continue
+                        n = 6 if count == 1 else 8 if count == 3 else 5
+                        if not detail:
+                            n //= 2
+                        for q in range(1, n):
+                            x = x0 + q * (x1 - x0) / n
+                            w.panel(
+                                x - 0.035,
+                                x + 0.035,
+                                sill,
+                                head,
+                                depth - 0.052,
+                                'xiuAluminium',
+                            )
+                        for h in (head - 0.65, head - 1.17):
+                            w.panel(
+                                x0,
+                                x1,
+                                h - 0.023,
+                                h + 0.023,
+                                depth - 0.084,
+                                'xiuAluminium',
+                            )
+                        if detail and k in (1, 2) and j == 1:
+                            # Two projecting lower lights in the northern approach photo.
+                            x = x0 + (x1 - x0) / n
+                            w.face(
+                                [
+                                    (x0 + 0.04, -0.18, sill + 0.06),
+                                    (x - 0.04, -0.18, sill + 0.06),
+                                    (x - 0.04, depth - 0.10, head - 1.21),
+                                    (x0 + 0.04, depth - 0.10, head - 1.21),
+                                ],
+                                'xiuBlueGlass',
+                            )
+                            w.box(
+                                (x + x0) / 2,
+                                -0.18,
+                                sill + 0.06,
+                                x - x0 - 0.03,
+                                0.053,
+                                0.065,
+                                'xiuAluminium',
+                            )
+                    w.m = structure
+                    w.row(lo, high, apertures, finish, start=left, end=right)
+                    if not first and k in (1, 2):
+                        w.box(L / 2, -0.146, lo + 0.034, L - 0.06, 0.352, 0.18, 'white')
+                w.box(
+                    (left + right) / 2,
+                    0.44,
+                    top + 0.049,
+                    right - left - 0.024,
+                    1.10,
+                    0.116,
+                    finish,
+                )
+            if first:
+                # Closed west jamb and the return of the raised orange bay.
+                w.face(
+                    [(0, 0, -0.29), (0, 0.85, -0.29), (0, 0.85, 16.72), (0, 0, 16.72)],
+                    'white',
+                )
+                for x in (19.36, L):
+                    w.face(
+                        [
+                            (x, 0, 16.72),
+                            (x, 1.0, 16.72),
+                            (x, 1.0, 18.42),
+                            (x, 0, 18.42),
+                        ],
+                        'xiuTerracotta',
+                    )
+                w.panel(19.36, L, 16.51, 18.42, 1.0, 'xiuIvory')
+                # Low glazed enclosure and thin dark roof at the foot of
+                # the three tall window banks in the lane photograph.
+                w.box(8.42, -1.07, 2.73, 11.02, 2.26, 0.153, 'xiuPlinth')
+                w.box(8.42, -1.06, 0.128, 10.86, 2.18, 0.34, 'xiuCheek')
+                for j in range(9):
+                    x = 3.07 + 1.34 * j
+                    w.box(x, -2.068, 1.478, 0.099, 0.117, 2.44, 'xiuGasket')
+                    if j < 8 and j not in (4, 5):
+                        w.panel(x + 0.045, x + 1.295, 0.32, 2.66, -2.04, 'xiuDoorGlass')
+                for x in (3.07, 13.79):
+                    w.box(x, -1.04, 1.49, 0.073, 2.08, 2.39, 'xiuClerestory')
+                w.box(8.43, -2.067, 2.33, 10.76, 0.146, 0.083, 'xiuGasket')
+                # Exposed twin pipes with turned heads beside the west landing.
+                for x, h in ((0.87, 3.56), (1.51, 3.18)):
+                    for u, v in [
+                        ((x, -0.31, 0.03), (x, -0.31, h)),
+                        ((x, -0.31, h), (x + 0.72, -0.31, h)),
+                        ((x + 0.72, -0.31, h), (x + 0.72, 0.04, h)),
+                    ]:
+                        glazing.line(
+                            w.point(*u), w.point(*v), 0.095, colors['gateRed'], 8
+                        )
+            else:
+                w.face(
+                    [(L, 0.87, -0.29), (L, 0, -0.29), (L, 0, 16.78), (L, 0.87, 16.78)],
+                    'xiuIvory',
+                )
+                w.box(7.39, -1.43, 0.96, 10.02, 2.94, 2.20, 'xiuPlinth')
+                w.box(7.39, -1.46, 2.103, 10.10, 2.97, 0.092, 'xiuNosing')
+                w.box(7.29, -1.75, 5.43, 12.18, 3.69, 0.13, 'xiuBlueGlass')
+                for x in (1.29, 7.04, 13.27):
+                    w.box(x, -3.43, 2.66, 0.101, 0.124, 5.46, 'xiuGasket')
+                    w.box(x, -1.76, 5.31, 0.085, 3.58, 0.108, 'xiuAluminium')
+                # Steps run along the retaining wall to the sheltered side door.
+                for j in range(14):
+                    h = 2.149 * (14 - j) / 14
+                    w.box(11.98 - 0.30 * j, -4.08, h / 2, 0.299, 2.26, h, 'xiuStone')
+                w.box(13.08, -4.09, 0.974, 1.89, 2.28, 2.35, 'xiuPlinth')
+                # A sloping masonry cheek carries the pale coping.
+                d0, d1 = -5.36, -5.12
+                path = [(7.93, 0.01), (12.16, 0.01), (12.16, 3.10), (7.93, 0.93)]
+                outer = [(u, d0, h) for u, h in path]
+                inner = [(u, d1, h) for u, h in path]
+                w.face(outer, 'xiuPlinth')
+                w.face(inner[::-1], 'xiuPlinth')
+                for j in (1, 3):
+                    k = (j + 1) % 4
+                    w.face([outer[k], outer[j], inner[j], inner[k]], 'xiuPlinth')
+                w.member(7.93, -5.413, 0.93, 12.16, -5.06, 3.10, 0.135, 'xiuNosing')
+                w.box(13.11, -5.26, 2.58, 1.91, 0.236, 1.014, 'xiuPlinth')
+                w.box(13.13, -5.26, 3.115, 1.94, 0.33, 0.108, 'xiuNosing')
+                for x in (8.7, 9.52, 10.34, 11.16, 11.98):
+                    w.box(x, 0.21, 3.25, 0.061, 0.14, 2.23, 'xiuAluminium')
+                for x in (10.22, 10.46):
+                    w.box(x, 0.073, 3.18, 0.048, 0.186, 0.50, 'xiuAluminium')
+
+        # Survey imagery shows the red deck stopping short of all three
+        # service edges. Retain its surveyed elevation under the narrow aprons.
+        for edge, width in ((0, 3.52), (1, 4.14), (7, 2.62), (8, 2.62)):
+            a, c = ring[edge : edge + 2]
+            w = Wall(structure, c, a, offset(a, c), z, palette)
+            L = w.length
+            if edge in (0, 1):
+                for h in (0.54, 3.27, 9.91, 16.29):
+                    w.box(L / 2, -0.16, h, L - 0.092, 0.39, 0.178, 'xiuCheek')
+                count = int(L / 4)
+                for j in range(0 if edge == 1 else 2, count + 1, 2):
+                    x = L * j / count
+                    w.box(x, -0.167, 8.28, 0.39, 0.385, 16.48, 'white')
+                    if j in (2, 8):
+                        w.box(x, -0.495, 8.68, 0.52, 0.59, 17.40, 'xiuAluminium')
+                        w.box(x, -0.51, 17.46, 0.74, 0.83, 0.22, 'xiuPlinth')
+                for k in range(5):
+                    h = (k + 0.56) * 3.3
+                    for j in range(count):
+                        x = L * (j + 0.5) / count
+                        w.m = glazing
+                        for dz in (-0.46, 0.49):
+                            w.panel(
+                                x - 1.04,
+                                x + 1.04,
+                                h + dz,
+                                h + dz + 0.048,
+                                -0.288,
+                                'xiuAluminium',
+                            )
+                        if detail:
+                            for u in (x - 0.52, x + 0.52):
+                                w.panel(
+                                    u - 0.024,
+                                    u + 0.024,
+                                    h - 0.91,
+                                    h + 0.91,
+                                    -0.307,
+                                    'xiuAluminium',
+                                )
+            w.m = structure
+            left = 5.16 if edge == 0 else 0.23
+            right = L - (3.65 if edge in (0, 8) else 0.23)
+            if edge == 1:
+                right -= 3.38
+            w.box(
+                (left + right) / 2,
+                width / 2 + 0.11,
+                16.536,
+                right - left,
+                width,
+                0.091,
+                'xiuPlinth',
+            )
+        for j in range(4):
+            x = 632.2 + j * 2.18
+            structure.box(
+                x, -491.77, z + 16.98, 1.71, 1.63, 0.84, colors['xiuAluminium']
+            )
+            glazing.cylinder(
+                x, -491.77, z + 17.44, 0.601, 0.116, colors['xiuSoffit'], 12
+            )
     return structure, glazing
 
 

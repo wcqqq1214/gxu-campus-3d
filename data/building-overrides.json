@@ -17163,12 +17163,11 @@
             "from": 0,
             "to": 1,
             "tops": [
-              3.5,
-              6.75,
-              10.05,
-              13.35,
-              16.65,
-              19.65
+              3.55,
+              7.25,
+              10.95,
+              14.65,
+              18.35
             ],
             "depth": 0.19,
             "thickness": 0.13
@@ -17214,7 +17213,15 @@
             "gxuCampusPlanShaw",
             "gxuWelcome2026"
           ],
-          "note": "旧规划图标注主体和东翼6F；迎新图在资源环境与材料学院以南标注马院。地图马院和研究基地两个点均落在该轮廓东翼；西部物理门厅仍保留原楼名。"
+          "note": "旧规划图标注主体和东翼6F；迎新图在资源环境与材料学院以南标注“马克思主义学院”，未标明学院占用范围。2016/2019 年街景里挑檐以上 4 排窗、挑檐下为首层，共 5 层；按街景量得屋面约 18.5 m。"
+        },
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "gxuMarxStreet1",
+            "gxuMarxStreet167"
+          ],
+          "note": "按 2016/2019 年街景量得：挑檐顶约 4.5 m，屋面约 18.5 m；首层和女儿墙带都比标准层高，所以 5 层仍接近 6 层标准层高的总高。"
         },
         "entrances": {
           "status": "estimated",
@@ -17223,7 +17230,7 @@
             "gxuMarxStreet1",
             "gxuWelcome2026"
           ],
-          "note": "294°同框可分出东西两处南向玻璃门厅；东翼南门与院系点和迎新图一致。东侧楼梯有学院巡察公告佐证，楼内门牌及各翼产权未核。"
+          "note": "294°街景同框可分出东西两处南向玻璃门厅。东侧楼梯有学院巡察公告佐证。迎新图未标明学院使用哪处入口，楼内门牌及各翼使用范围未核。"
         }
       },
       "review": {
@@ -17233,14 +17240,19 @@
         },
         "levels": {
           "status": "partial",
-          "note": "旧规划图标注主体和东翼6F；迎新图在资源环境与材料学院以南标注马院。地图马院和研究基地两个点均落在该轮廓东翼；西部物理门厅仍保留原楼名。"
+          "note": "旧规划图标注主体和东翼6F；迎新图在资源环境与材料学院以南标注“马克思主义学院”，未标明学院占用范围。2016/2019 年街景里挑檐以上 4 排窗、挑檐下为首层，共 5 层；按街景量得屋面约 18.5 m。"
+        },
+        "height": {
+          "status": "partial",
+          "note": "按 2016/2019 年街景量得：挑檐顶约 4.5 m，屋面约 18.5 m；首层和女儿墙带都比标准层高，所以 5 层仍接近 6 层标准层高的总高。"
         },
         "entrances": {
           "status": "partial",
-          "note": "294°同框可分出东西两处南向玻璃门厅；东翼南门与院系点和迎新图一致。东侧楼梯有学院巡察公告佐证，楼内门牌及各翼产权未核。"
+          "note": "294°街景同框可分出东西两处南向玻璃门厅。东侧楼梯有学院巡察公告佐证。迎新图未标明学院使用哪处入口，楼内门牌及各翼使用范围未核。"
         }
       },
-      "levels": 6,
+      "levels": 5,
+      "height": 18.5,
       "entrances": [
         {
           "id": "south-glazed-entry",
@@ -18382,6 +18394,82 @@
         }
       },
       "height": 7.52
+    },
+    "way/760176683": {
+      "name": "22号楼",
+      "footprintPlacement": {
+        "eastMeters": -5.904032495934656,
+        "northMeters": 0,
+        "angleDegrees": 0,
+        "eastScale": 0.512166734857384
+      },
+      "evidence": {
+        "footprintPlacement": {
+          "status": "estimated",
+          "sourceRefs": [
+            "eastResidenceRoadGoogle",
+            "eastResidenceRoadWayback"
+          ],
+          "note": "两期航片校核道路侧东端，西端为锚，采用横向比例校准；地籍、楼层、标高和楼栋身份沿用既有记录。"
+        }
+      },
+      "footprintRevision": "1cb074ad67727409a0b2c37b1350f187315dcb2d40174dfa18004f0e6db1ff50"
+    },
+    "way/760176685": {
+      "name": "23号楼",
+      "footprintPlacement": {
+        "eastMeters": -2.1067855139279588,
+        "northMeters": 0,
+        "angleDegrees": 0,
+        "eastScale": 0.854990474876382
+      },
+      "evidence": {
+        "footprintPlacement": {
+          "status": "estimated",
+          "sourceRefs": [
+            "eastResidenceRoadGoogle",
+            "eastResidenceRoadWayback"
+          ],
+          "note": "两期航片校核道路侧东端，西端为锚，采用横向比例校准；地籍、楼层、标高和楼栋身份沿用既有记录。"
+        },
+        "facadeRules": {
+          "status": "estimated",
+          "sourceRefs": [
+            "eastResidenceRoadWayback",
+            "eastResidenceRoadGoogle"
+          ],
+          "note": "航片东山墙无可确认的整列外挑阳台。现有通用阳台压过路侧铺面，近景第一层净高约 0.52 米。保留既有窗列，东山墙不生成示意阳台。"
+        }
+      },
+      "facadeRules": [
+        {
+          "polygon": 0,
+          "ring": 0,
+          "edge": 0,
+          "balconies": false
+        }
+      ],
+      "footprintRevision": "73115560c3e0f21d54fba8306563472fb53721a15e2b6be6e83cbac9ef9f9811"
+    },
+    "way/1474800684": {
+      "name": "东校园东区33栋",
+      "footprintPlacement": {
+        "eastMeters": -2.9359505166092683,
+        "northMeters": 0,
+        "angleDegrees": 0,
+        "eastScale": 0.7847469986446628
+      },
+      "evidence": {
+        "footprintPlacement": {
+          "status": "estimated",
+          "sourceRefs": [
+            "eastResidenceRoadGoogle",
+            "eastResidenceRoadWayback"
+          ],
+          "note": "两期航片校核道路侧东端，西端为锚，采用横向比例校准；地籍、楼层、标高和楼栋身份沿用既有记录。"
+        }
+      },
+      "footprintRevision": "7d6366fb423a1895999e5b6ebc60d9adc1d22b00a8f11878a412e40cee9c452a"
     }
   }
 }

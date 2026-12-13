@@ -11,6 +11,15 @@ from humanities_facades import finish
 HERE = Path(__file__).resolve().parent
 from .entrances import build as build_entrance
 from .facade_solids import Facade, cut
+from .junwu_court import (
+    GROUND,
+    RAMP_EAST,
+    build_court,
+    flag_uv,
+    mix,
+    paved,
+    surface_face,
+)
 
 # Axes of the three surveyed glazing planes. The east return is aligned with the east wing.
 E = (-477.42, -624.52)
@@ -31,7 +40,7 @@ def cross(f, u, n):
     return f.point(u, n, 0)[:2]
 
 
-def prism(m, poly, bottom, top, z, mat):
+def prism(m, poly, bottom, top, z, mat, surface=None):
     """Closed extruded polygon with optional nonhorizontal top, in counterclockwise order."""
     hs = [top] * len(poly) if isinstance(top, (float, int)) else list(top)
     area = sum(p[0] * q[1] - p[1] * q[0] for p, q in zip(poly, poly[1:] + poly[:1]))
@@ -41,7 +50,7 @@ def prism(m, poly, bottom, top, z, mat):
     lo = [(*p, z + bottom) for p in poly]
     hi = [(*p, z + h) for p, h in zip(poly, hs)]
     m.face(lo[::-1], mat)
-    m.face(hi, mat)
+    surface_face(m, hi, mat, surface)
     for i in range(len(poly)):
         j = (i + 1) % len(poly)
         m.face((lo[i], lo[j], hi[j], hi[i]), mat)
@@ -52,11 +61,12 @@ def pane(m, f, C, l, r, b, t, v, kind='JW glass', marked=False):
     # without coplanar decal surfaces. The sash covers the leaf edges.
     spans = [(b, t, kind)]
     if marked:
+        band = 'JW door stripe' if kind == 'JW door glass' else 'JW safety blue'
         spans = [
             (b, 2.002, kind),
-            (2.002, 2.034, 'JW safety blue'),
+            (2.002, 2.034, band),
             (2.034, 2.076, kind),
-            (2.076, 2.117, 'JW safety blue'),
+            (2.076, 2.117, band),
             (2.117, t, kind),
         ]
     for bottom, top, material in spans:
@@ -104,6 +114,8 @@ def glazing(m, f, L, C, door=False, lights=4, detail=True, marked=False):
         f.box(m, C, l, r, -0.27, 0.025, FLOOR, mid, 'JW portal')
     f.box(m, C, a + jamb, b - jamb, -0.27, 0.025, mid - head, mid, 'JW portal')
     lo, hi = a + jamb, b - jamb
+    # A recessed dark reveal behind the four tinted leaves, clear of the glass.
+    pane(m, f, C, lo, hi, FLOOR, mid - head, -0.31, 'JW door shade')
     w = (hi - lo) / 4
     for i in range(4):
         x = lo + i * w
@@ -149,9 +161,26 @@ def glazing(m, f, L, C, door=False, lights=4, detail=True, marked=False):
 
 def build(b, datum, C, detail, ordinary):
     mesh = build_entrance(b, datum, C, detail, ordinary)
+    # Sweeps the complete old stage, double column sets, canopy, angled infill, old layered
+    # east glass, roof parts and all intersecting ordinary walls in this one corner.
+    east = Facade(-487.60, -625.55, 1, 0, datum)
+    mesh = cut(mesh, east, (0, 35, 0, 44, -5.0, 21.0))
+    # The obsolete raised pink surround reaches y=-627.94. The neighbouring historic
+    # measured panel at y=-639.17 remains outside both replacement prisms.
+    pier_cut = Facade(-477.60, -628.52, 1, 0, datum)
+    mesh = cut(mesh, pier_cut, (0, 4.13, 0, 9, -5, 21))
+    return build_portico(mesh, datum, C, detail)
+
+
+def build_portico(mesh, datum, C, detail):
+    """Append the complete northeast entrance to a clipped wing or an empty Mesh."""
     if detail:
         finish(C, 'Office JW safety blue', (0.024, 0.068, 0.160), 0.53, 0)
+        finish(C, 'Office JW door stripe', (0.009, 0.028, 0.087), 0.45)
     for name, rgb, rough, metal, alpha in [
+        ('JW door shade', (0.009, 0.014, 0.017), 0.78, 0, 1),
+        ('JW ramp blocks', (0.415, 0.37, 0.32), 0.83, 0, 1),
+        ('JW stone flags', (0.455, 0.40, 0.34), 0.73, 0, 1),
         ('JW column', (0.44, 0.378, 0.347), 0.45, 0.05, 1),
         ('JW base stone', (0.324, 0.268, 0.236), 0.48, 0.07, 1),
         ('JW plinth', (0.16, 0.149, 0.14), 0.78, 0, 1),
@@ -178,6 +207,8 @@ def build(b, datum, C, detail, ordinary):
     for name, filename in [
         ('JW tile', 'portico-tile.png'),
         ('JW plinth', 'portico-plinth.png'),
+        ('JW ramp blocks', 'portico-squares.png'),
+        ('JW stone flags', 'portico-flags.png'),
     ]:
         mat = MATERIALS[C['Office ' + name]]
         if not any(n.type == 'TEX_IMAGE' for n in mat.node_tree.nodes):
@@ -188,16 +219,12 @@ def build(b, datum, C, detail, ordinary):
                 tex.outputs['Color'],
                 mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'],
             )
-    # Sweeps the complete old stage, double column sets, canopy, angled infill, old layered
-    # east glass, roof parts and all intersecting ordinary walls in this one corner.
-    east = Facade(-487.60, -625.55, 1, 0, datum)
-    mesh = cut(mesh, east, (0, 35, 0, 44, -5.0, 21.0))
-    # The obsolete raised pink surround reaches y=-627.94. The neighbouring historic
-    # measured panel at y=-639.17 remains outside both replacement prisms.
-    pier_cut = Facade(-477.60, -628.52, 1, 0, datum)
-    mesh = cut(mesh, pier_cut, (0, 4.13, 0, 9, -5, 21))
-    Cmat = lambda n: C['Office ' + n]
-    z = datum
+
+    def Cmat(name):
+        return C['Office ' + name]
+
+    z = GROUND
+    base = datum - z - 1.10
     front, L = frame(K, R, z)
     side, side_len = frame(E, K, z)
     ret, ret_len = frame(R, W, z)
@@ -209,16 +236,16 @@ def build(b, datum, C, detail, ordinary):
         [inner, S, (-476.48, E[1]), E],
         [W, (-487.60, -610.05), (-487.48, -610.17), (-487.48, -613.94)],
     ):
-        prism(body, points, -1.1, 0.97, z, Cmat('JW base stone'))
+        prism(body, points, base, 0.97, z, Cmat('JW base stone'))
         prism(body, points, 0.97, 7.23, z, Cmat('JW tile'))
     # Two solid tiled cheeks around the narrow vertical recess; the spandrels and panes
     # are physically behind the outer tile and flush stone dado. They join the existing wing.
     pier = Facade(-472.10, -628.52, 1, 0, z)
     for u0, u1 in ((0, 1.78), (2.66, 4.09)):
-        pier.box(body, C, u0, u1, -5.50, 0, -1.10, 1.49, 'JW plinth')
+        pier.box(body, C, u0, u1, -5.50, 0, base, 1.49, 'JW plinth')
         pier.box(body, C, u0, u1, -5.50, 0, 1.49, 13.92, 'JW tile')
         pier.box(body, C, u0, u1, -5.50, 0.025, 13.92, 14.0, 'JW portal')
-    pier.box(body, C, 1.78, 2.66, -5.50, 0, -1.10, 1.49, 'JW plinth')
+    pier.box(body, C, 1.78, 2.66, -5.50, 0, base, 1.49, 'JW plinth')
     for lo, hi, mat in (
         (1.49, 1.92, 'JW glass'),
         (1.92, 2.28, 'JW soffit'),
@@ -291,6 +318,20 @@ def build(b, datum, C, detail, ordinary):
         slab(low, high, advance, 'JW base stone')
     slab(13.29, 13.92, 0.77, 'JW tile')
     slab(13.92, 14.0, 0.86, 'JW portal')
+    # Keep the entire cornice and the old wing's roof bearing. Absorb the
+    # difference above the cornice, preserving the two stone bands and sash.
+    bands = ((9.16, 9.23), (10.05, 10.078), (11.44, 11.52))
+    span = 13.16 - 8.03 - sum(b - a for a, b in bands)
+
+    def upper(h):
+        if h <= 8.03:
+            return z + h
+        if h >= 13.16:
+            return datum + h
+        run = h - 8.03 - sum(max(0, min(b, h) - a) for a, b in bands)
+        return z + h - (z - datum) * run / span
+
+    body.v = [(x, y, upper(u - z)) for x, y, u in body.v]
     mesh.add_part('东北三折挑檐与连续侧墙', body)
     glazing_mesh = Mesh()
     glazing(glazing_mesh, side, side_len, C, lights=4, detail=detail, marked=detail)
@@ -339,13 +380,12 @@ def build(b, datum, C, detail, ordinary):
     mesh.add_part('两根独立圆柱及环形柱础柱头', columns)
     walk = Mesh()
 
-    def block(poly, hi, mat):
-        prism(walk, poly, -0.025, hi, z, Cmat(mat))
+    def block(poly, hi, mat, surface=None):
+        prism(walk, poly, datum - z - 0.025, hi, z, Cmat(mat), surface)
 
     # Deck behind both columns, wrapped around the glazing. The side approach and ramp
     # share only their boundary; the main stair descends perpendicular to the front door.
     end = L + 0.92
-    block([inner, E, K, R, W], FLOOR, 'JW paving')
     # The east ramp rises approximately tangentially to the diagonal wall. Its width is
     # defined by the two visible lower corners in 259 degrees; the front stair meets its side.
     A = (-472.10, -624.43)
@@ -355,51 +395,77 @@ def build(b, datum, C, detail, ordinary):
     G = (-466.05, -619.15)
     edge0 = H
     edge1 = cross(front, end, 4.68)
-    block([E, A, T, H, edge1, cross(front, end, 0.28), W, R, K], FLOOR, 'JW paving')
-    block([F, T, H, G], [0.032, FLOOR, FLOOR, 0.032], 'JW paving')
+    flags = Cmat('JW stone flags')
+    deck = (flags, flag_uv(H, edge1))
+    block([inner, E, K, R, W], FLOOR, 'JW paving', deck)
+    block(
+        [E, A, T, H, edge1, cross(front, end, 0.28), W, R, K], FLOOR, 'JW paving', deck
+    )
+    # Eight squares per repeat. Keep the long joints parallel to the two kerbs.
+    ramp_uv = {F: (0, 0), G: (3.5, 0), H: (3.5, 6.5), T: (0, 6.5)}
+    # Fix the F-H diagonal: the two corners at the walk differ by 28 cm.
+    paved(
+        walk,
+        [(*F, z), (*G, RAMP_EAST), (*H, z + FLOOR), (*T, z + FLOOR)],
+        [(0, 1, 2), (0, 2, 3)],
+        datum - 0.025,
+        Cmat('JW paving'),
+        (Cmat('JW ramp blocks'), ramp_uv.__getitem__),
+    )
     direction = (front.nx, front.ny)
 
     def outward(pt, d):
         return (pt[0] + direction[0] * d, pt[1] + direction[1] * d)
 
+    def tread(points, h, panels):
+        # One row per tread. Keep the transverse joints off the lip.
+        uv = dict(
+            zip(points, [(0, 0.02), (panels / 4, 0.02), (panels / 4, 0.23), (0, 0.23)])
+        )
+        block(points, h, 'JW tread', (flags, uv.__getitem__))
+
+    # End each tread flush with the inner edge of its nosing.
+    start = 0
     for i in range(4):
-        d = i * 0.43
+        lip = i * 0.43 + 0.387
+        end = lip + 0.048
         h = FLOOR * (4 - i) / 4
-        block(
+        tread(
             [
-                outward(edge0, d),
-                outward(edge1, d),
-                outward(edge1, d + 0.43),
-                outward(edge0, d + 0.43),
+                outward(edge0, start),
+                outward(edge1, start),
+                outward(edge1, lip),
+                outward(edge0, lip),
             ],
             h,
-            'JW tread',
+            12,
         )
         block(
             [
-                outward(edge0, d + 0.387),
-                outward(edge1, d + 0.387),
-                outward(edge1, d + 0.435),
-                outward(edge0, d + 0.435),
+                outward(edge0, lip),
+                outward(edge1, lip),
+                outward(edge1, end),
+                outward(edge0, end),
             ],
             h + 0.009,
             'JW nosing',
         )
+        start = end
     # Five distinct side risers between the ramp kerb and the toe of the tiled return.
     P = (-470.93, -624.41)
 
-    def lerp(a, b, t):
-        return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-
+    # Intersect the 146 mm kerb with A-T and P-F. The inner edge stays
+    # at least 16 mm above the fan treads, including their outer corners.
+    cap = mix(T, A, 0.03961)
+    toe = mix(F, P, 0.04657)
     for i in range(5):
-        t0 = i / 5
-        t1 = (i + 1) / 5
-        pts = [lerp(A, P, t0), lerp(T, F, t0), lerp(T, F, t1), lerp(A, P, t1)]
-        block(pts, FLOOR * (5 - i) / 5, 'JW tread')
-    perp = (-0.067, -0.13)
-    off = lambda p: (p[0] + perp[0], p[1] + perp[1])
-    block(
-        [off(F), off(T), T, F], [0.16, FLOOR + 0.105, FLOOR + 0.105, 0.16], 'JW nosing'
-    )
+        t0, t1 = i / 5, (i + 1) / 5
+        tread(
+            [mix(A, P, t0), mix(cap, toe, t0), mix(cap, toe, t1), mix(A, P, t1)],
+            FLOOR * (5 - i) / 5,
+            6,
+        )
+    block([toe, cap, T, F], [0.165, FLOOR + 0.165, FLOOR + 0.165, 0.165], 'JW nosing')
     mesh.add_part('包角台阶、平台与斜坡', walk)
+    build_court(mesh, C, detail, F, G, H, P, edge1, outward)
     return mesh

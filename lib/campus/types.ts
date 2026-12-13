@@ -1,3 +1,4 @@
+import type { MessageKey } from './i18n';
 import type { CameraSnapshot } from './share';
 export type LayerKey =
   | 'buildings'
@@ -6,7 +7,6 @@ export type LayerKey =
   | 'boundary'
   | 'water'
   | 'sports'
-  | 'context'
   | 'labels';
 export type SelectionOrigin = 'manual' | 'tour' | 'restore';
 export type Quality = 'auto' | 'fine' | 'smooth';
@@ -134,9 +134,10 @@ export interface SceneController {
   setLayer: (key: LayerKey, on: boolean) => void;
   setPreset: (p: Preset) => void;
   setQuality: (q: Quality) => void;
-  view: (
-    v: 'overview' | 'top' | 'tilt' | 'north' | 'zoomIn' | 'zoomOut',
-  ) => void;
+  view: (v: 'overview' | 'top' | 'north') => void;
+  /** 单击走一步，按住沿视线连续推进；松开即停。 */
+  zoomStart: (direction: 1 | -1) => void;
+  zoomStop: () => void;
   exportImage: () => Promise<void>;
   retry: () => void;
   dispose: () => void;
@@ -150,10 +151,9 @@ export const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   boundary: true,
   water: true,
   sports: true,
-  context: true,
   labels: true,
 };
-export const CATEGORY_NAMES: Record<Category, string> = {
+export const CATEGORY_NAMES: Record<Category, MessageKey> = {
   academic: '教学',
   living: '生活',
   culture: '文体',

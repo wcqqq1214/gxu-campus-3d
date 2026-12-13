@@ -3,6 +3,7 @@ import { Download, Share2 } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { MessageKey } from '@/lib/campus/i18n';
 import { encodeShare } from '@/lib/campus/share';
 import type { SceneController } from '@/lib/campus/types';
 
@@ -20,7 +21,7 @@ export function CampusShare({
   ready: boolean;
   controller: RefObject<SceneController | null>;
   pauseMotion: () => void;
-  notify: (message: string, failed?: boolean) => void;
+  notify: (message: MessageKey, failed?: boolean) => void;
 }) {
   const { t, locale } = useCampusLocale();
   const [link, setLink] = useState('');

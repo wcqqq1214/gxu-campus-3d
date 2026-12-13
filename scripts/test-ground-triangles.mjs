@@ -68,3 +68,18 @@ test('没有退化面的网格保留原索引对象', () => {
   assert.equal(pruneGroundTriangles(root), 0);
   assert.equal(geometry.index, index);
 });
+test('仅标记地形压缩法线，Three 仍能读回有符号分量', () => {
+  const { root, geometry } = fixture();
+  const normal = new THREE.Float32BufferAttribute(15, 3);
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -0.6, 0.8, 0);
+  geometry.setAttribute('normal', normal);
+  pruneGroundTriangles(root);
+  assert.equal(geometry.attributes.normal, normal);
+  root.userData.campusTerrainNormals = true;
+  pruneGroundTriangles(root);
+  const packed = geometry.attributes.normal;
+  assert.ok(packed.array instanceof Int16Array);
+  assert.equal(packed.normalized, true);
+  assert.ok(Math.abs(packed.getX(4) + 0.6) < 0.5 / 32767);
+  assert.ok(Math.abs(packed.getY(4) - 0.8) < 0.5 / 32767);
+});

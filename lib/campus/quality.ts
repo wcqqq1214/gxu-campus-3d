@@ -49,8 +49,7 @@ export class AdaptiveQuality {
       return false;
     }
     this.low = fps < 32 ? this.low + 1 : 0;
-    // The smooth tier intentionally caps rendering at about 30 fps.
-    this.good = fps >= (this.level === 2 ? 28 : 48) ? this.good + 1 : 0;
+    this.good = fps >= 48 ? this.good + 1 : 0;
     if (this.low >= 2 && this.level < 2) {
       this.level = (this.level + 1) as QualityLevel;
     } else if (this.good >= 10 && !this.cooldown && this.level > 0) {
@@ -86,6 +85,7 @@ export function qualityProfile(
     nearTrees: level === 0,
     treeDensity: [1, 0.75, 0.55][level],
     detailBudgetMiB: Math.min(compact ? 32 : 64, [64, 48, 24][level]),
+    maxFps: quality === 'auto' && saveData ? 30 : level === 2 ? 60 : null,
   };
 }
 

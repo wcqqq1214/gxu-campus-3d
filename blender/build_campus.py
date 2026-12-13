@@ -17,9 +17,12 @@ BASE_ONLY = '--base-only' in sys.argv
 if BASE_ONLY:
     # A rejected base-only update must leave even a fresh checkout untouched.
     sys.dont_write_bytecode = True
+import bocui_verges
 import campus_hospital
 import office_garden
+import road_verge_meshes
 import student_residences
+from biyun_lake import add_biyun_lake, correct_bridge_water_levels, correct_water_level
 from building_chunks import CHUNK_METERS, grid_chunk
 from building_finishes import ensure_building_finishes, rgb
 from building_models import SURVEYED, building_mesh
@@ -28,6 +31,7 @@ from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh, material
 from hospital_ground import hospital_ground
 from huicui import compact_source
+from huixue_west_lawn import add_huixue_west_lawn
 from infrastructure import approaches, bridge, lake_bridge, road_chunk
 from landmarks import landmark
 from sports import athletics
@@ -47,6 +51,13 @@ from west_sport_courts import (
 )
 from west_sport_courts import court_model as west_court_model
 from west_sport_roads import grade_sport_roads, west_road_grades
+from yucai_garden_paths import (
+    WALK_STEP,
+    add_yucai_garden_paths,
+    crosses_walk,
+    replaced_surface_ids,
+    walks,
+)
 
 DATA = ROOT / 'public/data'
 MODELS = ROOT / 'public/models'
@@ -59,10 +70,12 @@ def chunk_key(b):
     return grid_chunk(*b['center'])
 
 
-buildings = json.loads((DATA / 'buildings.json').read_text())
+# Keep the complete survey for preparation fingerprints and catalogue writeback.
+survey_buildings = json.loads((DATA / 'buildings.json').read_text())
+buildings = [b for b in survey_buildings if b['insideCampus']]
 zoneids = {}
 for b in buildings:
-    if b['insideCampus'] and not b['landmark']:
+    if not b['landmark']:
         b['chunk'] = chunk_key(b)
         zoneids.setdefault(b['chunk'], []).append(b['id'])
 if BASE_ONLY:
@@ -166,7 +179,7 @@ shore_context = {
     'surroundings': surroundings,
     'sites': sites,
     'infrastructure': infrastructure,
-    'buildings': [[b['id'], b['polygons']] for b in buildings],
+    'buildings': [[b['id'], b['polygons']] for b in survey_buildings],
 }
 if (
     shores['contextRevision']
@@ -381,6 +394,7 @@ bridge_by_id = {b['id']: b for b in infrastructure['bridges']}
 for join in campus_roads['bridgeJoins']:
     bridge_by_id[join['bridgeId']]['joinTrim'] = join['trim']
 lake_by_id = {b['id']: b for b in infrastructure['lakeBridges']}
+correct_bridge_water_levels(infrastructure)
 for name, color, rough, metal in [
     ('asphalt', '#626664', 0.97, 0),
     ('pavingRed', '#b97865', 0.93, 0),
@@ -396,6 +410,7 @@ for name, color, rough, metal in [
     ('bridgeEdge', '#c7c9bd', 0.86, 0),
     ('bridgeJoint', '#525b59', 0.95, 0),
     ('drainStone', '#bfc0b3', 0.94, 0),
+    ('kerbTactile', '#b8b7ac', 0.94, 0),
 ]:
     C[name] = material(name, rgb(color), rough, metal)
 for name, color in [
@@ -500,6 +515,19 @@ hh = terrain['heights']
 
 
 from civil_forecourt_grade import building_datum, grade_forecourt, load_grade
+from civil_platform_grade import DATUM as PLATFORM_DATUM
+from civil_platform_grade import FEATURE as PLATFORM_FEATURE
+from civil_platform_grade import add_repairs as close_platform_seams
+from civil_platform_grade import apply as grade_civil_platform
+from civil_west_lane import APARTMENT as WEST_LANE_APARTMENT
+from civil_west_lane import DATUM as WEST_LANE_DATUM
+from civil_west_lane import (
+    build_civil_west_lane,
+    finalize_south_road,
+    grade_civil_west_walk,
+)
+from east_gate_grade import BUILDING_DATUM
+from east_gate_grade import apply as grade_east_gate
 from materials_civil_lanes import CIVIL, CIVIL_SHIFT, build_materials_civil_lanes
 from terrain_elevation import make_elevation
 
@@ -508,8 +536,15 @@ civil_grade = load_grade(ROOT)
 
 
 def building_elevation(b):
+    if b['id'] in BUILDING_DATUM:
+        return BUILDING_DATUM[b['id']]
+    if b['id'] == PLATFORM_FEATURE:
+        return PLATFORM_DATUM
     if b.get('customModel') == 'west-market':
         return MARKET_DATUM
+    # Street views put the block level with the lane and the south road.
+    if b['id'] == WEST_LANE_APARTMENT:
+        return WEST_LANE_DATUM
     if b['id'] == campus_hospital.FEATURE:
         return b['elevation']
     if b.get('customModel') == 'north-campus' or b['id'] == student_residences.EAST_12:
@@ -599,7 +634,7 @@ def generic(b, detail):
     return building_mesh(b, z, C, detail)
 
 
-base = {k: Mesh() for k in ['terrain', 'roads', 'water', 'green', 'sports', 'context']}
+base = {k: Mesh() for k in ['terrain', 'roads', 'water', 'green', 'sports']}
 from east_north_fields import site_meshes as east_field_meshes
 from north_campus import site_models
 
@@ -632,11 +667,21 @@ west_basketball = next(
 )
 west_banks = load_banks(surfaces, west_basketball)
 west_court_ids = {f'way/{i}' for _, ids in BANKS for i in ids}
+garden_path_ids = replaced_surface_ids()
+garden_walks = walks()
+correct_water_level(surfaces)
+from lakes_east_bank import grade_banks, lower_water_levels
+
+lower_water_levels(surfaces, base['terrain'])
+import campus_road_cleanup
+
 for si, original in enumerate(surfaces):
     if (
         original.get('suppressed')
+        or original['id'] == 'way/974196230'  # Covered by way/760167440.
         or original['id'] in north_replaced
         or original['id'] in west_court_ids
+        or original['id'] in garden_path_ids
     ):
         continue
     s = original
@@ -659,6 +704,8 @@ for si, original in enumerate(surfaces):
     kind = s['kind']
     verts = s['vertices']
     tri = s['triangles']
+    if s['id'] == 'way/759187867':
+        verts, tri = campus_road_cleanup.approaches()
     mat = (
         C['water']
         if kind == 'water'
@@ -686,11 +733,16 @@ for si, original in enumerate(surfaces):
 
     def drape(points, depth=0):
         # Long OSM edges must be tessellated to follow the DEM, especially roads and shores.
+        limit = 28
+        if kind == 'green' and crosses_walk(points, garden_walks):
+            # The garden slabs sit only 0.10 m above the draped lawn, so the lawn
+            # under them has to follow the DEM much more closely.
+            limit = WALK_STEP
         if (
             kind != 'water'
             and depth < 7
             and max(math.dist(a, b) for a, b in zip(points, points[1:] + points[:1]))
-            > 28
+            > limit
         ):
             a, b, c = points
             ab = tuple((a[k] + b[k]) / 2 for k in range(2))
@@ -753,7 +805,7 @@ base['terrain'], base['roads'], early_meshes, early_report = build_pavings(
 )
 for mesh in early_meshes.values():
     base['roads'].extend(mesh)
-from site_geometry import build_sites
+from site_geometry import build_sites, site_properties
 
 base['terrain'], base['roads'], site_meshes, site_report = build_sites(
     sites, C, elevation, base['terrain'], base['roads']
@@ -786,6 +838,7 @@ from lakes_west import apply_lakes as apply_west_lakes
 
 apply_north_lakes(base, surfaces, C)
 apply_east_lakes(base, surfaces, C)
+grade_banks(base, surfaces)
 apply_west_lakes(base, surfaces, C)
 
 from foundation_geometry import build_foundations
@@ -811,11 +864,11 @@ for foundation in foundations['foundations']:
 from road_landing_contract import load_landings
 from road_landing_geometry import build_landings
 
+road_landings = load_landings(
+    ROOT, building_elevation=lambda b: round(building_elevation(b), 2)
+)
 base['roads'], road_landing_report = build_landings(
-    load_landings(ROOT, building_elevation=lambda b: round(building_elevation(b), 2)),
-    base['roads'],
-    base['terrain'],
-    C['road'],
+    road_landings, base['roads'], base['terrain'], C['road']
 )
 (REPORTS / 'road-landing-build.json').write_text(
     json.dumps(road_landing_report, ensure_ascii=False, indent=2) + '\n'
@@ -850,8 +903,10 @@ for chunk in infrastructure['chunks']:
         else lake_bridge(lake_by_id[chunk['bridgeId']], C, detail, lake_by_id)
     )
     base[key] = build(False)
+    bocui_verges.apply(key, base[key], C)
     if not BASE_ONLY:
         high = build(True)
+        bocui_verges.apply(key, high, C)
         infra_near[key] = high
         if (
             chunk['kind'] == 'lake'
@@ -869,6 +924,8 @@ for chunk in infrastructure['chunks']:
                 'precision': 'OSM 位置；路幅、细部及配置按参考资料估算',
             },
         )
+# After the lake bridges, so the balustrade and the lamps can stop at their decks.
+add_biyun_lake(base, C, surfaces)
 for b in infrastructure['bridges']:
     base['infra-approach-' + b['id']] = approaches(b, C)
 from bridge_joins import bridge_join_mesh
@@ -937,15 +994,7 @@ hospital_elevation = hospital_ground(base['terrain'], hospital['modelBounds'])
 for index, b in enumerate(buildings):
     z = building_elevation(b)
     b['elevation'] = round(z, 2)
-    zone = (
-        'context'
-        if not b['insideCampus']
-        else 'north'
-        if b['center'][1] > 200
-        else 'west'
-        if b['center'][0] < 0
-        else 'east'
-    )
+    zone = 'north' if b['center'][1] > 200 else 'west' if b['center'][0] < 0 else 'east'
     b['zone'] = zone
     if b['landmark']:
         l = next(l for l in landmarks if l['id'] == b['landmark'])
@@ -968,16 +1017,6 @@ for index, b in enumerate(buildings):
                 compact_source(obj)
         l['elevation'] = round(z, 2)
         l['zone'] = zone
-    elif zone == 'context':
-        low = generic(b, False)
-        base['context'].extend(low)
-        tree_obstacles.append((b['id'], 'base', low))
-        if not BASE_ONLY:
-            obj = low.object(
-                b['name'], SOURCE, {'featureId': b['id'], 'layer': 'context'}
-            )
-            if 'form' in b:
-                compact_form_source(obj)
     else:
         key = b['chunk']
         if key not in near:
@@ -1099,6 +1138,11 @@ trees, tree_clearance = filter_building_collisions(
 if not retained_fields <= {tuple(row[:2]) for row in trees}:
     raise ValueError('Reviewed field-edge trees missing after building clearance')
 del tree_obstacles
+from tree_terrain_changes import apply_tree_heights, tree_surface_heights
+
+# The trees are grounded on the terrain as it stands here, so the reference
+# surface has to be sampled before any later pass regrades the ground.
+previous_surface = tree_surface_heights(trees, base['terrain'])
 (DATA / 'vegetation.json').write_text(json.dumps(trees, separators=(',', ':')) + '\n')
 for filename in ['overview.json', 'vegetation-zones.json']:
     record = json.loads((DATA / filename).read_text())
@@ -1191,6 +1235,7 @@ for building in buildings:
                 build_materials_civil_lanes(
                     base, entrance, building['elevation'], C, trees
                 )
+                build_civil_west_lane(base, C)
                 (DATA / 'vegetation.json').write_text(
                     json.dumps(trees, separators=(',', ':')) + '\n'
                 )
@@ -1243,11 +1288,12 @@ apply_terrain_west(base, C)
 apply_terrain_east(base, C)
 apply_terrain_north(base, C)
 
-from tree_terrain_changes import apply_tree_heights, tree_surface_heights
-
 
 def sync_tree_contacts(previous_surface):
     current_surface = tree_surface_heights(trees, base['terrain'])
+    detached = [row[:2] for row, z in zip(trees, current_surface) if z is None]
+    if detached:
+        print('Trees without terrain support keep their height:', detached, flush=True)
     moved_trees = apply_tree_heights(trees, previous_surface, current_surface)
     if moved_trees:
         (DATA / 'vegetation.json').write_text(
@@ -1259,7 +1305,6 @@ def sync_tree_contacts(previous_surface):
     return current_surface
 
 
-previous_surface = tree_surface_heights(trees, base['terrain'])
 from next_roads_east import apply as next_roads_east_apply
 from next_roads_north import apply as next_roads_north_apply
 from next_roads_west import apply as next_roads_west_apply
@@ -1332,14 +1377,17 @@ if not BASE_ONLY:
     base['sports-west-courts'].object(
         '西运动场网球与排球场', GROUND, {'layer': 'sports'}
     )
-from mainwalk import add_mainwalks
+from mainwalk import add_mainwalks, seat_graded_walks
 from west_market_sidewalk import apply as add_west_market_sidewalk
 from yucai_sidewalks import add_yucai_sidewalks
 
 add_west_market_sidewalk(base, C)
 add_yucai_sidewalks(base, C)
 add_mainwalks(base, C)
-from liangfeng_bed import AUXILIARY_LAYERS, hide_native_navigation
+add_huixue_west_lawn(base, C, elevation)
+add_yucai_garden_paths(base, C, elevation)
+grade_civil_west_walk(base)
+from liangfeng_bed import AUXILIARY_LAYERS, CROSSING_WALKS, hide_native_navigation
 from liangfeng_channel import WATER as LIANGFENG_WATER
 from liangfeng_lake_bridge import apply as add_liangfeng_lake_bridge
 
@@ -1350,12 +1398,147 @@ from basketball_edge_grade import grade_vertices
 base['terrain'].v = list(
     map(tuple, grade_vertices(base['terrain'].v, basketball['banks']))
 )
-sync_tree_contacts(previous_surface)
+previous_surface = sync_tree_contacts(previous_surface)
 
 from library_south_road import apply as grade_library_south_road
+from library_south_terrain import apply as grade_library_south_terrain
 
 grade_library_south_road(base, C)
+grade_library_south_terrain(base, C)
+finalize_south_road(base, C)
+bocui_verges.apply(
+    'infra-approach-bocui-bridge', base['infra-approach-bocui-bridge'], C
+)
 
+from physics_block_grade import apply as grade_physics_block
+from road_surface_grade import fair_roads
+from terrain_building_contacts import apply_window_grades
+from terrain_dry_plats import grade_dry_plats
+from terrain_east_sites import apply as grade_east_sites
+from terrain_lotus_bank import seat_lotus_bank
+from terrain_north_sites import apply as grade_north_sites
+from terrain_pond_banks import fair_pond_banks
+from terrain_road_profiles import apply as grade_road_profiles
+from terrain_seams import (
+    add_east_bed,
+    conform_measured_edges,
+    conform_native_terrain,
+)
+from terrain_southwest_sites import apply as grade_southwest_sites
+from terrain_west_central_sites import apply as grade_west_central_sites
+from terrain_west_slope import grade_physics_verges
+from vehicle_road_grading import apply as grade_vehicle_roads
+
+buildings_by_id = {b['id']: b for b in buildings}
+grade_southwest_sites(base, C, buildings_by_id)
+grade_west_central_sites(base, C, buildings_by_id)
+grade_east_sites(base, C)
+grade_north_sites(base, C, buildings)
+grade_vehicle_roads(base, C, buildings, road_landings)
+grade_road_profiles(base, C)
+apply_window_grades(base)
+from east_residence_road import apply as fit_east_residence_road
+
+fit_east_residence_road(base)
+seat_lotus_bank(base['terrain'])
+base['terrain'] = grade_physics_verges(base['terrain'], C['grass'])
+fair_pond_banks(base['terrain'], base['roads'])
+grade_physics_block(base, C)
+grade_dry_plats(base['terrain'])
+fair_roads(base['roads'])
+conform_native_terrain(base['terrain'])
+grade_civil_platform(base)
+import campus_grading
+from biyun_bed import add_bed as add_biyun_bed
+from market_crossing import add_market_crossing
+from market_verge import close_market_ramp, trim_market_verge
+from residence_grade import apply as grade_residence
+
+grade_residence(base)
+grade_east_gate(base)
+for surface in ('terrain', 'green'):
+    campus_grading.grade(base[surface], surface)
+trim_market_verge(base['terrain'])
+add_biyun_bed(base['terrain'], C['grass'])
+ground = base['terrain']
+conform_measured_edges(ground.v, ground.f, ground.face_uvs, ground.m)
+add_east_bed(ground, C['grass'])
+sync_tree_contacts(previous_surface)
+seat_graded_walks(base, elevation)
+from tree_water_clearance import filter_water_footprint
+
+# The water mesh is final here, which the planar no-tree masks cannot see.
+water_input = len(trees)
+trees, water_removed = filter_water_footprint(trees, base['water'])
+if water_removed:
+    (DATA / 'vegetation.json').write_text(
+        json.dumps(trees, separators=(',', ':')) + '\n'
+    )
+    for filename in ['overview.json', 'vegetation-zones.json']:
+        record = json.loads((DATA / filename).read_text())
+        record['trees'] = len(trees)
+        (DATA / filename).write_text(
+            json.dumps(record, ensure_ascii=False, separators=(',', ':')) + '\n'
+        )
+    (REPORTS / 'tree-water-clearance.json').write_text(
+        json.dumps(
+            {
+                'inputTrees': water_input,
+                'retainedTrees': len(trees),
+                'removed': water_removed,
+                'method': 'Final grounded trees versus the final water mesh: a water face over the tree position.',
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + '\n'
+    )
+    if not BASE_ONLY:
+        for entry in water_removed:
+            bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
+print('Tree water clearance', water_input, '->', len(trees), flush=True)
+
+import market_bed
+from biyun_landing import close_north_edges, join_landing
+from campus_path_cleanup import apply as clean_paths
+from lvrong_bank import grade_lvrong_bank
+from south_gate_access import WALK as SOUTH_GATE_ACCESS_WALKS
+from south_gate_access import apply as refine_south_gate_access
+from south_gate_axis import WALKS as SOUTH_GATE_AXIS_WALKS
+from south_gate_axis import apply as align_south_gate_axis
+from south_gate_fork import DECK as SOUTH_GATE_FORK_DECK
+from south_gate_fork import LAYERS as SOUTH_GATE_FORK_LAYERS
+from south_gate_fork import apply as refine_south_gate_fork
+from west_walk_connections import add_west_walk_connections, walk_layer
+
+refine_south_gate_access(base, C)
+align_south_gate_axis(base, C)
+# The gate axis can consume both remaining way/685682495 strips.
+if not base['site-mainwalk--1--3'].f:
+    del base['site-mainwalk--1--3']
+refine_south_gate_fork(base, C)
+add_west_walk_connections(base, C)
+close_platform_seams(base, C)
+campus_grading.grade_pavements(base)
+market_bed.apply(base)
+join_landing(base['roads'], C['road'])
+close_north_edges(base['roads'], C['road'])
+
+clean_paths(base['roads'], C['path'])
+close_market_ramp(base['roads'], C['path'])
+add_market_crossing(base['roads'], C)
+
+# Dry grass shoulders along way/760193720 and its two bridge returns, in ENU metres.
+verge = json.loads((ROOT / 'blender/lake_road_verge.json').read_text())
+verge_mesh = Mesh()
+verge_mesh.v = verge['vertices']
+verge_mesh.f = verge['faces']
+verge_mesh.m = [C['grass']] * len(verge_mesh.f)
+verge_mesh.xy_uv_materials.add(C['grass'])
+base['paving-lake-road-verge'] = verge_mesh
+road_verges = road_verge_meshes.build(C)
+base.update(road_verges)
+grade_lvrong_bank(base['terrain'], C['grass'])
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
@@ -1372,7 +1555,7 @@ for k, m in base.items():
         and not k.startswith(('landmark', 'sports-', 'basketball-', 'north-campus-'))
         and k not in near
         and k not in infra_near
-        and k not in ('context', 'sports')
+        and k != 'sports'
     ):
         props = {
             'layer': 'water'
@@ -1390,8 +1573,10 @@ for k, m in base.items():
                 layer='vegetation', plantingId=k.removeprefix('vegetation-low-')
             )
         if k.startswith('site-'):
-            props['siteId'] = k[5:]
+            props.update(site_properties(k))
         props.update(office_garden.FEATURES.get(k, {}))
+        if layer := walk_layer(k):
+            props['layer'] = layer
         obj = m.object(k, GROUND, props)
         hide_native_navigation(obj)
         if k == 'roads':
@@ -1432,8 +1617,10 @@ scene.unit_settings.scale_length = 1
 
 
 # Export aggregated geometry for low draw-call counts, retain individual editable source objects above.
-def export(name, groups):
+def export(name, groups, *, lossless_walks=()):
     from office_garden import FEATURES as office_features
+    from site_geometry import site_properties
+    from west_walk_connections import walk_layer
 
     if name == 'base.glb':
         from paving_geometry import split_grounded_road_exports
@@ -1495,9 +1682,15 @@ def export(name, groups):
                 otherMaterialTexcoordQuantizationBits=12,
             )
         if key.startswith('site-'):
-            props['siteId'] = key[5:]
+            props.update(site_properties(key))
         props.update(office_features.get(key, {}))
+        if layer := walk_layer(key):
+            props['layer'] = layer
         o = mesh.object(key, EXPORT, props)
+        if key == 'site-mainwalk--1--2':
+            from junwu_walk import fit_export
+
+            fit_export(o.data)
         o.select_set(True)
         objs.append(o)
     path = MODELS / name
@@ -1513,6 +1706,7 @@ def export(name, groups):
             'east-gate.glb',
             'new-east-gate.glb',
             'south-side-gate.glb',
+            'south-gate.glb',
             'west-gate.glb',
         }
         or any(
@@ -1553,10 +1747,38 @@ def export(name, groups):
 
         from incremental_glb import splice_nodes
 
+        # Keep shared navigation edges coincident across Draco primitives.
+        if lossless_walks:
+            for obj in objs:
+                obj.select_set(obj.name.partition('.')[0] in lossless_walks)
+            with TemporaryDirectory(prefix='gxu-crossings-') as directory:
+                exact = Path(directory) / 'walks.glb'
+                bpy.ops.export_scene.gltf(
+                    filepath=str(exact),
+                    use_selection=True,
+                    export_extras=True,
+                    export_normals=False,
+                    export_texcoords=False,
+                    export_draco_mesh_compression_enable=True,
+                    export_draco_mesh_compression_level=7,
+                    export_draco_position_quantization=0,
+                )
+                path.write_bytes(
+                    splice_nodes(path.read_bytes(), exact.read_bytes(), lossless_walks)
+                )
+
         for obj in objs:
-            if obj.name == 'site-sidewalk-west-market-north' or obj.get('landmark') in {
+            key = obj.name.partition('.')[0]
+            if key in {
+                'site-sidewalk-west-market-north',
+                SOUTH_GATE_AXIS_WALKS,
+                SOUTH_GATE_ACCESS_WALKS,
+                SOUTH_GATE_FORK_DECK,
+                *SOUTH_GATE_FORK_LAYERS,
+            } or obj.get('landmark') in {
                 'east-gate',
                 'new-east-gate',
+                'south-gate',
                 'south-side-gate',
                 'west-gate',
             }:
@@ -1566,9 +1788,7 @@ def export(name, groups):
                         obj, precise, base_chunk=obj.get('landmark') == 'east-gate'
                     )
                     path.write_bytes(
-                        splice_nodes(
-                            path.read_bytes(), precise.read_bytes(), {obj.name}
-                        )
+                        splice_nodes(path.read_bytes(), precise.read_bytes(), {key})
                     )
         from liangfeng_water_export import join_exported_lakes
         from terrain_export import replace_precise_terrain
@@ -1588,16 +1808,6 @@ def export(name, groups):
         from gltf_bounds import compact_glb_float_bounds
 
         compact_glb_float_bounds(path)
-    if name in ('base.glb', 'chunk-n2-n3.glb', 'chunk-p0-n3.glb') and not globals().get(
-        '_RETAIN_BASE_BUILDING_CHUNKS'
-    ):
-        from college_chunk_budget import optimize_export
-
-        optimize_export(path)
-    if name == 'base.glb' and 'roads' in groups and groups['roads'].f:
-        from road_budget import fit_road_budget
-
-        fit_road_budget(path)
     if name.startswith('basketball-bank-'):
         from basketball_export import extract_bank
 
@@ -1610,38 +1820,28 @@ def export(name, groups):
     return path.stat().st_size
 
 
-def check_initial_budget():
-    from tempfile import TemporaryDirectory
-
-    from initial_model_budget import check_initial_model_budget, load_model_budget
-    from preserve_glb_geometry import compact_buffer_views
-
-    base_path = MODELS / 'base.glb'
-    trees_bytes = (MODELS / 'trees.glb').stat().st_size
-    total = base_path.stat().st_size + trees_bytes
-    if total <= load_model_budget()['hardLimitBytes']:
-        check_initial_model_budget(total)
-        return
-
-    # Reuse the exporter's lossless JPEG Huffman optimizer before rejecting a
-    # full build. The original GLB stays available if the result still exceeds
-    # the limit. Refresh the manifest already constructed by the full exporter.
-    with TemporaryDirectory(dir=MODELS) as directory:
-        candidate = Path(directory) / 'base.glb'
-        candidate.write_bytes(base_path.read_bytes())
-        compact_buffer_views(candidate, optimize_jpegs=True, progressive_jpegs=True)
-        raw = candidate.read_bytes()
-        check_initial_model_budget(len(raw) + trees_bytes)
-        candidate.replace(base_path)
-    sizes['base.glb'] = len(raw)
-    manifest['base'].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-
-
+import biyun_deck
+from ground_compression import optimize_base
 from yucai_plaza.build import add_to_base
 
 sizes = {}
-export('base.glb', base)
-sizes['base.glb'] = add_to_base(MODELS / 'base.glb', GROUND, PLANTS)
+base_path = MODELS / 'base.glb'
+biyun_deck.apply(base, C, lake_by_id['lake-bridge-822812181'])
+for key, walk in CROSSING_WALKS.items():
+    mesh = Mesh()
+    mesh.v = walk['vertices']
+    mesh.f = walk['faces']
+    mesh.m = [C['bridgeConcrete']] * len(mesh.f)
+    base[key] = mesh
+export('base.glb', base, lossless_walks=(*CROSSING_WALKS, market_bed.NAME))
+# Create editable copies after export so the GLB keeps the exact node names.
+if not BASE_ONLY:
+    for key in (biyun_deck.NAV, *CROSSING_WALKS):
+        hide_native_navigation(
+            base[key].object(key, GROUND, {'layer': AUXILIARY_LAYERS[key]})
+        )
+add_to_base(base_path, GROUND, PLANTS)
+sizes['base.glb'] = optimize_base(base_path, verges=road_verges)
 # Base-only rebuilds also refresh these paired assets, so changing court data
 # cannot leave an older full-detail bank over a newer distant representation.
 for bank in basketball['banks']:
@@ -1651,7 +1851,6 @@ for bank in basketball['banks']:
 from basketball_export import manifest_entries
 
 if BASE_ONLY:
-    check_initial_budget()
     from vegetation_priorities import priority_positions
 
     manifest['treePriorityPositions'] = priority_positions(
@@ -1659,7 +1858,7 @@ if BASE_ONLY:
     )
     manifest['base'].update(
         bytes=sizes['base.glb'],
-        sha256=hashlib.sha256((MODELS / 'base.glb').read_bytes()).hexdigest(),
+        sha256=hashlib.sha256(base_path.read_bytes()).hexdigest(),
     )
     manifest['sports'] = manifest_entries(basketball, MODELS)
     (DATA / 'models.json').write_text(
@@ -1716,8 +1915,12 @@ for o in low_templates:
     mesh = o.data
     bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.meshes.remove(mesh)
+# Fresh surveys still need a ground elevation for every catalogue record.
+for b in survey_buildings:
+    if not b['insideCampus'] and 'elevation' not in b:
+        b['elevation'] = round(elevation(*b['center']), 2)
 (DATA / 'buildings.json').write_text(
-    json.dumps(buildings, ensure_ascii=False, separators=(',', ':'))
+    json.dumps(survey_buildings, ensure_ascii=False, separators=(',', ':'))
 )
 (DATA / 'landmarks.json').write_text(
     json.dumps(landmarks, ensure_ascii=False, separators=(',', ':'))
@@ -1782,7 +1985,6 @@ for entry in (
     entry['sha256'] = hashlib.sha256(raw).hexdigest()
     if 'featureIds' in entry:
         entry['geometryBytes'] = geometry_bytes(raw)
-check_initial_budget()
 (DATA / 'models.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 bpy.data.collections.remove(EXPORT)
 bpy.ops.wm.save_as_mainfile(

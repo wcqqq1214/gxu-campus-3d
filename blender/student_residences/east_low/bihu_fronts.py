@@ -85,6 +85,18 @@ def through_passage(mesh, ring, z, finish, discard):
 
 
 def north_bays(mesh, edge, z, height, finishes, near):
+    from .lane_details import screen
+
+    edge.beam(
+        mesh,
+        0,
+        edge.length,
+        z + height - 0.16,
+        z + height,
+        0.26,
+        0.68,
+        finishes['render'],
+    )
     count = round(edge.length / 4.4)
     pitch = edge.length / count
     step = height / 6
@@ -93,6 +105,15 @@ def north_bays(mesh, edge, z, height, finishes, near):
         for i in range(count):
             a, b = i * pitch, (i + 1) * pitch
             u, v = a + 0.15 * pitch, b - 0.15 * pitch
+            if i == count - 1:
+                # The strip at camera left faces north at the eastern corner.
+                end = b - 0.22
+                b, v = end - 1.10, end - 1.32
+                top = low + step
+                edge.rect(mesh, end, edge.length, low, top, 0, finishes['cream'])
+                edge.rect(mesh, b, end, low, low + 0.26, 0, finishes['cream'])
+                edge.rect(mesh, b, end, top - 0.25, top, 0, finishes['cream'])
+                screen(mesh, edge, b, end, low + 0.26, top - 0.25, finishes, 5, 11)
             sill, head = low + 1.04, low + step - 0.34
             for l, r, bot, top in [
                 (a, u, low, low + step),
@@ -103,8 +124,10 @@ def north_bays(mesh, edge, z, height, finishes, near):
                 edge.rect(mesh, l, r, bot, top, 0, finishes['cream'])
             edge.reveal(mesh, u, v, sill, head, 0, -0.47, finishes['cream'])
             sash(mesh, edge, u, v, sill, head, -0.47, finishes, near)
-            if floor in (1, 2, 3, 4):
-                # Visible lower/middle storeys of the 185° north elevation.
+            edge.beam(
+                mesh, u - 0.08, v + 0.08, sill - 0.1, sill, 0.08, 0.22, finishes['band']
+            )
+            if floor:
                 spacing = 0.18 if near else 0.36
                 divisions = round((v - u) / spacing)
                 for bar in range(1, divisions):

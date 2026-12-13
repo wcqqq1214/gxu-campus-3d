@@ -424,7 +424,9 @@ def road_chunk(chunk, C, detail):
 
                 arrow = [paint_height(q) for q in arrow]
                 m.face(arrow if side < 0 else arrow[::-1], C['roadWhite'])
-    return m
+    from vehicle_road_grading import grade_corridor
+
+    return grade_corridor(m)
 
 
 def dorm_frontage_bank(walls, walkpath, axes, width, grass):

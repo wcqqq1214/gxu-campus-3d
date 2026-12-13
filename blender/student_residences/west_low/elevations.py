@@ -1,6 +1,7 @@
 import math
 
 from geometry import MATERIALS, material
+from west_dorms import PLINTH_TOP, SLAB_THICKNESS
 
 from .surface import Surface
 
@@ -486,8 +487,8 @@ def finishes(new, targets, b, z, n, C, detail):
             m.window(
                 0,
                 L,
-                0.14,
-                levelh,
+                PLINTH_TOP,
+                levelh - SLAB_THICKNESS,
                 u - 0.56,
                 u + 0.56,
                 0.70,

@@ -3,10 +3,14 @@
 import copy
 import math
 
-from shapely.geometry import Polygon, box
-from shapely.ops import unary_union
+from shapely.geometry import box
 
-from building_overrides import footprint_revision
+from site_validation import (
+    check_building_and_entry_clearances,
+    require_building,
+    require_number_ranges,
+    require_sources_and_evidence,
+)
 
 
 def derive_entry_apron(config, buildings, source_ids):
@@ -27,9 +31,7 @@ def derive_entry_apron(config, buildings, source_ids):
     }
     if set(config) != keys or config['type'] != 'entry-apron':
         raise ValueError('Invalid entry apron fields')
-    b = next((b for b in buildings if b['id'] == config['buildingId']), None)
-    if not b or footprint_revision(b) != config['footprintRevision']:
-        raise ValueError('Stale apron building')
+    b = require_building(config, buildings, 'Stale apron building')
     entry = next(
         (
             e
@@ -40,28 +42,19 @@ def derive_entry_apron(config, buildings, source_ids):
     )
     if not entry or 'stairFlight' not in entry:
         raise ValueError('Apron requires explicit stairs')
-    if not config['sourceRefs'] or not set(config['sourceRefs']) <= source_ids:
-        raise ValueError('Unknown apron source')
-    if (
-        not isinstance(config['evidence'], dict)
-        or not config['evidence']
-        or not all(
-            isinstance(v, str) and v.strip() for v in config['evidence'].values()
-        )
-    ):
-        raise ValueError('Missing apron evidence')
-    for key, (lo, hi) in {
-        'apronDepth': (0.5, 3),
-        'gradingFeather': (1, 4),
-        'groundClearance': (0.04, 0.2),
-        'meshStep': (0.25, 1),
-    }.items():
-        if (
-            type(config[key]) not in (int, float)
-            or not math.isfinite(config[key])
-            or not lo <= config[key] <= hi
-        ):
-            raise ValueError('Invalid apron ' + key)
+    require_sources_and_evidence(
+        config, source_ids, 'Unknown apron source', 'Missing apron evidence'
+    )
+    require_number_ranges(
+        config,
+        {
+            'apronDepth': (0.5, 3),
+            'gradingFeather': (1, 4),
+            'groundClearance': (0.04, 0.2),
+            'meshStep': (0.25, 1),
+        },
+        'Invalid apron ',
+    )
     p = entry['stairFlight']
     half = p['width'] / 2
     front = p['front']
@@ -70,19 +63,13 @@ def derive_entry_apron(config, buildings, source_ids):
     frame = {'origin': entry['center'], 'angle': -math.radians(entry['bearing'])}
     area = world_shape(box(-half, front, half, end), frame)
     grading = world_shape(box(-half - feather, 0, half + feather, end + feather), frame)
-    for other in buildings:
-        shape = unary_union([Polygon(poly[0], poly[1:]) for poly in other['polygons']])
-        if grading.intersection(shape).area > 1e-5:
-            raise ValueError('Apron grading crosses a mapped building')
-        for e in other.get('form', {}).get('entrances', []):
-            if other['id'] == b['id'] and e['id'] == entry['id']:
-                continue
-            for kind in ('attachedPortico', 'stairFlight'):
-                if (
-                    kind in e
-                    and grading.intersection(Polygon(e[kind]['footprint'])).area > 1e-5
-                ):
-                    raise ValueError('Apron grading overlaps another entrance')
+    check_building_and_entry_clearances(
+        grading,
+        buildings,
+        building_message='Apron grading crosses a mapped building',
+        entry_message='Apron grading overlaps another entrance',
+        skip_entry_id=(b['id'], entry['id']),
+    )
     return (
         {
             **copy.deepcopy(config),

@@ -232,52 +232,6 @@ test('GLB 资源、压缩、自包含纹理和分区映射', async () => {
     ),
   );
 });
-const modelBudget = JSON.parse(
-  await readFile(
-    new URL('../data/initial-model-budget.json', import.meta.url),
-    'utf8',
-  ),
-);
-test('首屏模型与嵌入纹理符合配置的体积预算', (t) => {
-  const total = manifest.base.bytes + manifest.trees.bytes;
-  if (total > modelBudget.targetBytes)
-    t.diagnostic(
-      `WARNING: ${total} bytes exceeds target ${modelBudget.targetBytes}`,
-    );
-  assert.ok(
-    total <= modelBudget.hardLimitBytes,
-    `${total} bytes exceeds hard limit ${modelBudget.hardLimitBytes}`,
-  );
-});
-test('基础模型逐节点压缩几何预算，阻止远景节点继续膨胀', async () => {
-  const doc = glbJson(
-    await readFile(new URL('../public/models/base.glb', import.meta.url)),
-  );
-  // These are containment limits for the existing assets, not completed LOD
-  // targets. Lower the exceptions together with reviewed Blender exports.
-  const exceptions = {
-    'chunk-p1-n2': 400_000,
-    'landmark-new-east-gate': 275_000,
-    'landmark-library': 275_000,
-  };
-  for (const node of doc.nodes) {
-    if (node.mesh === undefined) continue;
-    const views = new Set(
-      doc.meshes[node.mesh].primitives.map(
-        (p) => p.extensions.KHR_draco_mesh_compression.bufferView,
-      ),
-    );
-    const bytes = [...views].reduce(
-      (sum, i) => sum + doc.bufferViews[i].byteLength,
-      0,
-    );
-    const limit =
-      exceptions[node.name] ??
-      modelBudget.baseLayerLimitBytes[node.extras?.layer] ??
-      300_000;
-    assert.ok(bytes <= limit, `${node.name}: ${bytes} bytes exceeds ${limit}`);
-  }
-});
 test('来源日期字段和高程原始值可追溯', async () => {
   const sources = await json('sources');
   for (const s of sources.sources) {

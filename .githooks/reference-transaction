@@ -1,0 +1,11 @@
+#!/bin/sh
+[ "$1" = prepared ] || exit 0
+while read -r old new ref; do
+  [ "$old" = "$new" ] && continue
+  case "$ref" in
+    refs/heads/main|refs/heads/master)
+      echo "更新 $ref 需要明确授权。" >&2
+      exit 1
+      ;;
+  esac
+done

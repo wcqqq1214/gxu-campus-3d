@@ -33,7 +33,7 @@ test('篮球场使用独立运动场节点，保持精选目录稳定且来源�
   assert.equal(read('overview.json').trees, read('vegetation.json').length);
 });
 
-test('basketball LODs keep the same ground and full near hardware within the initial budget', async () => {
+test('basketball LODs keep the same ground and full near hardware', async () => {
   const manifest = read('models.json');
   const parse = (url) => {
     const raw = fs.readFileSync(new URL('../public/' + url, import.meta.url));

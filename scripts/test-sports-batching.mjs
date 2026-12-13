@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { batchSportsSurfaces } from '../lib/campus/sports-batching.ts';
+import { batchSportsSurfaces } from '../lib/campus/campus-batching.ts';
 
 function fixture() {
   const root = new THREE.Group(),

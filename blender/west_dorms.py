@@ -24,6 +24,8 @@ NUMBERS = {
 }
 
 WELL_DEPTH = 3.5
+PLINTH_TOP = 0.14
+SLAB_THICKNESS = 0.16
 
 # The two lower storeys are rose render. The balcony infill varies by block.
 FINISHES = {
@@ -74,8 +76,32 @@ class Wall:
             self.angle,
         )
 
+    def face(self, mesh, corners, material):
+        points = [
+            (self.x + self.tx * u + self.nx * d, self.y + self.ty * u + self.ny * d, z)
+            for u, d, z in corners
+        ]
+        if self.tx * self.ny - self.ty * self.nx > 0:
+            points.reverse()
+        mesh.face(points, material)
 
-def balcony(w, mesh, trim, base, floor, level, center, width, number, C, detail):
+
+def balcony(
+    w,
+    mesh,
+    trim,
+    base,
+    floor,
+    level,
+    center,
+    width,
+    right,
+    sill,
+    soffit,
+    number,
+    C,
+    detail,
+):
     lower = level < 2
     pier = 0.66 if lower else 0.22
     finish = C['dormBlush' if number in (3, 5) else 'dormButter']
@@ -103,16 +129,26 @@ def balcony(w, mesh, trim, base, floor, level, center, width, number, C, detail)
         C['dormWindow'],
     )
     w.box(mesh, center - width * 0.29, -1.406, base + 1.1, 0.85, 0.055, 2.15, C['dark'])
-    clear = width - pier
-    x = center + pier / 2
+    left = center - width / 2 + pier
+    clear = right - left
+    x = (left + right) / 2
     if lower or level == 2:
-        h = 0.72 if level == 2 else 0.98
-        w.box(mesh, x, -0.08, base + h / 2, clear, 0.16, h, finish)
+        top = base + (0.72 if level == 2 else 0.98)
+        w.box(mesh, x, -0.08, (sill + top) / 2, clear, 0.16, top - sill, finish)
     else:
         w.box(mesh, x, -0.08, base + 0.48, clear * 0.54, 0.16, 0.96, finish)
     w.box(mesh, x, -0.07, base + 0.98, clear, 0.065, 0.075, C['metal'])
+    fascia_bottom = base + floor - (0.50 if lower else 0.36)
+    fascia_top = min(base + floor - (0 if lower else 0.14), soffit)
     w.box(
-        mesh, x, -0.10, base + floor - 0.25, clear, 0.20, 0.50 if lower else 0.22, outer
+        mesh,
+        x,
+        -0.10,
+        (fascia_bottom + fascia_top) / 2,
+        clear,
+        0.20,
+        fascia_top - fascia_bottom,
+        outer,
     )
     if not detail:
         return
@@ -249,16 +285,9 @@ def stair_screen(w, body, fine, z, h, width, C, detail):
     # The reveal returns from both front piers to the recessed screen.
     for side in (-1, 1):
         u = mid + side * (width / 2 - 0.06)
-        w.box(body, u, back / 2, z + h / 2, 0.12, WELL_DEPTH, h, C['white'])
+        w.box(body, u, back / 2, z + 3.3, 0.12, WELL_DEPTH, 6.6, C['dormRose'])
         w.box(
-            body,
-            u - side * 0.015,
-            back / 2,
-            z + 3.3,
-            0.13,
-            WELL_DEPTH,
-            6.6,
-            C['dormRose'],
+            body, u, back / 2, z + (6.6 + h) / 2, 0.12, WELL_DEPTH, h - 6.6, C['white']
         )
     cols = 11 if detail else 6
     rows = round((top - bottom) / (0.35 if detail else 0.62))
@@ -280,26 +309,50 @@ def stair_screen(w, body, fine, z, h, width, C, detail):
             screen,
             z + bottom + (top - bottom) * row / rows,
             width,
-            0.12,
+            0.08,
             0.07,
             C['dormScreen'],
         )
 
 
-def north_gallery(w, mesh, trim, base, floor, lower, C, detail):
+def north_gallery(w, mesh, trim, base, floor, sill, soffit, lower, C, detail):
     end = 1.75
     wall = C['dormRose' if lower else 'white']
     w.box(mesh, w.length / 2, -1.40, base + floor / 2, w.length, 0.18, floor, wall)
-    for u in (end / 2, w.length - end / 2):
-        w.box(mesh, u, -0.70, base + floor / 2, end, 1.4, floor, wall)
-        w.box(mesh, u, 0.022, base + 1.67, end * 0.64, 0.045, 1.32, C['glass'])
+    for a, b in ((0, end), (w.length - end, w.length)):
+        w.face(mesh, [(a, 0, sill), (b, 0, sill), (b, 0, soffit), (a, 0, soffit)], wall)
+        jamb, back = (b, -1.40) if a == 0 else (a, 0)
+        front = -1.40 - back
+        w.face(
+            mesh,
+            [
+                (jamb, front, sill),
+                (jamb, back, sill),
+                (jamb, back, soffit),
+                (jamb, front, soffit),
+            ],
+            wall,
+        )
+        w.box(
+            mesh, (a + b) / 2, 0.027, base + 1.67, end * 0.64, 0.045, 1.32, C['glass']
+        )
     length = w.length - 2 * end
     bays = max(1, round(length / 3.7))
     for i in range(bays):
         u = end + (i + 0.5) * length / bays
         w.box(mesh, u, -1.285, base + 1.09, 0.91, 0.055, 2.15, C['dark'])
         w.box(mesh, u + 1.0, -1.285, base + 2.07, 0.47, 0.055, 0.45, C['glass'])
-    w.box(mesh, w.length / 2, -0.085, base + 0.31, length, 0.17, 0.62, C['white'])
+    top = base + 0.62
+    w.box(
+        mesh,
+        w.length / 2,
+        -0.085,
+        (sill + top) / 2,
+        length,
+        0.17,
+        top - sill,
+        C['white'],
+    )
     w.box(mesh, w.length / 2, -0.085, base + 1.02, length, 0.07, 0.07, C['metal'])
     if detail:
         for j in range(bays * 3):
@@ -477,7 +530,9 @@ def west_dorm(b, z, C, detail):
     height = b['form']['height']
     floor = height / floors
     body, roof, entry, trim = Mesh(), Mesh(), Mesh(), Mesh()
-    body.extrude(b['polygons'], b['roofTriangles'], z - 1.4, 1.54, C['stone'])
+    body.extrude(
+        b['polygons'], b['roofTriangles'], z - 1.4, 1.4 + PLINTH_TOP, C['stone']
+    )
     wing_poly, wing_tri = (
         floor_outline(ring, clockwise)
         if number != 1
@@ -492,8 +547,8 @@ def west_dorm(b, z, C, detail):
         slab.extrude(
             polys,
             triangles,
-            z + level * floor - 0.16,
-            0.16,
+            z + level * floor - SLAB_THICKNESS,
+            SLAB_THICKNESS,
             C['white'],
             C['paleRoof'],
         )
@@ -503,7 +558,7 @@ def west_dorm(b, z, C, detail):
             for i in range(0, len(tri), 3):
                 slab.face(
                     [
-                        (*pts[k], z + level * floor - 0.16)
+                        (*pts[k], z + level * floor - SLAB_THICKNESS)
                         for k in reversed(tri[i : i + 3])
                     ],
                     C['white'],
@@ -526,6 +581,9 @@ def west_dorm(b, z, C, detail):
             arched_screen(w, roof, z + height, w.length, C)
         for level in range(floors):
             base = z + level * floor
+            sill = base + (PLINTH_TOP if level == 0 else 0)
+            # Intermediate slabs own their exposed edge. The roof projects beyond it.
+            soffit = base + floor - (SLAB_THICKNESS if level < floors - 1 else 0)
             lower = level < 2
             if south:
                 count = 13 if south_entry else 10
@@ -533,6 +591,9 @@ def west_dorm(b, z, C, detail):
                 for i in range(count):
                     if south_entry and i == count // 2:
                         continue
+                    closes_wing = i == count - 1 or (
+                        south_entry and i == count // 2 - 1
+                    )
                     balcony(
                         w,
                         body,
@@ -542,6 +603,9 @@ def west_dorm(b, z, C, detail):
                         level,
                         (i + 0.5) * width,
                         width,
+                        (i + 1) * width - (0.24 if closes_wing else 0),
+                        sill,
+                        soffit,
                         number,
                         C,
                         detail,
@@ -563,17 +627,30 @@ def west_dorm(b, z, C, detail):
                         C['dormRose' if lower else 'white'],
                     )
             elif gallery:
-                north_gallery(w, body, trim, base, floor, lower, C, detail)
+                north_gallery(
+                    w, body, trim, base, floor, sill, soffit, lower, C, detail
+                )
             else:
-                w.box(
+                tint = C['dormRose' if lower else 'white']
+                w.face(
                     body,
-                    w.length / 2,
-                    -0.10,
-                    base + floor / 2,
-                    w.length,
-                    0.20,
-                    floor,
-                    C['dormRose' if lower else 'white'],
+                    [
+                        (0, 0, sill),
+                        (w.length, 0, sill),
+                        (w.length, 0, soffit),
+                        (0, 0, soffit),
+                    ],
+                    tint,
+                )
+                w.face(
+                    body,
+                    [
+                        (w.length, -0.20, sill),
+                        (0, -0.20, sill),
+                        (0, -0.20, soffit),
+                        (w.length, -0.20, soffit),
+                    ],
+                    tint,
                 )
                 has_windows = tower or (
                     w.length < 9 and (number == 1 or abs(w.nx) > 0.98)

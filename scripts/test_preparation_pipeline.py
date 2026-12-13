@@ -54,24 +54,23 @@ class PreparationPipelineTests(unittest.TestCase):
         original = copy.deepcopy(raw)
         retained, _ = select_context(raw, campus)
         road = box(100, 35, 180, 55)
-        full = road.difference(building_obstacles(raw, campus))
-        incremental = road.difference(building_obstacles(retained, campus))
+        full = road.difference(building_obstacles(raw))
+        incremental = road.difference(building_obstacles(retained))
         self.assertLess(full.symmetric_difference(incremental).area, 1e-9)
         self.assertTrue(full.covers(box(150, 40, 155, 50)))
-        self.assertTrue(full.disjoint(box(110, 40, 115, 50).buffer(2.19)))
+        self.assertTrue(full.covers(box(110, 40, 115, 50)))
         self.assertEqual(raw, original)
 
-    def test_boundary_distance_and_courtyard_are_preserved(self):
-        campus = box(0, 0, 100, 100)
-        on_boundary = self.building('20m', box(120, 40, 130, 50))
+    def test_crossing_buildings_and_courtyards_are_preserved(self):
+        crossing = self.building('crossing', box(90, 40, 105, 50), True)
         outside = self.building('over20m', box(120.01, 60, 130, 70))
         courtyard = Polygon(
             [(20, 20), (80, 20), (80, 80), (20, 80)],
             [[(30, 30), (70, 30), (70, 70), (30, 70)]],
         )
         inside = self.building('courtyard', courtyard, True)
-        mask = building_obstacles([on_boundary, outside, inside], campus)
-        self.assertTrue(mask.covers(box(120, 40, 130, 50)))
+        mask = building_obstacles([crossing, outside, inside])
+        self.assertTrue(mask.covers(box(90, 40, 105, 50)))
         self.assertTrue(mask.disjoint(box(120.01, 60, 130, 70)))
         self.assertTrue(mask.disjoint(box(40, 40, 60, 60)))
 

@@ -1,4 +1,4 @@
-export const ORIGIN = [108.2882, 22.84715] as const;
+const ORIGIN = [108.2882, 22.84715] as const;
 const METERS_X = 111320 * Math.cos((ORIGIN[1] * Math.PI) / 180);
 export function project(lon: number, lat: number): [number, number] {
   return [(lon - ORIGIN[0]) * METERS_X, (lat - ORIGIN[1]) * 111320];

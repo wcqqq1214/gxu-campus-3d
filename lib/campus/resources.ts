@@ -4,7 +4,7 @@ function resources(root: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
-  const instances = new Set<THREE.InstancedMesh>();
+  const instances = new Set<THREE.InstancedMesh | THREE.BatchedMesh>();
   const shadows = new Set<THREE.LightShadow>();
   root.traverse((object) => {
     if (
@@ -16,12 +16,17 @@ function resources(root: THREE.Object3D) {
       for (const material of Array.isArray(object.material)
         ? object.material
         : [object.material]) {
+        if (materials.has(material)) continue;
         materials.add(material);
         for (const value of Object.values(material))
           if (value instanceof THREE.Texture) textures.add(value);
       }
     }
-    if (object instanceof THREE.InstancedMesh) instances.add(object);
+    if (
+      object instanceof THREE.InstancedMesh ||
+      object instanceof THREE.BatchedMesh
+    )
+      instances.add(object);
     if (
       object instanceof THREE.DirectionalLight ||
       object instanceof THREE.SpotLight ||
@@ -45,6 +50,15 @@ function images(textures: Iterable<THREE.Texture>) {
     for (const image of Array.isArray(data) ? data : [data]) result.add(image);
   }
   return result;
+}
+
+/** Freeze transforms on immutable scene subtrees after attaching to the scene. */
+export function freezeStaticTransforms(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false;
+    o.matrixWorldAutoUpdate = false;
+  });
 }
 
 /** Detach root first; retained roots protect resources still used elsewhere. */

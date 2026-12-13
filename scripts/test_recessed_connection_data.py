@@ -1,57 +1,26 @@
 """Resolved recessed stairs meet a mapped road using their actual outer face."""
 
 import copy
-import hashlib
-import json
 import math
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
 from building_overrides import footprint_revision
+from data_test_helpers import (
+    find_site_override,
+    json_revision as revision,
+    load_effective_surfaces,
+    read_public,
+)
 from front_connection_data import derive_front_connection
-from shore_data import effective_surfaces
-
-
-def revision(value):
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
-    ).hexdigest()
 
 
 class RecessedConnectionTests(unittest.TestCase):
     def fixture(self):
-        root = Path(__file__).resolve().parents[1]
-        read = lambda name: json.loads(
-            (root / 'public/data' / f'{name}.json').read_text()
-        )
-        c = next(
-            s
-            for s in json.loads((root / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if s['id'] == 'civil-platform-personnel-connection'
-        )
-        infra, sur, roads = (
-            read('infrastructure'),
-            read('surroundings'),
-            read('campus-roads'),
-        )
-        s = next(
-            s
-            for s in effective_surfaces(
-                read('surfaces'),
-                [
-                    infra['surfaceOverrides'],
-                    sur['surfaceOverrides'],
-                    roads['surfaceOverrides'],
-                ],
-                set(infra['replaceSurfaceIds']),
-            )
-            if s['id'] == c['surfaceId']
-        )
-        return c, read('buildings'), s, set(c['sourceRefs'])
+        c = find_site_override(site_id='civil-platform-personnel-connection')
+        s = next(s for s in load_effective_surfaces() if s['id'] == c['surfaceId'])
+        return c, read_public('buildings'), s, set(c['sourceRefs'])
 
     def test_full_stair_width_and_outer_face_are_used(self):
         c, bs, s, refs = self.fixture()

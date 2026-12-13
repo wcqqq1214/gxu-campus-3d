@@ -41,6 +41,21 @@ def needs_texcoords(material):
     )
 
 
+def _west_walk_domain(primitives, bits):
+    """Extend the paving grid down by whole Y-up steps to include the skirt."""
+    from math import ceil
+
+    positions = [p.attributes['POSITION'] for p in primitives]
+    origin = [min(p.min[i] for p in positions) for i in range(3)]
+    extent = max(p.max[i] - origin[i] for p in positions for i in range(3))
+    step = extent / ((1 << bits) - 1)
+    # The paving starts higher than the skirt. Using the skirt minimum
+    # directly would move the entire walking surface relative to its neighbors.
+    paving = max(p.min[1] for p in positions)
+    origin[1] = paving - ceil((paving - origin[1]) / step) * step
+    return dict(origin=origin, range=extent)
+
+
 class glTF2ExportUserExtension:
     is_critical = True
 
@@ -66,13 +81,19 @@ class glTF2ExportUserExtension:
                 from vertex_dedup import deduplicate_primitive_vertices
 
                 deduplicate_primitive_vertices(primitive)
-        # Adjacent stone, grate and brick faces share their boundary vertices.
-        if _share_position_bounds or (
-            blender_data.name.partition('.')[0] == 'site-sidewalk-west-market-north'
+        name = blender_data.name.partition('.')[0]
+        if _share_position_bounds or name in (
+            'site-sidewalk-west-market-north',
+            'site-west-walk-grid-0-0',
         ):
             from vertex_dedup import share_position_quantization_bounds
 
-            share_position_quantization_bounds(mesh.primitives, _position_domain)
+            domain = _position_domain
+            if name == 'site-west-walk-grid-0-0' and domain is None:
+                domain = _west_walk_domain(
+                    mesh.primitives, export_settings['gltf_draco_position_quantization']
+                )
+            share_position_quantization_bounds(mesh.primitives, domain)
 
 
 @contextmanager

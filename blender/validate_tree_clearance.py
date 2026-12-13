@@ -18,9 +18,9 @@ sys.path.insert(0, str(ROOT / 'blender'))
 from tree_mesh_audit import check_meshes, snapshot
 
 SCOPES = {
-    'buildings': {'buildings', 'context'},
+    'buildings': {'buildings'},
     'site': {'roads', 'water', 'sports'},
-    'all': {'buildings', 'context', 'roads', 'water', 'sports'},
+    'all': {'buildings', 'roads', 'water', 'sports'},
 }
 
 

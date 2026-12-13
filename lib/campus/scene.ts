@@ -38,7 +38,11 @@ import { QualityControl } from './quality';
 import { FramePacer, FrameStats } from './frame-pacing';
 import { BenchmarkOrbit } from './benchmark-orbit';
 import { ShadowFrustum } from './shadow-frustum';
-import { disposeObject } from './resources';
+import { disposeObject, freezeStaticTransforms } from './resources';
+import {
+  batchBaseCampus,
+  type BaseBatchController,
+} from './campus-batching';
 import { createBoundary } from './boundary';
 import { createContextStyle } from './context-style';
 import { createModelLoader, matchGround, refineBase } from './scene-base';
@@ -87,8 +91,10 @@ export function createScene(
   prefetch?: BasePrefetch,
 ): SceneController {
   let locale: Locale = 'zh';
-  const t = (source: string, values?: Record<string, string | number>) =>
-    translate(locale, source, values);
+  const t = (
+    source: import('./i18n').MessageKey,
+    values?: Record<string, string | number>,
+  ) => translate(locale, source, values);
   const benchmarkOrbit = benchmarkOrbitEnabled(location.search);
   const scene = new THREE.Scene();
   let convexCulling: ReturnType<typeof createConvexCulling> | null = null;
@@ -106,6 +112,7 @@ export function createScene(
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
   });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.info.autoReset = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -118,7 +125,7 @@ export function createScene(
   const canvas = renderer.domElement;
   canvas.setAttribute(
     'aria-label',
-    '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景',
+    '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景',
   );
   canvas.tabIndex = 0;
   host.appendChild(canvas);
@@ -172,6 +179,9 @@ export function createScene(
   let manifest: Manifest | null = null;
   let pendingPrefetch = prefetch;
   let baseRoot: THREE.Group | null = null;
+  let baseBatches: BaseBatchController | null = null;
+  let baseRefined = false;
+  const baseAnchors = new Map<string, THREE.Vector3>();
   let disposed = false;
   let preset: Preset = 'day';
   let selected: string | null = null;
@@ -193,6 +203,12 @@ export function createScene(
   });
   const syncEffects = () => effects.sync(profile.postprocessing, initialReady);
   function renderScene() {
+    const cull = modeSmooth && !renderer.shadowMap.enabled;
+    trees.prepare(camera, cull);
+    if (!convexCulling) return drawScene();
+    convexCulling.render(camera, cull, drawScene);
+  }
+  function drawScene() {
     if (scene.fog instanceof THREE.Fog) {
       Object.assign(
         scene.fog,
@@ -328,11 +344,25 @@ export function createScene(
     locale = value;
     canvas.setAttribute(
       'aria-label',
-      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景'),
+      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景'),
     );
     labels.setLocale(value);
   }
   function updateLabelAnchors(id?: string) {
+    if (baseBatches) {
+      for (const l of landmarks) {
+        if (id && l.id !== id) continue;
+        const key = 'landmark-' + l.id;
+        const detail = details.loaded.get(key);
+        if (detail?.visible) {
+          labels.updateAnchors(() => detail, l.id);
+        } else {
+          const cached = baseAnchors.get(l.id);
+          if (cached) labels.setAnchor(l.id, cached);
+        }
+      }
+      return;
+    }
     labels.updateAnchors((key) => {
       const detail = details.loaded.get(key);
       return detail?.visible ? detail : baseRoot?.getObjectByName(key);
@@ -383,6 +413,7 @@ export function createScene(
       dirty = true;
     },
     () => view('overview'),
+    () => reduced.matches,
     lifecycle.signal,
   );
   const highlight = new THREE.Group();
@@ -699,14 +730,17 @@ export function createScene(
           updateLabelAnchors(key.slice('landmark-'.length));
       }
     }
-    if (baseRoot)
+    if (baseRoot) {
       for (const child of baseRoot.children) {
         const layer = classify(child);
         child.visible =
           layer !== 'navigation' &&
+          layer !== 'context' &&
           (layers[layer as LayerKey] ?? true) &&
           !details.loaded.get(child.name)?.visible;
       }
+      baseBatches?.syncVisibility();
+    }
     syncRoadLights();
     boundaryRoot.visible = layers.boundary;
     trees.setVisible(layers.vegetation);
@@ -793,12 +827,15 @@ export function createScene(
     if (disposed) return;
     baseRoot = gltf.scene;
     scene.add(baseRoot);
+    freezeStaticTransforms(baseRoot);
     // A search or restored selection can precede the first model.
     if (selected === THIRD_TEACHING)
       drawBuildingHighlight(namedBuildings.get(selected)!);
     terrain.attach(baseRoot);
     liftAboveGround(camera.position, terrain, controls.target);
     updateLabelAnchors();
+    for (const l of landmarks)
+      baseAnchors.set(l.id, labels.anchor(l.id).clone());
     matchGround(ground, baseRoot, {
       nightStyle,
       contextStyle,
@@ -817,6 +854,16 @@ export function createScene(
       const refine = async () => {
         if (disposed || !baseRoot) return;
         if (!(await refineBase(baseRoot, palette, () => disposed))) return;
+        const batches = await batchBaseCampus(baseRoot, {
+          nightStyle,
+          night: () => preset === 'night',
+          isCancelled: () => disposed,
+        });
+        if (disposed || !baseRoot) return;
+        baseBatches = batches;
+        for (const batch of batches.meshes) freezeStaticTransforms(batch);
+        baseRefined = true;
+        applyLayers();
         renderer.shadowMap.needsUpdate = true;
         dirty = true;
       };
@@ -892,10 +939,6 @@ export function createScene(
       clearGroup(highlight);
       overview();
       details.reconcile();
-      return;
-    }
-    if (v === 'zoomIn' || v === 'zoomOut') {
-      navigation.zoom(v === 'zoomIn' ? 0.75 : 1 / 0.75);
       return;
     }
     autoFramed = false;
@@ -979,8 +1022,8 @@ export function createScene(
   function animate(time: number) {
     if (disposed) return;
     loop = requestAnimationFrame(animate);
-    if (!framePacer.shouldUpdate(time, modeSmooth)) return;
-    navigation.moveKeys(time);
+    if (!framePacer.shouldUpdate(time, profile.maxFps)) return;
+    navigation.step(time);
     const moving = controls.update();
     if (orbiting && !tween) {
       if (reduced.matches) setOrbit(false);
@@ -1009,9 +1052,10 @@ export function createScene(
     }
     if (dirty || moving || tween) {
       cameraChanged = true;
-      // A 1 m near plane wastes depth precision at campus-wide altitude,
-      // causing thin road/terrain surfaces to flicker in the overview.
-      const near = Math.max(1, Math.min(100, (camera.position.y - 50) * 0.01));
+      // Campus meshes reach 105 m. A third of the clearance above 120 m
+      // resolves thin finishes while keeping labels beyond twice the near
+      // distance (NDC z >= 0), even at the edge of the shifted 41° view.
+      const near = Math.max(1, (camera.position.y - 120) / 3);
       if (camera.near !== near) {
         camera.near = near;
         camera.updateProjectionMatrix();
@@ -1021,12 +1065,12 @@ export function createScene(
         trees.updateLOD(camera.position, profile.detailRanges?.treeSector ?? 0)
       )
         renderer.shadowMap.needsUpdate = true;
-      convexCulling?.update(camera, modeSmooth);
       renderScene();
       // Paint the complete geometry first. Only the shadow-free smooth tier
       // needs this CPU-side optimisation; switching away cancels its need.
       if (
         baseRoot &&
+        baseRefined &&
         modeSmooth &&
         !convexCulling &&
         convexPreparation === undefined
@@ -1108,8 +1152,9 @@ export function createScene(
     setPreset,
     setQuality,
     view,
+    zoomStart: (direction: 1 | -1) => navigation.zoomPress(direction),
+    zoomStop: () => navigation.zoomRelease(),
     exportImage: async () => {
-      convexCulling?.update(camera, modeSmooth);
       renderScene();
       const segments = [t('广西大学 校园地图'), '© OpenStreetMap contributors'];
       if (layers.boundary && boundaryReady)

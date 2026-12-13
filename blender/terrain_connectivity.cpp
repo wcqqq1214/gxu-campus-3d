@@ -4,6 +4,8 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -61,25 +63,36 @@ void compress(const char *input, const char *output, bool lossless_position) {
     mesh->DeduplicatePointIds();
     d::ExpertEncoder encoder(*mesh);
     encoder.SetSpeedOptions(0, 0);
-    for (auto semantic : {G::POSITION, G::TEX_COORD}) {
+    bool float_position = true;
+    for (auto semantic : {G::POSITION, G::NORMAL, G::TEX_COORD}) {
+        auto *a = portable->GetNamedAttribute(semantic);
+        if (!a || !a->GetAttributeTransformData()) continue;
         if (semantic == G::POSITION && lossless_position) continue;
         int id = mesh->GetNamedAttributeId(semantic);
-        auto *a = portable->GetNamedAttribute(semantic);
-        d::AttributeQuantizationTransform q;
-        if (!q.InitFromAttribute(*a)) throw std::runtime_error("missing source grid");
-        encoder.SetAttributeExplicitQuantization(id, q.quantization_bits(), a->num_components(),
-                                                 q.min_values().data(), q.range());
-        std::cerr << id << " quantization " << q.quantization_bits() << " range " << q.range() << "\n";
-    }
-    d::AttributeOctahedronTransform normal;
-    if (!normal.InitFromAttribute(*portable->GetNamedAttribute(G::NORMAL))) {
-        throw std::runtime_error("missing original octahedral normal transform");
-    }
-    encoder.SetAttributeQuantization(mesh->GetNamedAttributeId(G::NORMAL), normal.quantization_bits());
-    if (lossless_position) {
-        auto status = encoder.SetAttributePredictionScheme(mesh->GetNamedAttributeId(G::NORMAL),
-                                                         d::PREDICTION_DIFFERENCE);
-        if (!status.ok()) throw std::runtime_error(status.error_msg_string());
+        if (semantic == G::NORMAL) {
+            d::AttributeOctahedronTransform oct;
+            if (!oct.InitFromAttribute(*a)) throw std::runtime_error("unknown normal transform");
+            encoder.SetAttributeQuantization(id, oct.quantization_bits());
+        } else {
+            d::AttributeQuantizationTransform q;
+            if (!q.InitFromAttribute(*a)) throw std::runtime_error("unknown attribute transform");
+            // Draco's SetVector uses std::to_string, losing small grid offsets.
+            std::ostringstream origin, range;
+            origin.precision(std::numeric_limits<float>::max_digits10);
+            range.precision(std::numeric_limits<float>::max_digits10);
+            for (float v : q.min_values()) origin << v << ' ';
+            range << q.range();
+            d::Options options;
+            options.SetInt("quantization_bits", q.quantization_bits());
+            options.SetString("quantization_origin", origin.str());
+            options.SetString("quantization_range", range.str());
+            encoder.options().SetAttributeOptions(id, options);
+            if (semantic == G::POSITION) float_position = false;
+        }
+        if (float_position && semantic != G::POSITION) {
+            auto status = encoder.SetAttributePredictionScheme(id, d::PREDICTION_DIFFERENCE);
+            if (!status.ok()) throw std::runtime_error(status.error_msg_string());
+        }
     }
     d::EncoderBuffer result;
     auto status = encoder.EncodeToBuffer(&result);
@@ -87,7 +100,6 @@ void compress(const char *input, const char *output, bool lossless_position) {
     std::ofstream out(output, std::ios::binary);
     out.write(result.data(), result.size());
     if (!out) throw std::runtime_error("cannot write encoded terrain");
-    std::cerr << "payload " << result.size() << " bytes\n";
 }
 
 int main(int argc, char **argv) {

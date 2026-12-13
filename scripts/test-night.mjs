@@ -69,10 +69,14 @@ test('日夜往返不累积压暗，玻璃只在夜间启用亮窗属性', () =>
   const pane = new Mesh(geo, glass);
   style.apply(pane, false);
   assert.equal(geo.hasAttribute('windowLight'), false);
+  assert.equal(glass.userData.nightWindows, false);
+  const preparedVersion = glass.version;
   style.apply(pane, true);
-  assert.equal(glass.defines.CAMPUS_NIGHT_WINDOWS, 1);
+  assert.equal(glass.userData.nightWindows, true);
+  assert.equal(glass.version, preparedVersion);
   assert.equal(geo.hasAttribute('windowLight'), true);
   style.apply(pane, false);
   assert.equal(glass.emissiveIntensity, 0);
-  assert.equal(glass.defines.CAMPUS_NIGHT_WINDOWS, 0);
+  assert.equal(glass.userData.nightWindows, false);
+  assert.equal(glass.version, preparedVersion);
 });

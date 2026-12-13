@@ -4,7 +4,10 @@ Visible features are reconstructed; all dimensions remain documented estimates.
 Local U runs left-to-right on the principal facade; positive V points inward.
 """
 
+import json
 import math
+from functools import cache
+from pathlib import Path
 
 from geometry import Mesh
 
@@ -93,6 +96,13 @@ class Frame:
         glyphs = inscription(text, u, v, z, w, h, mat, True)
         glyphs.v = [self.point(*p) for p in glyphs.v]
         m.extend(glyphs)
+
+
+@cache
+def footing_profiles():
+    return json.loads(
+        Path(__file__).with_name('terrain_north_footings.json').read_text()
+    )
 
 
 def building_model(b, c, detail=False):
@@ -458,4 +468,21 @@ def building_model(b, c, detail=False):
         ('入口台阶与开放连廊', entry),
     ]:
         result.add_part(label, mesh)
+    if spans := footing_profiles().get(b['id']):
+        # The adjoining wings have different floor datums. Follow the
+        # finished earth at the gables and beneath each open gallery pier.
+        foundations = Mesh()
+        for start, end in spans:
+            x, y, depth = start
+            u, v, end_depth = end
+            foundations.face(
+                [
+                    (x, y, f.z + depth),
+                    (u, v, f.z + end_depth),
+                    (u, v, f.z),
+                    (x, y, f.z),
+                ],
+                c['stone'],
+            )
+        result.add_part('分级台地墙基与连廊柱脚', foundations)
     return result

@@ -37,15 +37,28 @@ export async function createPrimitiveDecoder(doc, bin) {
     const status = decoder.DecodeBufferToMesh(input, mesh);
     assert(status.ok(), status.error_msg());
     if (positionDomainOnly) {
-      const attribute = decoder.GetAttributeByUniqueId(mesh, ext.attributes.POSITION);
+      const attribute = decoder.GetAttributeByUniqueId(
+        mesh,
+        ext.attributes.POSITION,
+      );
       const transform = new draco.AttributeQuantizationTransform();
-      assert(transform.InitFromAttribute(attribute), 'Road positions are not quantized');
-      const domain = {
-        origin: [0, 1, 2].map((i) => transform.min_value(i)),
-        range: transform.range(),
-        bits: transform.quantization_bits(),
-      };
-      for (const object of [transform, status, mesh, input, decoder]) draco.destroy(object);
+      // With transforms skipped, only an untransformed Float32 is lossless.
+      const quantized = transform.InitFromAttribute(attribute);
+      if (!quantized) {
+        assert.equal(attribute.data_type(), draco.DT_FLOAT32);
+        assert(
+          draco.compare(attribute.GetAttributeTransformData(), draco.NULL),
+        );
+      }
+      const domain = quantized
+        ? {
+            origin: [0, 1, 2].map((i) => transform.min_value(i)),
+            range: transform.range(),
+            bits: transform.quantization_bits(),
+          }
+        : null;
+      for (const object of [transform, status, mesh, input, decoder])
+        draco.destroy(object);
       return domain;
     }
     const geometry = new THREE.BufferGeometry();

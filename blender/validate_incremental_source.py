@@ -10,6 +10,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
+from incremental_update import SITE_MESH_PREFIXES
 from liangfeng_bed import AUXILIARY_LAYERS
 
 args = dict(a[2:].split('=', 1) for a in sys.argv if a.startswith('--') and '=' in a)
@@ -20,6 +21,10 @@ bridges = {
     for b in json.loads((ROOT / 'public/data/infrastructure.json').read_text())[
         'bridges'
     ]
+}
+lake_crossings = {
+    'infra-lake-bridge-' + osm.split('/')[-1]
+    for osm in json.loads((ROOT / 'data/biyun-lake.json').read_text())['bridgeIds']
 }
 
 
@@ -41,14 +46,24 @@ def updated(obj):
         from new_east_neighbours import BUILDING_IDS
 
         return obj.get('featureId') in BUILDING_IDS
-    if name in {'roads', 'terrain', 'green', *AUXILIARY_LAYERS} or name.startswith(
-        ('树木示意-', 'site-', 'shore-', 'paving-', 'vegetation-low-')
+    if name in {
+        'roads',
+        'terrain',
+        'green',
+        'water',
+        *AUXILIARY_LAYERS,
+    } or name.startswith(
+        ('树木示意-', *SITE_MESH_PREFIXES, 'shore-', 'paving-', 'vegetation-low-')
     ):
         return True
     if obj.get('siteId') or obj.get('pavingId'):
         return True
     if mode == 'roads':
-        return name.startswith('infra-approach-') or obj.get('landmark') in bridges
+        return (
+            name.startswith('infra-approach-')
+            or obj.get('landmark') in bridges
+            or any(key in name for key in lake_crossings)
+        )
     return name == '其他运动场地' or bool(
         obj.get('basketballCourt') or obj.get('basketballBank')
     )

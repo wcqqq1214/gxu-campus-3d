@@ -2,7 +2,7 @@ import copy
 import math
 
 from geometry import Mesh
-from west_dorms import Wall, roof_frame
+from west_dorms import PLINTH_TOP, SLAB_THICKNESS, Wall, roof_frame
 
 from .balcony import screen
 from .elevations import court_palette, finish_kind, finishes, terminal
@@ -780,7 +780,7 @@ def _replaced(pts, center, lo, hi, detail_part, mat, C, targets, storey, height)
             all(abs(v) < 0.0001 for v in ds) and max(us) - min(us) > w.length - 0.03
         )
         if onwall and (
-            abs(lo) < 0.002 and abs(hi - storey) < 0.002
+            abs(lo - PLINTH_TOP) < 0.002 and abs(hi - storey + SLAB_THICKNESS) < 0.002
             if kind == 'one-west'
             else hi - lo > height - 0.02
         ):

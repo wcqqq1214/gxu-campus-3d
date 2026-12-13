@@ -1,9 +1,7 @@
 """Rebuild the gate's neighbours and their streamed chunks, then validate/publish."""
 
-import argparse
 import hashlib
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -14,20 +12,19 @@ sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from mathutils.kdtree import KDTree
 
 from building_models import building_mesh
-from college_chunk_budget import optimize_export
 from detail_export import export_detail, geometry_bytes
+from east_gate_grade import BUILDING_DATUM
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
 from incremental_glb import splice_nodes, validate_retained
 from incremental_update import (
-    copy_inputs,
-    publication_lock,
-    publish,
-    require_recovered,
-    run_checked,
-    snapshot,
+    finalize_candidate,
+    parse_candidate_args,
+    run_blender_checks,
+    run_node_tests,
+    stage_candidate_copy,
+    update_manifest_assets,
 )
-from initial_model_budget import check_initial_model_budget
 from new_east_neighbours import BUILDING_IDS, EAST_25, WEST_SHOPS, ensure_materials
 from preserve_glb_geometry import mesh_nodes_by_name, unpack
 from terrain_elevation import make_elevation
@@ -35,20 +32,9 @@ from validate_generic import component_vertices
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output-root', type=Path, required=True)
-    parser.add_argument('--publish', action='store_true')
-    args = parser.parse_args(
-        sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
-    )
+    args = parse_candidate_args(__doc__)
     target = args.output_root.resolve()
-    with publication_lock(ROOT):
-        require_recovered(ROOT)
-        before = snapshot(ROOT)
-        copy_inputs(ROOT, target)
-        if snapshot(ROOT) != before:
-            raise RuntimeError('Inputs changed during candidate copy')
-    (target / 'work/baseline.json').write_text(json.dumps(before))
+    before = stage_candidate_copy(ROOT, target)
     buildings = {
         b['id']: b
         for b in json.loads((target / 'public/data/buildings.json').read_text())
@@ -75,7 +61,11 @@ def main():
         for fid in zone['featureIds']:
             b = buildings[fid]
             old = objects[fid]
-            z = elevation(*b['center'])
+            z = (
+                BUILDING_DATUM[fid]
+                if fid in BUILDING_DATUM
+                else elevation(*b['center'])
+            )
             assert abs(z - b['elevation']) < 0.0051, (fid, 'unexpected source datum')
             near = building_mesh(b, z, C, True)
             if fid in BUILDING_IDS:
@@ -106,7 +96,6 @@ def main():
             data = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(data)
-        optimize_export(far_path)
         replacement = splice_nodes(replacement, far_path.read_bytes(), {key})
         raw = near_path.read_bytes()
         zone.update(
@@ -139,78 +128,48 @@ def main():
     bpy.ops.wm.save_as_mainfile(
         filepath=str(target / 'blender/gxu-campus.blend'), compress=True
     )
-    manifest['base'].update(
-        bytes=len(replacement), sha256=hashlib.sha256(replacement).hexdigest()
-    )
-    budget = check_initial_model_budget(
-        manifest['base']['bytes'] + manifest['trees']['bytes']
-    )
-    (target / 'public/data/models.json').write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2)
-    )
-    for label, script, extra in [
-        (
-            'source-retention',
-            'validate_incremental_source.py',
-            [f'--baseline-root={ROOT}', '--update-kind=new-east-neighbours'],
-        ),
-        *[
-            (
-                'neighbour-geometry-' + z['id'],
-                'validate_generic.py',
-                ['--chunk=' + z['id'], '--report-prefix=neighbours-' + z['id']],
-            )
-            for z in zones
-        ],
-    ]:
-        run_checked(
-            [
-                bpy.app.binary_path,
-                '-b',
-                '--factory-startup',
-                '--disable-autoexec',
-                '--python-exit-code',
-                '1',
-                '--python',
-                str(target / 'blender' / script),
-                '--',
-                *extra,
-            ],
-            target,
-            label,
-        )
-    run_checked(
-        [
-            os.environ.get('NODE_BIN', 'node'),
-            '--experimental-strip-types',
-            '--test',
-            'scripts/test-campus.mjs',
-            'scripts/test-sources.mjs',
-        ],
+    update_manifest_assets(target, manifest, [manifest['base']])
+    run_blender_checks(
         target,
-        'catalog-and-assets',
+        [
+            (
+                'source-retention',
+                'validate_incremental_source.py',
+                [f'--baseline-root={ROOT}', '--update-kind=new-east-neighbours'],
+            ),
+            *[
+                (
+                    'neighbour-geometry-' + z['id'],
+                    'validate_generic.py',
+                    ['--chunk=' + z['id'], '--report-prefix=neighbours-' + z['id']],
+                )
+                for z in zones
+            ],
+        ],
     )
-    changed = [p for p, h in snapshot(target).items() if before.get(p) != h]
-    assert set(changed) <= {
+    run_node_tests(target, ['scripts/test-campus.mjs', 'scripts/test-sources.mjs'])
+    allowed = {
         'blender/gxu-campus.blend',
         'public/models/base.glb',
         *('public/' + zone['url'] for zone in zones),
         'public/data/models.json',
-    }, changed
+    }
     report = {
         'passed': True,
-        'changedFiles': changed,
         'retainedBaseNodes': retained,
         'updatedBuildings': sorted(BUILDING_IDS),
         'verifiedChunkBuildings': sum(len(zone['featureIds']) for zone in zones),
-        **budget,
+        'initialModelBytes': manifest['base']['bytes'] + manifest['trees']['bytes'],
     }
-    (target / 'work/neighbours-update.json').write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + '\n'
+    finalize_candidate(
+        ROOT,
+        target,
+        before,
+        allowed,
+        report,
+        'work/neighbours-update.json',
+        publish_flag=args.publish,
     )
-    if args.publish:
-        publish(ROOT, target, before)
-    print(json.dumps(report, ensure_ascii=False), flush=True)
 
 
 if __name__ == '__main__':

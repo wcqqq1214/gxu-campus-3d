@@ -4,6 +4,7 @@ interface ClosedPart {
   faces: number[];
   planes: THREE.Plane[];
   bounds: THREE.Box3;
+  localSphere: THREE.Sphere;
 }
 
 /** Find small, closed, consistently outward convex solids in one material mesh. */
@@ -99,7 +100,13 @@ export function closedConvexParts(
       }
       planes.push(plane);
     }
-    if (valid) result.push({ faces: ids, planes, bounds });
+    if (valid)
+      result.push({
+        faces: ids,
+        planes,
+        bounds,
+        localSphere: bounds.getBoundingSphere(new THREE.Sphere()),
+      });
   }
   return result;
 }
@@ -108,6 +115,8 @@ export function closedConvexParts(
  * May prepare after first GPU upload. One index buffer and one draw per mesh stay.
  */
 export function createConvexCulling(root: THREE.Object3D) {
+  const tiles: { mesh: THREE.Mesh; bounds: THREE.Box3 }[] = [];
+  const hiddenTiles: THREE.Mesh[] = [];
   const uses = new Map<THREE.BufferGeometry, number>();
   root.traverse((o) => {
     if (o instanceof THREE.Mesh)
@@ -119,19 +128,38 @@ export function createConvexCulling(root: THREE.Object3D) {
     original: THREE.TypedArray;
     hidden: Uint8Array;
     parts: ClosedPart[];
+    inverse: THREE.Matrix4;
+    cachedMatrix: Float32Array;
+    worldSpheres: THREE.Sphere[];
     active: boolean;
   }[] = [];
   root.traverse((object) => {
     if (
       !(object instanceof THREE.Mesh) ||
       object instanceof THREE.SkinnedMesh ||
-      object instanceof THREE.InstancedMesh
+      object instanceof THREE.InstancedMesh ||
+      object instanceof THREE.BatchedMesh
     )
       return;
     let owner: THREE.Object3D | null = object;
     while (owner && !owner.userData.layer) owner = owner.parent;
     const material = object.material,
       geometry = object.geometry;
+    // GLTFLoader puts the baked node extras on the group of static primitives.
+    if (
+      owner === object.parent &&
+      owner?.userData.layer === 'terrain' &&
+      owner.userData.campusTerrainNormals === true &&
+      !object.matrixWorldAutoUpdate &&
+      !object.children.length &&
+      object.frustumCulled &&
+      geometry.boundingBox
+    ) {
+      tiles.push({
+        mesh: object,
+        bounds: geometry.boundingBox.clone().applyMatrix4(object.matrixWorld),
+      });
+    }
     if (
       owner?.userData.layer !== 'buildings' ||
       uses.get(geometry) !== 1 ||
@@ -166,19 +194,39 @@ export function createConvexCulling(root: THREE.Object3D) {
       original: geometry.index.array.slice(),
       hidden: new Uint8Array(geometry.index.count / 3),
       parts,
+      inverse: new THREE.Matrix4(),
+      cachedMatrix: new Float32Array(16).fill(NaN),
+      worldSpheres: parts.map(() => new THREE.Sphere()),
       active: false,
     });
   });
   const eye = new THREE.Vector3(),
     direction = new THREE.Vector3(),
     localEye = new THREE.Vector3();
-  const inverse = new THREE.Matrix4(),
-    projection = new THREE.Matrix4(),
-    frustum = new THREE.Frustum(),
-    sphere = new THREE.Sphere();
+  const projection = new THREE.Matrix4(),
+    frustum = new THREE.Frustum();
   return {
     meshes: records.length,
     parts: records.reduce((n, r) => n + r.parts.length, 0),
+    render(
+      camera: THREE.PerspectiveCamera,
+      enabled: boolean,
+      draw: () => void,
+    ) {
+      this.update(camera, enabled);
+      if (!enabled) return draw();
+      try {
+        for (const { mesh, bounds } of tiles) {
+          if (!mesh.visible || frustum.intersectsBox(bounds)) continue;
+          hiddenTiles.push(mesh);
+          mesh.visible = false;
+        }
+        draw();
+      } finally {
+        for (const mesh of hiddenTiles) mesh.visible = true;
+        hiddenTiles.length = 0;
+      }
+    },
     update(camera: THREE.PerspectiveCamera, enabled: boolean) {
       camera.updateMatrixWorld();
       camera.getWorldPosition(eye);
@@ -208,21 +256,39 @@ export function createConvexCulling(root: THREE.Object3D) {
           parent = parent.parent;
         }
         if (!visible) continue;
-        r.mesh.updateWorldMatrix(true, false);
+        if (r.mesh.matrixWorldAutoUpdate) r.mesh.updateWorldMatrix(true, false);
         if (r.mesh.frustumCulled && !frustum.intersectsObject(r.mesh)) continue;
-        localEye
-          .copy(eye)
-          .applyMatrix4(inverse.copy(r.mesh.matrixWorld).invert());
+        const elements = r.mesh.matrixWorld.elements;
+        let matrixDirty = false;
+        for (let i = 0; i < 16; i++) {
+          if (r.cachedMatrix[i] !== elements[i]) {
+            matrixDirty = true;
+            break;
+          }
+        }
+        if (matrixDirty) {
+          r.cachedMatrix.set(elements);
+          r.inverse.copy(r.mesh.matrixWorld).invert();
+          for (let k = 0; k < r.parts.length; k++) {
+            r.worldSpheres[k]
+              .copy(r.parts[k].localSphere)
+              .applyMatrix4(r.mesh.matrixWorld);
+          }
+        }
+        localEye.copy(eye).applyMatrix4(r.inverse);
         let changed = false;
-        for (const part of r.parts) {
-          part.bounds
-            .getBoundingSphere(sphere)
-            .applyMatrix4(r.mesh.matrixWorld);
+        for (let k = 0; k < r.parts.length; k++) {
+          const part = r.parts[k];
+          const ws = r.worldSpheres[k];
           // A near-plane cut can expose exit faces. So can a camera inside a
           // solid: preserve both sides whenever either situation is possible.
           const fullSolid =
             !part.bounds.containsPoint(localEye) &&
-            direction.dot(sphere.center.sub(eye)) - sphere.radius > camera.near;
+            direction.x * (ws.center.x - eye.x) +
+              direction.y * (ws.center.y - eye.y) +
+              direction.z * (ws.center.z - eye.z) -
+              ws.radius >
+              camera.near;
           for (let i = 0; i < part.faces.length; i++) {
             const face = part.faces[i];
             const hidden = Number(

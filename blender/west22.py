@@ -274,7 +274,8 @@ def west22(b, z, colors, detail):
             panel(frontage, x, -0.075, 1.73, 1.7, 1.58, grille, -1)
     # The steps connect the raised courtyard to the lower east path.
     # This is a site stair, with no evidence of steps directly below the dining sign.
-    east_steps(frontage, length, depth, concrete, wall, riser)
+    xmin, ymin = b['bounds'][:2]
+    east_steps(frontage, length, depth, concrete, wall, riser, (xmin, ymin, z))
     m = Mesh()
     for name, part in [
         ('01_主体轮廓', shell),
@@ -283,6 +284,5 @@ def west22(b, z, colors, detail):
         ('04_立面窗格', windows),
     ]:
         m.add_part(name, part)
-    xmin, ymin = b['bounds'][:2]
     m.v = [(xmin + x, ymin + y, z + h) for x, y, h in m.v]
     return m

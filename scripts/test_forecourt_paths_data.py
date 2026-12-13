@@ -1,52 +1,31 @@
 import copy
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
+from data_test_helpers import (
+    find_site_override,
+    load_effective_surfaces,
+    read_data,
+    read_public,
+)
 from forecourt_paths_data import derive_forecourt_paths
-from shore_data import effective_surfaces
 from surroundings_data import surface_shape
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class ForecourtPathsTests(unittest.TestCase):
     def setUp(self):
-        read = lambda n: json.loads((ROOT / 'public/data' / f'{n}.json').read_text())
-        self.buildings = read('buildings')
-        infra, surround, roads = [
-            read(n) for n in ('infrastructure', 'surroundings', 'campus-roads')
-        ]
+        self.buildings = read_public('buildings')
         self.surface = next(
-            s
-            for s in effective_surfaces(
-                read('surfaces'),
-                [
-                    infra['surfaceOverrides'],
-                    surround['surfaceOverrides'],
-                    roads['surfaceOverrides'],
-                ],
-                set(infra['replaceSurfaceIds']),
-            )
-            if s['id'] == 'way/842784664'
+            s for s in load_effective_surfaces() if s['id'] == 'way/842784664'
         )
         self.paving = next(
             p
-            for p in json.loads((ROOT / 'data/paving-overrides.json').read_text())[
-                'pavings'
-            ]
+            for p in read_data('paving-overrides')['pavings']
             if p['surfaceId'] == self.surface['id']
         )
-        self.config = next(
-            s
-            for s in json.loads((ROOT / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if s['id'] == 'civil-forecourt-garden'
-        )
+        self.config = find_site_override(site_id='civil-forecourt-garden')
 
     def derive(self, config=None, paving=None, buildings=None):
         return derive_forecourt_paths(

@@ -2,6 +2,7 @@
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -9,13 +10,10 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 R = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(R / 'blender'))
+from validate_helpers import root_object as owner
+
 joins = json.loads((R / 'public/data/campus-roads.json').read_text())['bridgeJoins']
-
-
-def owner(o):
-    while o.parent:
-        o = o.parent
-    return o
 
 
 def main_road(o):

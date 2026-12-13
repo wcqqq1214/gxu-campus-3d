@@ -1,33 +1,24 @@
 """Entrance-to-road constraints, sources, and crown-aware local exclusions."""
 
 import copy
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
 from architecture_data import architectural_envelope
+from data_test_helpers import read_data, read_public
 from site_data import derive_site, road_columns
 
 
 class SiteDataTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[1]
-        cls.config = json.loads((root / 'data/site-overrides.json').read_text())[
-            'sites'
-        ][0]
-        cls.buildings = json.loads((root / 'public/data/buildings.json').read_text())
+        cls.config = read_data('site-overrides')['sites'][0]
+        cls.buildings = read_public('buildings')
         b = next(b for b in cls.buildings if b['landmark'] == 'library')
         b['architecture'] = architectural_envelope(b)
-        cls.roads = json.loads((root / 'public/data/campus-roads.json').read_text())
-        cls.sources = {
-            s['id']
-            for s in json.loads((root / 'public/data/sources.json').read_text())[
-                'sources'
-            ]
-        }
+        cls.roads = read_public('campus-roads')
+        cls.sources = {s['id'] for s in read_public('sources')['sources']}
 
     def test_library_connects_mapped_road_without_replacing_the_building(self):
         original = copy.deepcopy(self.buildings)

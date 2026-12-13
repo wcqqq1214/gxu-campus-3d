@@ -3,16 +3,13 @@
 from bisect import bisect_right
 
 from geometry import Mesh
+from terrain_patch import smooth
 
 
 def junction_mesh(data, colors, terrain_height, road_height, bank_height):
     edge = data['mainEdge']
     xs = [p[0] for p in edge]
     south = data['south']
-
-    def smooth(t):
-        t = min(1, max(0, t))
-        return t * t * (3 - 2 * t)
 
     def height(x, y, material, edge_distance=0):
         i = min(len(edge) - 2, max(0, bisect_right(xs, x) - 1))

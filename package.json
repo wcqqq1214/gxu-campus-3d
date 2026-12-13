@@ -27,7 +27,8 @@
     "test:geometry": "node scripts/run-geometry-tests.mjs",
     "data:restore": "python3 scripts/restore_snapshot.py",
     "preview": "node scripts/preview.mjs",
-    "test:incremental": "python3 scripts/test-incremental-updates.py"
+    "test:incremental": "python3 scripts/test-incremental-updates.py",
+    "hooks:install": "python3 scripts/check_repository.py install"
   },
   "dependencies": {
     "@base-ui/react": "1.7.0",

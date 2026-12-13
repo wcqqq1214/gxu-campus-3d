@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Orbit, Pause } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
+import type { MessageKey } from '@/lib/campus/i18n';
 import type { Landmark, LandmarkView } from '@/lib/campus/types';
 
-function landmarkViewOptions(landmark: Landmark, t: (key: string) => string) {
+function landmarkViewOptions(
+  landmark: Landmark,
+  t: (key: MessageKey) => string,
+) {
   const northSouth = ['library', 'teaching-six'].includes(landmark.id);
   const options: [LandmarkView, string][] = [
     ['front', t(northSouth ? '南侧' : '正面')],

@@ -13,12 +13,13 @@ import {
   placeName,
   translate,
   type Locale,
+  type MessageKey,
 } from '@/lib/campus/i18n';
 
 const LocaleContext = createContext({
   locale: 'zh' as Locale,
   setLocale: (_locale: Locale) => {},
-  t: (source: string, values?: Record<string, string | number>) =>
+  t: (source: MessageKey, values?: Record<string, string | number>) =>
     translate('zh', source, values),
   name: (source: string) => placeName(source, 'zh'),
 });
@@ -63,7 +64,7 @@ export function CampusLocaleProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       setLocale: changeLocale,
-      t: (source: string, values?: Record<string, string | number>) =>
+      t: (source: MessageKey, values?: Record<string, string | number>) =>
         translate(locale, source, values),
       name: (source: string) => placeName(source, locale),
     }),

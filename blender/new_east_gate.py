@@ -1002,9 +1002,17 @@ def new_east_gate(C, detail):
             0.095,
             C['newEastRubber'],
         )
+    # At 1:03 the reverse view shows a projecting silver rectangular hood
+    # and a blue-backed upright on the central island. Keep both off the arms.
+    p.box(0, 1.668, DECK + 1.16, 0.60, 0.048, 1.60, C['newEastFrame'])
+    p.box(0, 1.701, DECK + 1.16, 0.53, 0.025, 1.51, C['newEastBlue'])
+    for x in (-0.307, 0.307):
+        p.box(x, 1.59, DECK + 2.54, 0.052, 0.06, 1.025, C['newEastSilver'])
+    p.box(0, 1.52, DECK + 3.106, 1.30, 1.25, 0.148, C['newEastBaseSilver'])
+    p.box(0, 1.52, DECK + 3.194, 1.35, 1.30, 0.042, C['newEastSilver'])
     m.add_part('08_中央核验设施_照片建模', p)
     garden_enclosure(m, C)
-    west_connector(m, C)
+    west_connector(m, C, detail)
     speed_cushions(m, C)
     # Half-metre repeat keeps the grain fine at this small end panel. Explicit
     # local UVs survive the later world-space translation and Draco export.
@@ -1063,7 +1071,58 @@ def speed_cushions(m, C):
     m.add_part('13_车道黑黄减速带_照片形制尺寸估算', p)
 
 
-def west_connector(m, C):
+def western_shelter(mesh, C, detail):
+    """Small separate arched shelter on the right of the 2025 reverse view.
+
+    The dark blue panels face the court. Estimate the sheltered depth inside
+    the mapped notch, well clear of the booth's rear door and the lane.
+    """
+    silver, blue = C['newEastSilver'], C['newEastCanopyBlue']
+    cx, half = -7.765, 1.005
+    y0, y1 = 0.74, 2.78
+    n = 14 if detail else 10
+
+    # Extrude a closed curved sheet. The edge channels follow the same arc.
+    def sheet(start, end, top, thickness, material, radius):
+        previous = None
+        for i in range(n + 1):
+            t = 2 * i / n - 1
+            x, z = cx + t * radius, top - 0.22 * t * t
+            ring = [
+                (x, start, z - thickness),
+                (x, end, z - thickness),
+                (x, end, z),
+                (x, start, z),
+            ]
+            if previous is not None:
+                for j in range(4):
+                    k = (j + 1) % 4
+                    mesh.face([previous[j], previous[k], ring[k], ring[j]], material)
+            else:
+                mesh.face(ring[::-1], material)
+            previous = ring
+        mesh.face(ring, material)
+
+    sheet(y0, y1, 2.95, 0.052, blue, half)
+    for y in (y0 - 0.018, y1 + 0.018):
+        sheet(y - 0.027, y + 0.027, 2.974, 0.102, silver, half + 0.012)
+    for sign in (-1, 1):
+        x = cx + sign * 0.958
+        mesh.box(x, (y0 + y1) / 2, 2.664, 0.082, y1 - y0 - 0.008, 0.091, silver)
+        for y in (1.02, 2.52):
+            mesh.box(x, y, 1.195, 0.069, 0.069, 2.878, silver)
+            mesh.box(x, y, -0.03, 0.16, 0.16, 0.64, C['newEastBaseSilver'])
+        # Side infill between posts, set back from both outer frames.
+        mesh.box(x, 1.77, 1.58, 0.048, 1.44, 1.70, blue)
+        for h in (0.73, 2.43):
+            mesh.box(x, 1.77, h, 0.082, 1.45, 0.045, silver)
+    mesh.box(cx, 1.02, 1.55, 1.86, 0.06, 1.80, C['newEastRecess'])
+    mesh.box(cx, 1.064, 1.54, 1.748, 0.038, 1.68, C['newEastBlue'])
+    for h in (0.65, 2.45):
+        mesh.box(cx, 1.02, h, 1.87, 0.094, 0.063, silver)
+
+
+def west_connector(m, C, detail):
     """Short clad wall beside the tower; no inferred long campus perimeter.
 
     The 2021 exterior clip shows a low silver ribbed wall on the tower's west;
@@ -1106,4 +1165,5 @@ def west_connector(m, C):
         0.06,
         C['newEastSilver'],
     )
+    western_shelter(p, C, detail)
     m.add_part('12_西侧银灰围墙_实景依据尺寸估算', p)

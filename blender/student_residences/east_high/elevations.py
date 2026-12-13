@@ -4,7 +4,7 @@ from generic_buildings import facade_segments
 from geometry import Mesh
 from humanities_facades import finish as paint
 
-from .measured import east19, east21, east33
+from .measured import east33
 from .sections import PLANS
 from .wall import Wall, discard_faces, pocket, remove_fittings
 
@@ -20,9 +20,6 @@ def _bays(surface):
     if kind == 'slot':
         return [(length * 0.425, length * 0.575, 'loggia')]
     pitch = {
-        'red_bays': 4.25,
-        'peijia': 3.95,
-        'paired': 4.30,
         'east27': 3.55,
         'mixed': 4.10,
         'ribbon': 7.7,
@@ -32,17 +29,9 @@ def _bays(surface):
     out = []
     for j in range(count):
         mid = pitch * (j + 0.5)
-        if kind == 'paired':
-            out.extend(
-                [
-                    (mid - 0.38 * pitch, mid + 0.08 * pitch, 'glass'),
-                    (mid + 0.24 * pitch, mid + 0.37 * pitch, 'small'),
-                ]
-            )
-            continue
         west_fraction = mid / length if surface.t[0] > 0 else 1 - mid / length
         loggia = (
-            kind in ('red_bays', 'mixed')
+            kind == 'mixed'
             and j % 3 != 1
             and surface.loggia_range[0] <= west_fraction <= surface.loggia_range[1]
         )
@@ -68,7 +57,7 @@ def _bays(surface):
 def _elevation(
     surface, patch, left, right, bottom, top, wallmat, levels, z, colors, detail
 ):
-    base, trim, glass, frame, ivory = colors
+    base, trim, glass, frame = colors
     if surface.kind == 'pier':
         step = (top - z) / levels
         surface.rect(patch, left, right, bottom, z + step, 0, base)
@@ -115,20 +104,9 @@ def _elevation(
     count = levels if surface.kind.startswith('east27') else levels - 1
     for k in range(count):
         floor = first + k * step
-        paintmat = ivory if surface.kind == 'peijia' and k == count - 1 else wallmat
+        paintmat = wallmat
         # Keep solid masonry between individual openings, including at corners.
         panel_bottom = floor
-        if surface.kind in ('peijia', 'red_bays'):
-            courses = (
-                [(0.075, ivory), (0.12, paintmat), (0.05, ivory)]
-                if surface.kind == 'peijia'
-                else [(0.085, ivory)]
-            )
-            for height, material in courses:
-                surface.rect(
-                    patch, left, right, panel_bottom, panel_bottom + height, 0, material
-                )
-                panel_bottom += height
         if surface.kind == 'slot':
             for height, material in ((0.04, trim), (0.14, wallmat), (0.034, trim)):
                 for pier_left, pier_right in ((left, bays[0][0]), (bays[0][1], right)):
@@ -187,9 +165,7 @@ def _elevation(
                     lo,
                     hi,
                     0.96 if kind == 'loggia' else 0.22,
-                    ivory
-                    if surface.kind == 'red_bays' and kind == 'loggia'
-                    else paintmat,
+                    paintmat,
                     glass,
                     frame,
                     kind,
@@ -218,7 +194,6 @@ def finish_elevations(b, z, C, detail, mesh, n):
         paint(C, 'eastDormMortarJoint', (0.44, 0.426, 0.38), 0.92),
         paint(C, 'eastDormRecessGlass', (0.106, 0.149, 0.164), 0.45),
         paint(C, 'eastDormWindowMetal', (0.45, 0.452, 0.425), 0.65),
-        paint(C, 'dormPeijiaIvory', (0.76, 0.70, 0.60), 0.88),
     )
     for i, face in enumerate(mesh.f):
         if len(face) != 4:
@@ -291,10 +266,8 @@ def finish_elevations(b, z, C, detail, mesh, n):
                 2.0,
             )
     measured = Mesh()
-    if n in (19, 20, 33):
-        {19: east19, 20: east21, 33: east33}[n](
-            b, z, C, detail, mesh, measured, discard
-        )
+    if n == 33:
+        east33(b, z, C, detail, mesh, measured, discard)
     discard_faces(mesh, discard)
     mesh.add_part('东区宿舍二次立面', patch)
     if measured.v:

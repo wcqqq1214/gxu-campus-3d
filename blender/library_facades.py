@@ -177,11 +177,127 @@ def end_window_bays(a, b, length, angle, nx, ny, height, floors, z, C, detail):
     def projected(t, h, w, out, tall, material):
         brick(t, out / 2, h, w, out, tall, material)
 
+    def facing(t, out, h, width, tall, mat, tilt=0):
+        vertices = []
+        for offset, rise in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            u = t + offset * width / 2
+            d = out + (tilt if rise < 0 else 0)
+            vertices.append(
+                (
+                    a[0] + dx * u + nx * d,
+                    a[1] + dy * u + ny * d,
+                    z + h + rise * tall / 2,
+                )
+            )
+        mesh.face(vertices if dy * nx > dx * ny else vertices[::-1], mat)
+
+    def east_punched(f, sill):
+        # E-road: two narrow three-light sashes on either side of a
+        # recessed, double-width landing light. Some bottom lights tilt out.
+        center = length / 2
+        mid = sill + floor_height * 0.55
+        tall = floor_height * 0.53
+        tile = C['libraryTile']
+        half_recess = 1.16
+        projection = 0.43
+        for sign in (-1, 1):
+            span = center - half_recess
+            t = center + sign * (half_recess + span / 2)
+            # Leave a clear slot at the as-surveyed south door station.
+            if f == 0:
+                continue
+            brick(
+                t,
+                (projection - 0.025) / 2,
+                sill + floor_height / 2,
+                span,
+                projection + 0.025,
+                floor_height,
+                tile,
+            )
+            facing(t, projection + 0.027, sill + 0.21, span, 0.22, C['libraryInlay'])
+        for j, fraction in enumerate((-0.293, -0.165, 0, 0.165, 0.293)):
+            if not f and not fraction:
+                continue
+            t = center + fraction * length
+            w = 0.98 if fraction else 2.12
+            out = projection if fraction and f else 0.015
+            facing(t, out + 0.021, mid, w + 0.13, tall + 0.14, frame)
+            facing(t, out + 0.052, mid, w, tall, C['libraryNorthPane'] if f else glass)
+            for sign in (-1, 1):
+                facing(t, out + 0.087, mid + sign * tall / 6, w, 0.067, frame)
+            if fraction == 0:
+                facing(t, out + 0.105, mid, 0.074, tall, frame)
+            if f and (f, j) in ((1, 0), (2, 2), (2, 3), (3, 3), (4, 1)):
+                facing(
+                    t,
+                    out + 0.101,
+                    mid - tall / 3,
+                    w - 0.025,
+                    tall / 3 - 0.045,
+                    C['libraryNorthGlazing'],
+                    0.275,
+                )
+                brick(t, out + 0.379, mid - tall / 2 + 0.03, w, 0.065, 0.063, frame)
+            if detail:
+                brick(
+                    t, out + 0.075, mid - tall / 2 - 0.057, w + 0.19, 0.19, 0.074, frame
+                )
+        if not f:
+            facing(
+                center,
+                0.044,
+                sill + floor_height - 0.12,
+                length,
+                0.19,
+                C['libraryInlay'],
+            )
+
+    def east_oriel(t, mid, tall, base, breast):
+        # Return the high-level transoms and fret course along the east-facing
+        # glass only. The adjoining pierced walls already have their own inlays.
+        for ratio in (0.12, 0.29):
+            facing(
+                t, glazing + 0.082, mid + tall * ratio, bay_width - 0.39, 0.061, frame
+            )
+        if not detail:
+            for fraction in (-0.3, -0.1, 0.1, 0.3):
+                facing(
+                    t + fraction * bay_width, glazing + 0.041, mid, 0.069, tall, frame
+                )
+        h = base + breast * 0.39
+        facing(t, outer_face + 0.021, h, bay_width, 0.47, C['libraryInlay'])
+        if detail:
+            step = bay_width / 4
+            for i in range(4):
+                u = t + (i - 1.5) * step
+                for sign in (-1, 1):
+                    facing(
+                        u,
+                        outer_face + 0.047,
+                        h + sign * 0.154,
+                        step - 0.14,
+                        0.046,
+                        C['libraryTrim'],
+                    )
+                    facing(
+                        u + sign * (step / 2 - 0.093),
+                        outer_face + 0.047,
+                        h,
+                        0.046,
+                        0.262,
+                        C['libraryTrim'],
+                    )
+                facing(u, outer_face + 0.047, h, step - 0.46, 0.048, C['libraryTrim'])
+
     bay_centers = (half_bay, length - half_bay)
     spine_centers = (bay_width + 1.12, length - bay_width - 1.12)
     for f in range(floors):
         sill = f * floor_height
         upper = f >= floors - upper_courses
+        if nx > 0.99 and not upper:
+            east_punched(f, sill)
+            continue
         for j, t in enumerate(bay_centers):
             if upper:
                 # The next storey's spandrel shades the glazing. Glazed side
@@ -236,6 +352,8 @@ def end_window_bays(a, b, length, angle, nx, ny, height, floors, z, C, detail):
                     window_height,
                     stone,
                 )
+                if nx > 0.99:
+                    east_oriel(t, mid, window_height, sill, breast)
                 if detail:
                     for fraction in (-0.30, -0.10, 0.10, 0.30):
                         brick(
@@ -352,7 +470,10 @@ def forecourt_section(x, edge_y, edge_z, z):
     toe = -45.3 + 0.14 * east
     opening = min(1.0, max(0.0, (x - 23.8) / 4.2))
     yard = max(z - east * 0.055, edge_z + 0.025)
-    lip = min(yard - 0.065, edge_z + 0.54)
+    # The planter is level: the lawn south of the forecourt now reaches the
+    # foot of this wall, so a strip that sloped down to the old ground level
+    # would be buried.
+    lip = yard - 0.065
     depths = (0, 0.13, 0.63, 0.75, 0.945, 0.945, 1)
     solid = (yard, yard, yard - 0.045, yard - 0.065, lip, edge_z + 0.035, edge_z)
     return [

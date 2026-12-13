@@ -42,6 +42,7 @@ import { useCampusTour } from '@/hooks/use-campus-tour';
 import { asset, prefetchBase } from '@/lib/campus/boot';
 import { createCameraStore } from '@/lib/campus/camera-store';
 import { createLoadStatusStore } from '@/lib/campus/load-status-store';
+import type { MessageKey } from '@/lib/campus/i18n';
 import { destinationName, searchableBuildings } from '@/lib/campus/navigation';
 import { decodeShare } from '@/lib/campus/share';
 import { fetchJson } from '@/lib/campus/streaming';
@@ -91,9 +92,10 @@ function CampusMap() {
     [preset, setPreset] = useState<Preset>('day'),
     [quality, setQuality] = useState<Quality>('auto'),
     [collapsed, setCollapsed] = useState(false),
-    [toast, setToast] = useState<{ message: string; failed: boolean } | null>(
-      null,
-    ),
+    [toast, setToast] = useState<{
+      message: MessageKey;
+      failed: boolean;
+    } | null>(null),
     [retrySeed, setRetrySeed] = useState(0),
     [metrics, setMetrics] = useState<Metrics | null>(null);
   const visitTourStop = useCallback(
@@ -137,7 +139,7 @@ function CampusMap() {
   const [reducedMotion, setReducedMotion] = useState(false);
   // A fresh object restarts the timer when the same message repeats.
   const notify = useCallback(
-    (message: string, failed = false) => setToast({ message, failed }),
+    (message: MessageKey, failed = false) => setToast({ message, failed }),
     [],
   );
   const pauseMotion = useCallback(() => {
@@ -179,8 +181,10 @@ function CampusMap() {
       fetchJson<Landmark[]>(asset('data/landmarks.json'), lifetime.signal),
       import('@/lib/campus/scene'),
     ])
-      .then(([bs, ls, { createScene }]) => {
+      .then(([catalogue, ls, { createScene }]) => {
         if (!active || !host.current) return;
+        // Development serves the complete survey, including off-campus records.
+        const bs = catalogue.filter((building) => building.insideCampus);
         setBuildings(bs);
         setLandmarks(ls);
         let c: SceneController;
@@ -394,6 +398,14 @@ function CampusMap() {
       setCollapsed(false);
     }
   }
+  function zoomStart(direction: 1 | -1) {
+    setTour(false);
+    setLandmarkView(null);
+    controller.current?.zoomStart(direction);
+  }
+  function zoomStop() {
+    controller.current?.zoomStop();
+  }
   function retry() {
     if (controller.current) controller.current.retry();
     else {
@@ -603,6 +615,8 @@ function CampusMap() {
         camera={cameraStore}
         ready={ready}
         onView={view}
+        onZoomStart={zoomStart}
+        onZoomStop={zoomStop}
         onFullscreen={toggleFullscreen}
         onShare={openShare}
         onMore={() => {

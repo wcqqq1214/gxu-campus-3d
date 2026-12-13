@@ -8,8 +8,32 @@ import math
 
 from facade_bands import frame
 
+# Far-LOD panes stand this far in front of the wall, like the far-LOD windows
+# of ordinary facades. The far view resolves centimetres only, so a pane
+# closer than this fights the wall behind it.
+PANE_RELIEF = 0.07
 
-def add_panels(mesh, facade, z, C):
+# Near-LOD panes and bars stand clear of the wall behind them, further out
+# than a far-LOD pane: from a kilometre away the depth buffer resolves
+# centimetres only, so anything nearer fights the wall. The glass of the
+# near-LOD windows of ordinary facades lies 0.15 to 0.25 m in front of the
+# wall; the panes here start at 0.08 m.
+NEAR_PANE_BACK = 0.08
+NEAR_PANE_FRONT = 0.11
+NEAR_BAR_BACK = 0.14
+
+# Round-window glass sits inside the tracery, which starts at
+# ROUND_TRACERY_BACK and ends at ROUND_TRACERY_FRONT + the panel depth (0.15 m
+# on the round-window wall in the catalogue). The back of the glass stands
+# 0.05 m off the wall, less than a far-LOD pane; test_facade_panels.py holds
+# it to PANE_RELIEF - 0.02.
+ROUND_GLASS_BACK = 0.05
+ROUND_GLASS_FRONT = 0.08
+ROUND_TRACERY_BACK = 0.025
+ROUND_TRACERY_FRONT = 0.05
+
+
+def add_panels(mesh, facade, z, C, detail=True):
     length, u, n, theta, point = frame(facade)
     for p in facade['rule'].get('panels', []):
         if p['type'] == 'round-window-wall':
@@ -19,8 +43,8 @@ def add_panels(mesh, facade, z, C):
         h = p['top'] - p['bottom']
         fw = p['frameWidth']
         frame_material = C[p.get('frameFinish', 'white')]
-        x, y = point((p['from'] + p['to']) / 2, 0.025)
         if p['type'] == 'solid':
+            x, y = point((p['from'] + p['to']) / 2, 0.025)
             mesh.box(
                 x,
                 y,
@@ -32,12 +56,26 @@ def add_panels(mesh, facade, z, C):
                 theta,
             )
             continue
+        if not detail:
+            # Bars are thinner than a pixel wherever the base mesh is shown and
+            # only add crawling edges there. The far LOD is the pane alone.
+            pane = [
+                (*point(p['from'], PANE_RELIEF), z + p['bottom']),
+                (*point(p['to'], PANE_RELIEF), z + p['bottom']),
+                (*point(p['to'], PANE_RELIEF), z + p['top']),
+                (*point(p['from'], PANE_RELIEF), z + p['top']),
+            ]
+            if u[1] * n[0] - u[0] * n[1] < 0:
+                pane.reverse()
+            mesh.face(pane, C['glass'] if p['type'] == 'glazing' else C['dark'])
+            continue
+        x, y = point((p['from'] + p['to']) / 2, (NEAR_PANE_BACK + NEAR_PANE_FRONT) / 2)
         mesh.box(
             x,
             y,
             z + (p['bottom'] + p['top']) / 2,
             w,
-            0.03,
+            NEAR_PANE_FRONT - NEAR_PANE_BACK,
             h,
             C['glass'] if p['type'] == 'glazing' else C['dark'],
             theta,
@@ -60,8 +98,8 @@ def add_panels(mesh, facade, z, C):
                 px, py = point(p['from'] + s / length, depth)
                 return (px, py, z + p['bottom'] + up)
 
-            front = [at(s, up, 0.05 + p['depth']) for s, up in corners]
-            back = [at(s, up, 0.05) for s, up in corners]
+            front = [at(s, up, NEAR_BAR_BACK + p['depth']) for s, up in corners]
+            back = [at(s, up, NEAR_BAR_BACK) for s, up in corners]
             mesh.face(front, frame_material)
             mesh.face(back[::-1], frame_material)
             for i in range(4):
@@ -128,8 +166,8 @@ def add_round_window_wall(mesh, facade, panel, z, C):
     def oriented(vertices):
         return vertices[::-1] if reverse else vertices
 
-    front_depth = 0.05 + panel['depth']
-    back_depth = 0.025
+    front_depth = ROUND_TRACERY_FRONT + panel['depth']
+    back_depth = ROUND_TRACERY_BACK
     indices = geometry['triangles']
     for i in range(0, len(indices), 3):
         triangle = oriented([xy[j] for j in indices[i : i + 3]])
@@ -150,10 +188,18 @@ def add_round_window_wall(mesh, facade, panel, z, C):
     for ring in rings[1:]:
         # Hole boundaries are clockwise; glazing fronts face the exterior.
         boundary = oriented(ring[::-1])
-        mesh.face([at(v, 0.04) for v in boundary], C['glass'])
-        mesh.face([at(v, 0.01) for v in boundary[::-1]], C['glass'])
+        mesh.face([at(v, ROUND_GLASS_FRONT) for v in boundary], C['glass'])
+        mesh.face([at(v, ROUND_GLASS_BACK) for v in boundary[::-1]], C['glass'])
         for a, b in zip(boundary, boundary[1:] + boundary[:1]):
-            mesh.face([at(b, 0.04), at(a, 0.04), at(a, 0.01), at(b, 0.01)], C['glass'])
+            mesh.face(
+                [
+                    at(b, ROUND_GLASS_FRONT),
+                    at(a, ROUND_GLASS_FRONT),
+                    at(a, ROUND_GLASS_BACK),
+                    at(b, ROUND_GLASS_BACK),
+                ],
+                C['glass'],
+            )
 
 
 def panel_replaces_window(facade, fraction, width, center_height, height):

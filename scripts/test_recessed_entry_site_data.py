@@ -10,22 +10,21 @@ from pathlib import Path
 from shapely.geometry import Polygon
 
 from audit_entry_road_context import effective_road_surfaces
+from data_test_helpers import (
+    ROOT,
+    find_site_override,
+    load_effective_surfaces,
+    read_public,
+)
 from recessed_entry_site_data import derive_recessed_entry_site
 from surroundings_data import surface_shape
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class RecessedEntryGroundTests(unittest.TestCase):
     def setUp(self):
-        read = lambda path: json.loads((ROOT / path).read_text())
-        self.buildings = read('public/data/buildings.json')
-        self.config = next(
-            v
-            for v in read('data/site-overrides.json')['sites']
-            if v.get('type') == 'recessed-entry-ground'
-        )
-        self.sources = {v['id'] for v in read('public/data/sources.json')['sources']}
+        self.buildings = read_public('buildings')
+        self.config = find_site_override(site_type='recessed-entry-ground')
+        self.sources = {v['id'] for v in read_public('sources')['sources']}
 
     def test_forecourt_stops_before_perimeter_roads(self):
         site, area, _ = derive_recessed_entry_site(
@@ -33,22 +32,9 @@ class RecessedEntryGroundTests(unittest.TestCase):
         )
         self.assertGreater(area.area, 1100)
         self.assertLess(area.area, 1200)
-        raw = json.loads((ROOT / 'public/data/surfaces.json').read_text())
+        raw = read_public('surfaces')
         effective = {v['id']: v for v in effective_road_surfaces()}
-        from shore_data import effective_surfaces
-
-        layers = [
-            json.loads((ROOT / f'public/data/{name}.json').read_text())
-            for name in ('infrastructure', 'surroundings', 'campus-roads')
-        ]
-        before_site = {
-            v['id']: v
-            for v in effective_surfaces(
-                raw,
-                [v['surfaceOverrides'] for v in layers],
-                set(layers[0]['replaceSurfaceIds']),
-            )
-        }
+        before_site = {v['id']: v for v in load_effective_surfaces()}
         for ident in ('way/685682496', 'way/759096567', 'way/759096574'):
             original = next(v for v in raw if v['id'] == ident)
             self.assertEqual(

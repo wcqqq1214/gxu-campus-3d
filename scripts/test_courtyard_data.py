@@ -1,27 +1,19 @@
 import copy
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Point, Polygon
 
 from building_overrides import source_catalogue
 from courtyard_data import apply_courtyards, derive_courtyard
+from data_test_helpers import ROOT, find_site_override, read_public
 from vegetation_exclusions import filter_ground, ground_masks
 
 
 class CourtyardTests(unittest.TestCase):
     def setUp(self):
-        root = Path(__file__).resolve().parents[1]
-        self.buildings = json.loads((root / 'public/data/buildings.json').read_text())
-        self.config = next(
-            s
-            for s in json.loads((root / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if s['id'] == 'arts-east-courtyard'
-        )
-        self.sources = {s['id'] for s in source_catalogue(root)}
+        self.buildings = read_public('buildings')
+        self.config = find_site_override(site_id='arts-east-courtyard')
+        self.sources = {s['id'] for s in source_catalogue(ROOT)}
 
     def derive(self, config=None, buildings=None):
         return derive_courtyard(

@@ -21,9 +21,13 @@ test('运行时建筑字段与前端 Building 类型一致', async () => {
 
 test('运行时建筑数据保留前端字段，轮廓只做厘米级取整', () => {
   const slim = runtimeBuildings(buildings);
-  assert.equal(slim.length, buildings.length);
+  const campus = buildings.filter((b) => b.insideCampus);
+  assert.deepEqual(
+    slim.map((b) => b.id),
+    campus.map((b) => b.id),
+  );
   slim.forEach((record, i) => {
-    const source = buildings[i];
+    const source = campus[i];
     for (const field of Object.keys(record))
       assert.ok(RUNTIME_BUILDING_FIELDS.includes(field), field);
     for (const field of RUNTIME_BUILDING_FIELDS) {

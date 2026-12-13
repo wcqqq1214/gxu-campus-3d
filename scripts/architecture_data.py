@@ -106,11 +106,34 @@ def architectural_envelope(b):
         }
     else:
         # Whole mapped irregular footprint is the four-storey academic podium.
-        # Two perpendicular residential wings leave the southeast recess open above it.
+        # The tower stands on its south and east edges: a long balcony wing
+        # along the south edge, a splayed south-east face along the podium's
+        # chamfer, a short wing returning north and a taller block at the east
+        # end. The 2019 street views give about 3.0 m storeys and 22 balcony
+        # rows above the podium, which is the catalog height of 79.2 m. The
+        # 2019 east panorama and the gallery photograph from the north-west
+        # put the short wing's roof about 2 m and the taller block about 5 m
+        # above that; the gallery photograph shows the wide-window bay on the
+        # main roof's west face between the short wing and the inner corner.
+        south = Polygon(
+            [
+                (-31.8, -24.7),
+                (12.5, -24.7),
+                (16.93, -12.6),
+                (8.0, -12.6),
+                (8.0, -2.6),
+                (1.2, -2.6),
+                (1.2, -9.7),
+                (-31.8, -9.7),
+            ]
+        )
+        east = Polygon([(8.0, -12.6), (16.93, -12.6), (16.6, -2.6), (8.0, -2.6)])
+        north = Polygon([(1.2, -2.6), (14.9, -2.6), (14.9, 5.6), (1.2, 5.6)])
         regions = [
             ('国际学院裙楼', box(-100, -100, 100, 100), 13.2),
-            ('公寓西翼', box(-31.8, -24.7, -14.0, 24.6), 79.2),
-            ('公寓北翼', box(-14.0, 6.8, 15.7, 24.6), 79.2),
+            ('公寓南翼', south, 79.2),
+            ('公寓东侧高区', east, 83.4),
+            ('公寓北翼', north, 81.2),
         ]
     return {
         'origin': center,

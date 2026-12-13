@@ -10,6 +10,7 @@ import re
 import shutil
 import struct
 import subprocess
+from collections import Counter
 
 
 def mesh_nodes_by_name(doc):
@@ -47,6 +48,12 @@ def pack_glb(doc, binary, *, pad_binary=True, ensure_ascii=True):
         + struct.pack('<I4s', len(body), b'BIN\0')
         + body
     )
+
+
+def _invalidate_terrain_normals(name, node):
+    # The bake belongs to the replaced primitives, not the retained node.
+    if name == 'terrain':
+        node.get('extras', {}).pop('campusTerrainNormals', None)
 
 
 def replace_compressed_node_parts(path, name, parts):
@@ -146,6 +153,7 @@ def replace_compressed_node_parts(path, name, parts):
             p['material'] = matches[0]
             primitives.append(p)
     doc['meshes'][node['mesh']]['primitives'] = primitives
+    _invalidate_terrain_normals(name, node)
     path.write_bytes(pack_glb(doc, binary))
 
 
@@ -250,6 +258,23 @@ def preserve_geometry(previous, path, names, materials=None):
     old, oldbin = unpack(previous)
     new, newbin = unpack(path.read_bytes())
     binary = bytearray(newbin)
+    # Packed nodes can share descriptors even when their Draco streams differ.
+    uses = Counter(
+        index
+        for mesh in new['meshes']
+        for part in mesh['primitives']
+        for index in [*part['attributes'].values(), part.get('indices')]
+    )
+
+    def restore(index, target):
+        metadata = copy.deepcopy(old['accessors'][index])
+        assert 'bufferView' not in metadata
+        if target is None or uses[target] > 1:
+            new['accessors'].append(metadata)
+            return len(new['accessors']) - 1
+        new['accessors'][target] = metadata
+        return target
+
     old_nodes = mesh_nodes_by_name(old)
     new_nodes = mesh_nodes_by_name(new)
     for name in names:
@@ -292,6 +317,7 @@ def preserve_geometry(previous, path, names, materials=None):
             start = current.get('byteOffset', 0)
             if blob == binary[start : start + current['byteLength']]:
                 continue
+            _invalidate_terrain_normals(name, b)
             binary.extend(b'\0' * ((-len(binary)) % 4))
             ext['bufferView'] = len(new['bufferViews'])
             new['bufferViews'].append(
@@ -299,22 +325,12 @@ def preserve_geometry(previous, path, names, materials=None):
             )
             binary.extend(blob)
             q['extensions']['KHR_draco_mesh_compression'] = ext
-            restored_attributes = {}
-            for attr, index in p['attributes'].items():
-                metadata = copy.deepcopy(old['accessors'][index])
-                assert 'bufferView' not in metadata
-                target = q['attributes'].get(attr)
-                if target is None:
-                    target = len(new['accessors'])
-                    new['accessors'].append(metadata)
-                else:
-                    new['accessors'][target] = metadata
-                restored_attributes[attr] = target
-            q['attributes'] = restored_attributes
+            q['attributes'] = {
+                attr: restore(index, q['attributes'].get(attr))
+                for attr, index in p['attributes'].items()
+            }
             if 'indices' in p:
-                metadata = copy.deepcopy(old['accessors'][p['indices']])
-                assert 'bufferView' not in metadata
-                new['accessors'][q['indices']] = metadata
+                q['indices'] = restore(p['indices'], q['indices'])
     path.write_bytes(pack_glb(new, binary))
 
 
@@ -358,6 +374,7 @@ def replace_node_geometry(raw, path, name):
             dst['accessors'].append(a)
         primitives.append(p)
     dst['meshes'][target['mesh']]['primitives'] = primitives
+    _invalidate_terrain_normals(name, target)
     path.write_bytes(pack_glb(dst, binary))
 
 

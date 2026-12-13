@@ -11,6 +11,7 @@ from library_elevations import (
     finishes,
     north_crowns,
     north_portico,
+    north_screen,
     south_shell,
     tapered_piers,
     west_roof_lanterns,
@@ -237,39 +238,7 @@ def library(l, b, z, C, detail):
     # The paired pale motifs face the sculpture on the NORTH side. Dimensions
     # follow the mapped 25.7 m recess, not the much wider south building front.
     front = -35.25
-    north_face = 26.89
-    panel_x = -0.55
-    windows.box(
-        panel_x, north_face + 0.13, z + 17.0, 24.8, 0.18, 13.0, C['libraryNorthGlazing']
-    )
-    for j in range(21):
-        windows.box(
-            panel_x - 12.4 + j * 1.24,
-            north_face + 0.25,
-            z + 17.0,
-            0.065,
-            0.14,
-            13.0,
-            metal,
-        )
-    for zz in range(11, 24):
-        windows.box(panel_x, north_face + 0.25, z + zz, 24.8, 0.14, 0.055, metal)
-    # Punched transom and the open gallery above the central reading-room screen.
-    for j in range(7):
-        xx = panel_x + (j - 3) * 3.35
-        windows.box(xx, north_face + 0.18, z + 25.25, 2.74, 0.22, 1.48, glass)
-        for slot in (-1, 1):
-            frames.box(
-                xx + slot * 0.96, north_face + 0.34, z + 25.25, 0.15, 0.14, 1.52, stone
-            )
-        frames.box(xx, north_face + 0.34, z + 25.49, 2.75, 0.14, 0.16, stone)
-    for xx in [panel_x - 6.25, panel_x + 6.25]:
-        for sx in [-1, 1]:
-            frames.box(
-                xx + sx * 4.9, north_face + 0.39, z + 17.5, 0.55, 0.35, 6.0, trim
-            )
-        for zz in [14.5, 17.5, 20.5]:
-            frames.box(xx, north_face + 0.39, z + zz, 10.3, 0.35, 0.38, trim)
+    north_screen(windows, frames, -0.55, z, C, detail)
 
     # Roof image (2025-03-25): two longitudinal grids, shallow court notch
     # in the south grid, no tall freestanding pergolas on the outboard roofs.
@@ -377,9 +346,6 @@ def library(l, b, z, C, detail):
     cx = spec['centerX']
     wall = 27.25
     landing = spec['landingHeight']
-    # Stone ground-floor infill hides the generic ribbon windows behind the portal.
-    north.box(cx, 27.08, z + 3.5, 25.5, 0.28, 7.0, stone)
-
     # North name panel and open coping, measured against the central column bay.
     north.box(cx, 38.23, z + 11.56, 16.9, 0.8, 3.08, stone)
     for sx in (-1, 1):
@@ -411,7 +377,15 @@ def library(l, b, z, C, detail):
     doors.box(cx, wall + 0.03, z + landing + 1.125, 6.6, 0.10, 2.25, metal)
     for j in range(6):
         xx = cx + (j - 2.5) * 1.10
-        doors.box(xx, wall + 0.12, z + landing + 1.125, 1.0, 0.024, 2.25, glass)
+        doors.box(
+            xx,
+            wall + 0.12,
+            z + landing + 1.125,
+            1.0,
+            0.024,
+            2.25,
+            C['libraryLobbyGlass'],
+        )
         if detail:
             for dz in [0.08, 2.17]:
                 doors.box(
@@ -482,7 +456,7 @@ def library(l, b, z, C, detail):
         letter.rotate_z(xx, 38.65, math.pi)
         north_sign.extend(letter)
     m.add_part('12_北向立体馆名', north_sign)
-    m.add_part('19_馆周实景铺装', site_paving(z, C))
+    m.add_part('19_馆周实景铺装', site_paving(z, C, detail))
     m.add_part(
         '20_中庭石板与开放阅览廊',
         library_court(

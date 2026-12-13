@@ -7,6 +7,7 @@ from mathutils.bvhtree import BVHTree
 
 from geometry import Mesh
 from site_geometry import mesh_triangles, polygon_distance, split_convex
+from terrain_patch import smooth
 
 
 def nearest(path, x, y):
@@ -21,11 +22,6 @@ def nearest(path, x, y):
             best = (distance, along + t * length)
         along += length
     return best
-
-
-def smooth(value):
-    value = max(0, min(1, value))
-    return value * value * (3 - 2 * value)
 
 
 def grade(shore, point, target):

@@ -7,6 +7,7 @@ on all owners so the old carriageway thickness, markings and side faces survive.
 from bisect import bisect_right
 
 from geometry import Mesh
+from terrain_patch import smooth
 
 # The opposite college begins at W=-35.8. End the correction on this side.
 W = (-35.2, -34, -32.5, -31, -29.5, -28, -26.2, -25.39, -24, -22.4, -21.5, -20.18)
@@ -24,11 +25,6 @@ RIM = (
     (-4, 3.912),
     (0, 3.506),
 )
-
-
-def smooth(value):
-    t = min(1, max(0, value))
-    return t * t * (3 - 2 * t)
 
 
 def correction(w, d):

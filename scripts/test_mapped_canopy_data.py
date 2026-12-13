@@ -1,33 +1,23 @@
 import copy
-import json
 import unittest
-from pathlib import Path
 
 from building_overrides import load_catalogue, resolve_building, source_catalogue
 from canopy_connection_data import derive_canopy_connection
+from data_test_helpers import find_site_override, read_public
 from mapped_canopy_data import (
     check_prepared_mapped_canopies,
     resolve_mapped_canopy_context,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-
 
 class MappedCanopyTests(unittest.TestCase):
     def fixture(self):
-        read = lambda n: json.loads((ROOT / 'public/data' / f'{n}.json').read_text())
-        bs = read('buildings')
+        bs = read_public('buildings')
         b = next(b for b in bs if b['id'] == 'way/759165563')
         e = b['form']['entrances'][0]
         roof = next(b for b in bs if b['id'] == e['mappedCanopy']['buildingId'])
-        c = next(
-            s
-            for s in json.loads((ROOT / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if s.get('type') == 'canopy-connection'
-        )
-        return bs, b, e, roof, c, read('campus-roads')
+        c = find_site_override(site_type='canopy-connection')
+        return bs, b, e, roof, c, read_public('campus-roads')
 
     def test_actual_entry_has_three_clear_routes_and_shared_platform(self):
         bs, b, e, roof, c, roads = self.fixture()

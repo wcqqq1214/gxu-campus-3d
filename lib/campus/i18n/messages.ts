@@ -1,5 +1,5 @@
 /** Chinese source messages are stable keys; placeholders preserve sentence structure. */
-export const englishMessages: Record<string, string> = {
+export const englishMessages = {
   展开列表: 'Expand list',
   视角: 'View',
   方位与近景: 'Directions and close-ups',
@@ -9,7 +9,6 @@ export const englishMessages: Record<string, string> = {
   树木: 'Trees',
   道路与桥梁: 'Roads and bridges',
   运动场地: 'Sports facilities',
-  周边建筑: 'Nearby buildings',
   黄昏: 'Evening',
   自动: 'Auto',
   精细: 'High',
@@ -71,8 +70,8 @@ export const englishMessages: Record<string, string> = {
   键盘: 'Keyboard',
   北向朝上的校园建筑分布与镜头方向:
     'North-up map of campus buildings and camera direction',
-  '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Home返回全景':
-    'Guangxi University 3D campus. Arrow keys or WASD pan along the ground, plus and minus zoom, and Home resets the view.',
+  '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景':
+    'Guangxi University 3D campus. Arrow keys or WASD pan along the ground, plus and minus zoom, Q and E rotate, and Home resets the view.',
   地标: 'Landmark',
   教学: 'Academic',
   生活: 'Living',
@@ -126,14 +125,13 @@ export const englishMessages: Record<string, string> = {
   没有找到相关地点或建筑: 'No matching places or buildings',
   '地图数据更新于 {date}': 'Map data updated {date}',
   朝向正北: 'Face north',
-  鸟瞰: 'Bird’s-eye view',
   触屏: 'Touch',
   '单指拖动旋转，双指拖动平移，双指捏合缩放':
     'Drag with one finger to rotate, two fingers to pan, pinch to zoom',
-  '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放':
-    'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction',
-  'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Home 回到全景':
-    'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, and Home to return to the overview.',
+  '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放，按住缩放按钮连续推进':
+    'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction, hold the zoom buttons to keep moving',
+  'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Q 和 E 旋转，Home 回到全景':
+    'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, Q and E to rotate, and Home to return to the overview.',
   搜索: 'Search',
   '支持中英文名称、简称与院系，如“六教”':
     'Search in Chinese or English by name, short name, or school, such as “No. 6”',
@@ -162,4 +160,6 @@ export const englishMessages: Record<string, string> = {
   '风味餐厅入口在碧湖苑主楼东侧。':
     'The specialty dining entrance is on the east side of Bihuyuan Canteen.',
   '约 {levels} 层，高约 {height} 米': 'About {levels} floors, {height} m tall',
-};
+} as const satisfies Record<string, string>;
+
+export type MessageKey = keyof typeof englishMessages;

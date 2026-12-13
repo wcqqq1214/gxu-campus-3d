@@ -7,6 +7,7 @@ import {
   Points,
   ShaderMaterial,
   Vector3,
+  type Material,
   type Object3D,
 } from 'three';
 
@@ -17,7 +18,9 @@ export function windowLights(
 ) {
   const position = geometry.getAttribute('position');
   const count = position.count;
-  const parent = Int32Array.from({ length: count }, (_, i) => i);
+  if (count === 0) return new Float32Array(0);
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
   function find(i: number): number {
     while (parent[i] !== i) {
       parent[i] = parent[parent[i]];
@@ -26,49 +29,92 @@ export function windowLights(
     return i;
   }
   const index = geometry.index;
-  for (let i = 0; i < (index?.count ?? count); i += 3) {
+  const indexCount = index?.count ?? count;
+  for (let i = 0; i < indexCount; i += 3) {
     const a = index ? index.getX(i) : i;
-    for (let k = 1; k < 3; k++)
-      parent[find(index ? index.getX(i + k) : i + k)] = find(a);
+    const ra = find(a);
+    for (let k = 1; k < 3; k++) {
+      const v = index ? index.getX(i + k) : i + k;
+      parent[find(v)] = ra;
+    }
   }
   // Separate triangles without an index can still share corners in the same pane.
-  const corners = new Map<string, number>();
+  let cap = 16;
+  while (cap < count * 2) cap <<= 1;
+  const mask = cap - 1;
+  const tableQx = new Int32Array(cap);
+  const tableQy = new Int32Array(cap);
+  const tableQz = new Int32Array(cap);
+  const tableFirst = new Int32Array(cap).fill(-1);
   for (let i = 0; i < count; i++) {
-    const key = `${position.getX(i).toFixed(3)},${position.getY(i).toFixed(3)},${position.getZ(i).toFixed(3)}`;
-    const first = corners.get(key);
-    if (first !== undefined) parent[find(i)] = find(first);
-    else corners.set(key, i);
+    const qx = Math.round(position.getX(i) * 1000) | 0;
+    const qy = Math.round(position.getY(i) * 1000) | 0;
+    const qz = Math.round(position.getZ(i) * 1000) | 0;
+    let slot =
+      (Math.imul(qx, 73856093) ^
+        Math.imul(qy, 19349663) ^
+        Math.imul(qz, 83492791)) &
+      mask;
+    while (true) {
+      const first = tableFirst[slot];
+      if (first === -1) {
+        tableQx[slot] = qx;
+        tableQy[slot] = qy;
+        tableQz[slot] = qz;
+        tableFirst[slot] = i;
+        break;
+      }
+      if (
+        tableQx[slot] === qx &&
+        tableQy[slot] === qy &&
+        tableQz[slot] === qz
+      ) {
+        parent[find(i)] = find(first);
+        break;
+      }
+      slot = (slot + 1) & mask;
+    }
   }
-  const centers = new Map<number, { sum: Vector3; count: number }>();
-  const point = new Vector3();
+  const sumX = new Float64Array(count);
+  const sumY = new Float64Array(count);
+  const sumZ = new Float64Array(count);
+  const counts = new Int32Array(count);
+  const roots: number[] = [];
   for (let i = 0; i < count; i++) {
     const root = find(i);
-    if (!centers.has(root)) centers.set(root, { sum: new Vector3(), count: 0 });
-    const center = centers.get(root)!;
-    center.sum.add(point.fromBufferAttribute(position, i));
-    center.count++;
+    if (counts[root] === 0) roots.push(root);
+    sumX[root] += position.getX(i);
+    sumY[root] += position.getY(i);
+    sumZ[root] += position.getZ(i);
+    counts[root]++;
   }
-  const lights = new Map<number, number>();
-  for (const [root, center] of centers) {
-    point.copy(center.sum).divideScalar(center.count).applyMatrix4(matrix);
-    const key = point
-      .toArray()
-      .map((v) => Math.round(v * 10))
-      .join(',');
+  const m = matrix.elements;
+  const rootLight = new Float32Array(count);
+  for (let r = 0; r < roots.length; r++) {
+    const root = roots[r];
+    const inv = 1 / counts[root];
+    const cx = sumX[root] * inv;
+    const cy = sumY[root] * inv;
+    const cz = sumZ[root] * inv;
+    const wx = m[0] * cx + m[4] * cy + m[8] * cz + m[12];
+    const wy = m[1] * cx + m[5] * cy + m[9] * cz + m[13];
+    const wz = m[2] * cx + m[6] * cy + m[10] * cz + m[14];
+    const key = `${Math.round(wx * 10)},${Math.round(wy * 10)},${Math.round(wz * 10)}`;
     let hash = 2166136261;
-    for (const c of key)
-      hash = Math.imul(hash ^ c.charCodeAt(0), 16777619) >>> 0;
-    lights.set(
-      root,
-      hash / 4294967296 < 0.47 ? 0.78 + ((hash >>> 8) % 23) / 100 : 0,
-    );
+    for (let j = 0; j < key.length; j++)
+      hash = Math.imul(hash ^ key.charCodeAt(j), 16777619) >>> 0;
+    rootLight[root] =
+      hash / 4294967296 < 0.47 ? 0.78 + ((hash >>> 8) % 23) / 100 : 0;
   }
-  return Float32Array.from({ length: count }, (_, i) => lights.get(find(i))!);
+  const result = new Float32Array(count);
+  for (let i = 0; i < count; i++) result[i] = rootLight[find(i)];
+  return result;
 }
 
 export function createNightStyle() {
   const prepared = new WeakSet<MeshStandardMaterial>();
   const albedos = new WeakMap<MeshStandardMaterial, Color>();
+  const nightUniforms = new WeakMap<MeshStandardMaterial, { value: number }>();
   return {
     copyDayColor(source: MeshStandardMaterial, target: MeshStandardMaterial) {
       target.color.copy(albedos.get(source) ?? source.color);
@@ -106,10 +152,26 @@ export function createNightStyle() {
             ),
           );
         }
+        let uniform = nightUniforms.get(material);
+        if (!uniform) {
+          uniform = { value: 0 };
+          nightUniforms.set(material, uniform);
+        }
+        uniform.value = night ? 1 : 0;
+        material.userData.nightWindows = night;
         if (!prepared.has(material)) {
           prepared.add(material);
-          material.onBeforeCompile = (shader) => {
-            if (!material.defines?.CAMPUS_NIGHT_WINDOWS) return;
+          const previousCompile = Object.getOwnPropertyDescriptor(
+            material,
+            'onBeforeCompile',
+          )?.value as Material['onBeforeCompile'] | undefined;
+          const previousCacheKey = Object.getOwnPropertyDescriptor(
+            material,
+            'customProgramCacheKey',
+          )?.value as Material['customProgramCacheKey'] | undefined;
+          material.onBeforeCompile = (shader, renderer) => {
+            previousCompile?.call(material, shader, renderer);
+            shader.uniforms.uNightWindows = uniform;
             shader.vertexShader =
               'attribute float windowLight; varying float vWindowLight;\n' +
               shader.vertexShader;
@@ -118,19 +180,18 @@ export function createNightStyle() {
               '#include <begin_vertex>\nvWindowLight = windowLight;',
             );
             shader.fragmentShader =
-              'varying float vWindowLight;\n' + shader.fragmentShader;
+              'uniform float uNightWindows; varying float vWindowLight;\n' +
+              shader.fragmentShader;
             shader.fragmentShader = shader.fragmentShader.replace(
               '#include <emissivemap_fragment>',
-              '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vWindowLight;',
+              '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(1.0, vWindowLight, uNightWindows);',
             );
           };
-          material.customProgramCacheKey = () => 'campus-window-light-v1';
-        }
-        const enabled = material.defines?.CAMPUS_NIGHT_WINDOWS === 1;
-        if (enabled !== night) {
-          material.defines = {
-            ...material.defines,
-            CAMPUS_NIGHT_WINDOWS: night ? 1 : 0,
+          material.customProgramCacheKey = () => {
+            const prev = previousCacheKey ? previousCacheKey.call(material) : '';
+            return prev
+              ? `${prev}+campus-window-light-v2`
+              : 'campus-window-light-v2';
           };
           material.needsUpdate = true;
         }

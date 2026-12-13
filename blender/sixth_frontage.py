@@ -6,6 +6,7 @@ from pathlib import Path
 from building_finishes import rgb
 from geometry import Mesh, tile_material
 from geometry import material as create_material
+from sixth_planting import plaza_trees
 
 
 def finishes(colors):
@@ -13,6 +14,7 @@ def finishes(colors):
     for name, color, roughness, metallic in [
         ('sixthGranite', '#615051', 0.72, 0.06),
         ('sixthBronze', '#725d51', 0.67, 0.14),
+        ('sixthFanlight', '#45555d', 0.31, 0.23),
         ('sixthGlazing', '#677e8b', 0.23, 0.32),
         ('sixthLimestone', '#deccb6', 0.84, 0),
     ]:
@@ -161,18 +163,61 @@ def corner_pavilions(mesh, z, colors, detail):
 
 def portico(mesh, side, z, colors, detail):
     porch = Mesh()
-    # The columns stand clear of the mapped 14 m opening. Three layered edges share one soffit.
+    # Four front piers and two recessed supports at the south entry.
     inner = 4.18 if side < 0 else 7.9
     for x in [-24, -15, -inner, inner, 15, 24]:
         recessed = side < 0 and abs(x) < 8
         y = -30.75 if recessed else side * 33.2
         depth = 1.5 if recessed else 2.63
         width = 2.12 if recessed else 2.55
-        porch.box(x, y, z + 4.61, width, depth, 9.20, colors['sixthGranite'])
+        porch.box(x, y, z + 4.59, width, depth, 9.5, colors['sixthGranite'])
         if detail:
             porch.box(
                 x, y, z + 9.29, width + 0.26, depth + 0.23, 0.22, colors['gateStone']
             )
+            for i in range(1, 10):
+                porch.box(
+                    x,
+                    y,
+                    z + 0.91 * i,
+                    width + 0.018,
+                    depth + 0.018,
+                    0.018,
+                    colors['sixthBronze'],
+                )
+            for dx in (-0.24, 0.24):
+                porch.box(
+                    x + dx * width,
+                    y + side * depth / 2,
+                    z + 4.92,
+                    0.033,
+                    0.035,
+                    8.42,
+                    colors['sixthBronze'],
+                )
+    # Shadowed transoms bridge the opening above the head beam. Keep the
+    # 5.2 m shell opening clear below, including the gaps behind the rear columns.
+    porch.box(0, side * 30.1, z + 5.36, 14.9, 0.54, 0.35, colors['sixthGranite'])
+    for x in (-4.75, 0, 4.75):
+        porch.box(x, side * 30.04, z + 7.11, 4.76, 0.22, 3.21, colors['sixthBronze'])
+        porch.box(x, side * 30.17, z + 7.1, 4.34, 0.1, 2.92, colors['sixthGlazing'])
+        if detail:
+            for dx in (-1.08, 0, 1.08):
+                porch.box(
+                    x + dx,
+                    side * 30.26,
+                    z + 7.1,
+                    0.08,
+                    0.12,
+                    2.95,
+                    colors['sixthBronze'],
+                )
+            porch.box(x, side * 30.26, z + 7.64, 4.35, 0.12, 0.1, colors['sixthBronze'])
+    if detail:
+        for x in range(-24, 25, 3):
+            porch.box(x, side * 32.89, z + 9.15, 0.34, 5.98, 0.36, colors['gateStone'])
+        for y in (31.55, 34.73):
+            porch.box(0, side * y, z + 9.07, 50.25, 0.37, 0.52, colors['wallStone'])
     if side < 0:
         # Oblique gallery photo exposes a taller right planter and a lower left edge with a rail.
         for x, height in [(-19.5, 0.65), (19.5, 1.25)]:
@@ -182,6 +227,29 @@ def portico(mesh, side, z, colors, detail):
             porch.box(
                 x, -33.42, z + height + 0.035, 6.45, 0.56, 0.07, colors['gateStone']
             )
+            porch.box(
+                x,
+                -31.73,
+                z + height * 0.42,
+                6.52,
+                2.94,
+                height * 0.84,
+                colors['sixthGranite'],
+            )
+            porch.box(x, -31.73, z + height * 0.84, 6.4, 2.84, 0.07, colors['grass'])
+            if detail:
+                for i in range(6):
+                    porch.ellipsoid(
+                        x + i - 2.5,
+                        -32.16,
+                        z + height * 0.84 + 0.2,
+                        0.69,
+                        0.73,
+                        0.44,
+                        colors['green'],
+                        7,
+                        4,
+                    )
         if detail:
             for x in [-22.60, -20.53, -18.47, -16.40]:
                 porch.box(x, -33.42, z + 1.07, 0.06, 0.06, 0.73, colors['metal'])
@@ -219,6 +287,12 @@ def southwest_stair(mesh, z, colors):
             top + 0.15,
             finish,
         )
+    # Dark return under the west windows at the head of the short flight.
+    stair.box(cx, -30.25, z + 2.98, 6.48, 0.24, 3.08, wall)
+    for i in range(4):
+        x = cx + (i - 1.5) * 1.48
+        stair.box(x, -30.39, z + 2.97, 1.39, 0.08, 2.78, colors['sixthFanlight'])
+    stair.box(cx, -30.37, z + 4.5, 6.74, 0.82, 0.18, finish)
     for side in [-1, 1]:
         x = cx + side * 3.39
         # Continuous sloped side cheeks are visible along the outer edges.
@@ -246,6 +320,17 @@ def southwest_stair(mesh, z, colors):
     mesh.add_part('南立面西段 · 历史照片定位的独立小阶和台地', stair)
 
 
+def _boundary(triangles):
+    edges = set()
+    for tri in triangles:
+        for a, b in zip(tri, tri[1:] + tri[:1]):
+            if (b, a) in edges:
+                edges.remove((b, a))
+            else:
+                edges.add((a, b))
+    return sorted(edges)
+
+
 def forecourt(mesh, colors, detail):
     data = json.loads(Path(__file__).with_name('sixth_forecourt.json').read_text())
     for name, tint in [('pale', (0.63, 0.58, 0.48)), ('blue', (0.34, 0.40, 0.46))]:
@@ -259,8 +344,9 @@ def forecourt(mesh, colors, detail):
         ('plant', 'grass'),
     ]:
         part = Mesh()
+        lift = 0.085 if group == 'curb' else 0
         for tri in data['faces'][group]:
-            pts = [data['vertices'][i] for i in tri]
+            pts = [(x, y, z + lift) for x, y, z in (data['vertices'][i] for i in tri)]
             part.face(pts, colors[material], [(x / 4, y / 4) for x, y, _ in pts])
         mesh.add_part(
             '南广场 · '
@@ -272,23 +358,53 @@ def forecourt(mesh, colors, detail):
             }[group],
             part,
         )
+    # The traced cap is 41 mm above the paving. Give it two continuous faces
+    # down to the paving and soil, retaining the existing DEM grade at each end.
+    pts = data['vertices']
+    curb = Mesh()
+    faces = data['faces']
+    for a, b in _boundary(faces['curb']):
+        ax, ay, az = pts[a]
+        bx, by, bz = pts[b]
+        curb.face(
+            [
+                (ax, ay, az - 0.08),
+                (bx, by, bz - 0.08),
+                (bx, by, bz + 0.085),
+                (ax, ay, az + 0.085),
+            ],
+            colors['libraryStone'],
+        )
+    # Both tile colours share a single perimeter. Drop it through the terrain
+    # without adding a vertical seam along the blue arc.
+    for a, b in _boundary(faces['pale'] + faces['blue']):
+        ax, ay, az = pts[a]
+        bx, by, bz = pts[b]
+        curb.face(
+            [(ax, ay, az - 0.22), (bx, by, bz - 0.22), pts[b], pts[a]],
+            colors['libraryStone'],
+        )
+    mesh.add_part('南广场 · 随坡花池内外收边', curb)
+
+    def surface(x, y):
+        for tri in data['faces']['plant']:
+            a, b, c = [pts[i] for i in tri]
+            # Barycentric interpolation on the actual sloping planting triangles.
+            det = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det
+            v = ((y - a[1]) * (b[0] - a[0]) - (x - a[0]) * (b[1] - a[1])) / det
+            if u >= 0 and v >= 0 and u + v <= 1:
+                return a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+
+    # The 2017 view shows a short raised stone lip inside the west island.
     if detail:
-        # Small shrub masses lie inside the two traced islands. Mature tree positions are shared campus data.
-        shrubs = Mesh()
-        for x, y in [
-            (-22.0, -49),
-            (-21.4, -50.8),
-            (-22.6, -47.3),
-            (21.3, -53.1),
-            (22.6, -51.4),
-            (21.9, -55.1),
-        ]:
-            pts = data['vertices']
-            nearest = min(
-                (pts[i] for tri in data['faces']['plant'] for i in tri),
-                key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2,
+        lip = Mesh()
+        for i in range(8):
+            x, y = -18.86 - 0.1 * i, -49.88 - 0.39 * i
+            base = surface(x, y)
+            lip.box(
+                x, y, base + 0.15, 0.28, 0.409, 0.45, colors['libraryStone'], -0.251
             )
-            shrubs.ellipsoid(
-                x, y, nearest[2] + 0.28, 1.12, 0.85, 0.52, colors['green'], 10, 5
-            )
-        mesh.add_part('南广场花池 · 低灌木', shrubs)
+            lip.box(x, y, base + 0.41, 0.36, 0.41, 0.075, colors['gateStone'], -0.251)
+        mesh.add_part('南广场 · 西花池短石沿', lip)
+    plaza_trees(mesh, surface, colors, detail)

@@ -1,48 +1,27 @@
 """Sideways entrance connections must meet the selected mapped footway."""
 
 import copy
-import hashlib
-import json
 import unittest
-from pathlib import Path
 
 from shapely.geometry import Polygon
 
-from shore_data import effective_surfaces
+from building_overrides import footprint_revision
+from data_test_helpers import (
+    find_site_override,
+    json_revision as revision,
+    load_effective_surfaces,
+    read_public,
+)
 from side_connection_data import derive_side_connection
-
-
-def revision(value):
-    return hashlib.sha256(
-        json.dumps(value, separators=(',', ':'), sort_keys=True).encode()
-    ).hexdigest()
 
 
 class SideConnectionTests(unittest.TestCase):
     def fixture(self):
-        root = Path(__file__).resolve().parents[1]
-        read = lambda n: json.loads((root / 'public/data' / f'{n}.json').read_text())
-        config = next(
-            s
-            for s in json.loads((root / 'data/site-overrides.json').read_text())[
-                'sites'
-            ]
-            if s.get('type') == 'side-connection'
+        config = find_site_override(site_type='side-connection')
+        buildings = read_public('buildings')
+        surface = next(
+            s for s in load_effective_surfaces() if s['id'] == config['surfaceId']
         )
-        buildings = read('buildings')
-        infra = read('infrastructure')
-        sur = read('surroundings')
-        roads = read('campus-roads')
-        effective = effective_surfaces(
-            read('surfaces'),
-            [
-                infra['surfaceOverrides'],
-                sur['surfaceOverrides'],
-                roads['surfaceOverrides'],
-            ],
-            set(infra['replaceSurfaceIds']),
-        )
-        surface = next(s for s in effective if s['id'] == config['surfaceId'])
         return config, buildings, surface, set(config['sourceRefs'])
 
     def test_actual_connection_meets_both_edges_without_changing_input(self):
@@ -90,9 +69,7 @@ class SideConnectionTests(unittest.TestCase):
                 ]
         s['vertices'] = [rot(p) for p in s['vertices']]
         c['surfaceRevision'] = revision(s)
-        c['footprintRevision'] = hashlib.sha256(
-            json.dumps(b['polygons'], separators=(',', ':')).encode()
-        ).hexdigest()
+        c['footprintRevision'] = footprint_revision(b)
         rotated = derive_side_connection(c, [b], s, refs)[1]
         self.assertAlmostEqual(rotated.area, original.area, places=6)
 

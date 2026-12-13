@@ -2,9 +2,16 @@
 
 from bisect import bisect_right
 from functools import lru_cache
+from pathlib import Path
 
 from mathutils.bvhtree import BVHTree
 
+from civil_forecourt_grade import (
+    east_weight,
+    load_grade,
+    preserve_context_pads,
+)
+from civil_forecourt_grade import ground as graded_ground
 from geometry import Mesh
 from materials_north_road import split
 from materials_northeast_stair import frame
@@ -16,6 +23,8 @@ from site_geometry import mesh_triangles
 CIVIL = 'relation/12875606'
 CIVIL_SHIFT = -2.88
 CIVIL_PATHS = ('site-civil-main-front-connection', 'site-civil-annex-stair-connection')
+ROOT = Path(__file__).resolve().parents[1]
+GRADE = load_grade(ROOT)
 
 
 def ramp(x, lo, hi):
@@ -114,7 +123,11 @@ D = (
     -63,
     -59.7,
     -59,
+    -57.9,
+    -57,
     -56,
+    -55.7,
+    -55.6,
     -52,
     -49,
     -48,
@@ -188,6 +201,10 @@ def pad_shift(w, d, dz):
 
 def prepare(base, entrance, z, colors):
     point, local = frame(entrance, z)
+    # The east terrace follows this trunk profile at its kerb line.
+    for n, u in GRADE['eastGrade']['profile']:
+        w, _, _ = local((-454.5, n, z))
+        assert abs(u - (z + along(w, TRUNK))) < 0.01, ('east kerb profile', n, u)
     x0, y0, _ = point(W[-1], D[-1], 0)
     x1, y1, _ = point(W[0], D[0], 0)
     bounds = (x0 - 2, y0 - 2, x1 + 2, y1 + 2)
@@ -256,6 +273,41 @@ def prepare(base, entrance, z, colors):
                 )
         return target
 
+    def trunk_band(w, d):
+        """The south road's own strip behind the trunk's kerb line."""
+        return d >= -20.8 and -30.0 < w < -21.9
+
+    def mouth(w, d):
+        """Blend weight of the graded lane across the service-road junction.
+
+        The published junction keeps a sliver seam between two separately
+        authored carriageway pieces; the seam folds the running surface and
+        leaves the soil 4.5 cm under it. Continue the lane profile across the
+        carriageway from the north-south branch to the west service lane,
+        tapering out before both so the published surfaces around the mouth
+        stay as built.
+        """
+        if not trunk_band(w, d) or probe(car, w, d) is None:
+            return 0.0
+        return ramp(-d, -1.8, 1.0) * (1 - ramp(-d, 12.0, 16.0))
+
+    def mouth_height(w, d):
+        """Height the junction mouth carries once the lane profile reaches it.
+
+        The trunk's kerb line already carries the graded lane, and the south
+        edge has to stay level with the materials forecourt it serves, so ramp
+        between the two instead of keeping the published pieces.
+        """
+        lane = lane_height(w, d)
+        if not (d >= -20.8 and w >= -25.39):
+            return lane
+        south = probe(car, -22.1, d)
+        if south is None:
+            south = probe(road_skin, -22.1, d)
+        if south is None:
+            return lane
+        return mix(lane, south, ramp(w, -23.0, -22.1))
+
     def offset(w, d, h, kind):
         # Constant across the civil footprint and original platforms. Across the
         # public street the flank tapers before neighbouring building footprints.
@@ -298,7 +350,25 @@ def prepare(base, entrance, z, colors):
             if ref is not None:
                 dz = mix(dz, surface - ref, full)
         if w >= -25.39 and d >= -20.8:
-            return 0.0
+            # Behind the trunk's kerb line the published surfaces stay as
+            # built, except across the service-road junction. The published
+            # soil there leaves only 4.5 cm under the carriageway and its
+            # kerbs, and the published carriageway keeps a sliver seam that
+            # folds it steeper than the grade limit. Continue the lane
+            # profile across the mouth and lower the soil under the strip to
+            # the reveal the graded lane already carries.
+            if not trunk_band(w, d):
+                return 0.0
+            above = probe(car, w, d)
+            if above is None:
+                above = probe(road_skin, w, d)
+            if above is None:
+                return 0.0
+            m = mouth(w, d)
+            if kind == 'terrain':
+                return min(0.0, mix(above, mouth_height(w, d), m) - 0.14 - h)
+            if not m:
+                return 0.0
         # Within the two photographed approaches remove the previous convex
         # DEM ramp. Soil, shoulders, tile and carriageway have separate levels.
         east = ramp(d, -52, -49) * (1 - ramp(d, 28, 37))
@@ -308,17 +378,21 @@ def prepare(base, entrance, z, colors):
         weight = max(east, branch)
         weight *= 1 - ramp(-w, 36.2, 37.4) * (1 - ramp(-d, 8.65, 9.45))
         if weight:
-            target = lane_height(w, d)
+            target = mouth_height(w, d)
             # Keep the previously registered kerb height at the near lawn edge.
             if kind == 'terrain':
-                target -= 0.082
+                target -= 0.14
             if kind == 'curb':
                 target += 0.042
             # The old parking, grass rim and retaining wall form one assembly.
             if w >= -25.65:
-                weight *= 1 - ramp(w, -25.65, -25.39) * ramp(d, -21.8, -20.8)
+                weight *= 1 - (1 - mouth(w, d)) * ramp(w, -25.65, -25.39) * ramp(
+                    d, -21.8, -20.8
+                )
             if w >= -23:
-                weight *= 1 - ramp(w, -23, -21.95) * ramp(d, -26, -21)
+                weight *= 1 - (1 - mouth(w, d)) * ramp(w, -23, -21.95) * ramp(
+                    d, -26, -21
+                )
             # Use a common pavement reference on vertical kerb faces: a vertical
             # column must translate, never collapse its side faces onto the cap.
             if kind == 'curb':
@@ -329,49 +403,36 @@ def prepare(base, entrance, z, colors):
                     h = ref
                     target -= 0.042
             dz = mix(dz, target - h, weight)
-        # The western retained service lane already rises northwards. Distribute
-        # its change on its own alignment instead of moving it with the side
-        # of the civil pad. Its southern intersection keeps its original grade.
-        west_axis = along(
-            w,
-            (
-                (-108.2, 37.3),
-                (-92.3, 34),
-                (-83.8, 37.1),
-                (-75.8, 40.4),
-                (-66.7, 42.4),
-                (-25.7, 41.7),
-            ),
-        )
-        # At the T junction the narrow northbound arm opens onto the
-        # east-west asphalt. Feather its adjustment along that carriageway.
-        shoulder = 3.1 + 15 * ramp(w, -37, -31)
-        west_lane = (
-            (1 - ramp(abs(d - west_axis), 1.5, shoulder))
-            * ramp(w, -103, -95)
-            * (1 - ramp(w, -29, -25.7))
-        )
-        if d > west_axis and -37 < w < -25.7:
-            west_lane *= 1 - ramp(w, -37, -31) * ramp(d, 46, 50)
-        if west_lane:
-            surface = along(
-                w,
-                (
-                    (-103, 2.1),
-                    (-95, 2.28),
-                    (-84, 2.54),
-                    (-67, 3.00),
-                    (-48, 3.52),
-                    (-34, 3.58),
-                    (-25.7, 3.38),
-                ),
-            )
-            if kind == 'terrain':
-                surface -= 0.09
-            dz = mix(dz, surface - h, west_lane)
-        # Keep the southbound materials service turn and its retained
+        # The western service lane is regraded in civil_west_lane on its own
+        # stations. Keep the southbound materials service turn and its retained
         # threshold profile through the junction with the west arm.
-        dz *= 1 - ramp(w, -28.8, -26.1) * (1 - ramp(abs(d + 2.52), 1.4, 2.9))
+        dz *= 1 - (1 - mouth(w, d)) * ramp(w, -28.8, -26.1) * (
+            1 - ramp(abs(d + 2.52), 1.4, 2.9)
+        )
+        # The forecourt grade ties the east terrace to the trunk profile, but its
+        # step falls inside the 2 m soil cells under the carriageway edge and the
+        # kerb, which the trunk terms above lower with the carriageway. Where the
+        # terrace is active and the carriageway fully follows the trunk profile,
+        # ramp the soil from the carriageway edge up to the terrace behind the
+        # kerb line; road finishes stand a kerb above that ramp. Read the terrace
+        # at the end of the ramp: the grade's own step lies up to 0.7 m off the
+        # kerb line. Vertices on the kerb line take the profile as well: the
+        # grade's step falls inside the road cell behind the line, so a height
+        # inherited there would dip below the soil. Elsewhere the published
+        # lateral taper keeps its own shape.
+        xk, yk, _ = point(w, -57.9, 0)
+        if east_weight(xk, yk, GRADE) and w >= -148:
+            terrace = graded_ground(xk, yk, GRADE) - z
+            edge = along(w, TRUNK) + 0.005 * (-55.6 + 52)
+            if kind == 'terrain':
+                if d < -52:
+                    dz = mix(edge - 0.09, terrace, ramp(-d, 55.6, 57.9)) - h
+            elif kind == 'curb':
+                if d <= -55.7 and (below := probe(ground, w, d)) is not None:
+                    # Kerbs keep their height above the soil they stand on.
+                    dz = mix(edge - 0.09, terrace, ramp(-d, 55.6, 57.9)) - below
+            elif d < -52:
+                dz = mix(edge, terrace + 0.12, ramp(-d, 55.7, 57.9)) - h
         return pad_shift(w, d, dz)
 
     # Back-project the three-station mouth and grass corners on the fitted
@@ -473,7 +534,14 @@ def prepare(base, entrance, z, colors):
                 new.face([(x, y, hh + rigid) for x, y, hh in pts], mat, uv)
                 continue
             if (
-                (wl >= -25.39 and dl >= -20.8)
+                (
+                    wl >= -25.39
+                    and dl >= -20.8
+                    and not trunk_band(
+                        sum(q[0] for q in poly) / len(poly),
+                        sum(q[1] for q in poly) / len(poly),
+                    )
+                )
                 or wh < W[0]
                 or wl > 45
                 or dh < D[0]
@@ -574,7 +642,7 @@ def prepare(base, entrance, z, colors):
                         targetpts.append(point(u, v, join_height(u, v, hh)))
                     if projected != 'grass':
                         added.face(targetpts, colors[projected])
-                        xyz = [(x, y, z0 - 0.055) for x, y, z0 in targetpts]
+                        xyz = [(x, y, z0 - 0.07) for x, y, z0 in targetpts]
                     else:
                         xyz = targetpts
                     name = colors['grass']
@@ -586,6 +654,9 @@ def prepare(base, entrance, z, colors):
                     texture_uv = [(x / 4, y / 4) for x, y, _ in xyz]
                 new.face(xyz, name, texture_uv)
         mesh.v, mesh.f, mesh.m, mesh.face_uvs = new.v, new.f, new.m, new.face_uvs
+        if owner == 'terrain':
+            # This late local pass must not undo the surveyed building floor pads.
+            preserve_context_pads(mesh, GRADE)
 
     for owner in ('terrain', 'roads', *CIVIL_PATHS):
         edit(base[owner], owner)

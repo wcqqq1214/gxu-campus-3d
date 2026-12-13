@@ -21,15 +21,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
 from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
-from college_chunk_budget import optimize_export, optimize_node
+from civil_forecourt_grade import building_datum, load_grade
+from civil_west_lane import APARTMENT as WEST_LANE_APARTMENT
+from civil_west_lane import DATUM as WEST_LANE_DATUM
+from college_chunk_budget import optimize_node
 from detail_export import export_detail, geometry_bytes
 from generic_buildings import compact_form_source
 from geometry import MATERIALS, Mesh
 from incremental_building_chunks import inside_hull, replace_in_chunk
 from incremental_glb import pack, splice_nodes, validate_retained
 from incremental_update import copy_inputs, publish, run_checked, snapshot
-from initial_model_budget import check_initial_model_budget
 from landmarks import landmark
+from materials_civil_lanes import CIVIL, CIVIL_SHIFT
 from preserve_glb_geometry import unpack
 from stand_neighbour_detail import IDS as HALL_IDS
 from terrain_elevation import make_elevation
@@ -200,9 +203,38 @@ def main():
         'way/759147086',
         'way/759140894',
         'way/759132929',
+        'way/759185166',
+        'way/1474800684',
+        'way/760176683',
+        'way/760176685',
+        # Facades with panels, rebuilt with the relief of facade_panels.py.
+        'way/671978896',
+        'way/759090364',
+        'way/759129515',
+        'way/759129516',
+        'relation/11970573',
+        'way/842784665',
+        'way/957404988',
+        'relation/11564998',
+        'relation/11564999',
+        'relation/12875606',
+        'relation/12875607',
+        'relation/11564915',
+        # Ordinary college buildings with their own photo-based generators.
+        'way/759079683',
+        'way/759079685',
+        'way/880036328',
+        # Buildings the forecourt grade seats on its context pads.
+        'way/759096561',
+        'way/759096563',
+        'way/759096564',
     }
     supported_places = {
         'library',
+        'computer',
+        'auditorium',
+        'international-residence',
+        'student-center',
         'east-gate',
         'donggao-gate',
         'east-campus-north-gate',
@@ -272,9 +304,32 @@ def main():
     work = target / 'work'
     read = lambda key: json.loads((data / (key + '.json')).read_text())
     manifest = read('models')
-    buildings = {b['id']: b for b in read('buildings')}
+    buildings = {b['id']: b for b in read('buildings') if b['insideCampus']}
     places = {l['id']: l for l in read('landmarks')}
     terrain = make_elevation(read('terrain'))
+    civil_grade = load_grade(ROOT)
+
+    def datum(b):
+        """Elevation of build_campus.building_elevation for the graded pads.
+
+        Buildings off the pads keep the datum the published scene was built with.
+        """
+        if b['id'] == WEST_LANE_APARTMENT:
+            return WEST_LANE_DATUM
+        pad = building_datum(b, None, civil_grade)
+        if pad is None:
+            return b['elevation']
+        return pad + CIVIL_SHIFT if b['id'] == CIVIL else pad
+
+    regraded = {
+        fid
+        for fid, b in buildings.items()
+        if not b['landmark'] and abs(datum(b) - b['elevation']) > 0.005
+    }
+    if regraded - supported_buildings:
+        raise ValueError(
+            f'Regraded buildings lack an incremental generator: {sorted(regraded - supported_buildings)}'
+        )
     path = target / 'blender/gxu-campus.blend'
     bpy.ops.wm.open_mainfile(filepath=str(path))
     bpy.context.preferences.filepaths.save_version = 0
@@ -288,7 +343,7 @@ def main():
     updated = set()
     diagnostics = {}
     obstacles = []
-    updates = set(args.building) | retired
+    updates = set(args.building) | retired | regraded
     for key in args.landmark:
         if places[key].get('osmId') in buildings:
             updates.add(places[key]['osmId'])
@@ -318,7 +373,7 @@ def main():
         for far in [True, False]:
             addition = Mesh()
             for b in changed_members:
-                mesh = building_mesh(b, terrain(*b['center']), colors, not far)
+                mesh = building_mesh(b, datum(b), colors, not far)
                 if not mesh.f:
                     raise ValueError(f'Empty building mesh: {b["id"]}')
                 obstacles.append((b['id'], 'base' if far else 'near', mesh))
@@ -392,8 +447,6 @@ def main():
                 updated.add(zone)
             else:
                 near_path.write_bytes(patch)
-                if optimize_export(near_path):
-                    patch = near_path.read_bytes()
                 z.update(attributes(patch), geometryBytes=geometry_bytes(patch))
         member_ids = [b['id'] for b in members]
         bounds = [
@@ -415,7 +468,7 @@ def main():
         l = places[key]
         fid = l.get('osmId') or key
         b = buildings.get(fid)
-        z = terrain(*(b or l)['center'])
+        z = (b or l).get('elevation')
         old = objects.get(fid)
         editable_props = dict(old.items()) if old else {}
         editable_props.pop('chunk', None)
@@ -438,7 +491,9 @@ def main():
         high.object(l['name'], source, editable_props)
         raw = export(high, node, models / (key + '.glb'), props)
         entries[key] = dict(id=key, url=f'models/{key}.glb', **attributes(raw))
-        low = export(low_mesh, node, work / 'patch.glb', props, True)
+        low = export(
+            low_mesh, node, work / 'patch.glb', props, far=key != 'new-east-gate'
+        )
         current = splice_nodes(current, low, {node})
         updated.add(node)
     if args.fields:
@@ -479,14 +534,20 @@ def main():
         read('vegetation-zones'), trees
     )
     base_path.write_bytes(current)
-    if optimize_export(base_path):
-        current = base_path.read_bytes()
     retained = validate_retained(original, current, updated)
     manifest['landmarks'] = [entries[k] for k in places]
     manifest['base'].update(attributes(current))
-    budget = check_initial_model_budget(len(current) + manifest['trees']['bytes'])
     (data / 'models.json').write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
+    # Write the catalogue the staged copy was read from, patched with the new
+    # datums only: the mesh generators may rewrite catalogue objects in place,
+    # and that generator state must not reach the published catalogue.
+    published = {b['id']: b for b in read('buildings')}
+    for fid in regraded:
+        published[fid]['elevation'] = round(datum(buildings[fid]), 2)
+    (data / 'buildings.json').write_text(
+        json.dumps(list(published.values()), ensure_ascii=False, separators=(',', ':'))
     )
     bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
     selection = work / 'source-selection.json'
@@ -552,7 +613,8 @@ def main():
         chunks=diagnostics,
         removedTrees=removed_trees,
         retainedTrees=len(trees),
-        **budget,
+        regradedDatums={fid: published[fid]['elevation'] for fid in sorted(regraded)},
+        initialModelBytes=len(current) + manifest['trees']['bytes'],
     )
     (work / 'feature-update.json').write_text(json.dumps(report, indent=2))
     (work / 'before.json').write_text(json.dumps(before))

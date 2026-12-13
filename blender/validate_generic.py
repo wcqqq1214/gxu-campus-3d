@@ -14,16 +14,22 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'blender'), str(ROOT / 'scripts')]
+import east_gate_grade
+from building_finishes import ensure_building_finishes
 from building_models import SURVEYED, building_mesh
 from campus_offices import IDS as OFFICE_IDS
+from campus_teaching import DINING
 from circled_building_checks import IDS as CIRCLED_IDS
 from circled_building_checks import check_surveyed_rays
+from civil_bld_refinements import CIVIL, fit_west_link
 from college_facades import BUILDERS as COLLEGE_FACADES
+from college_facades import wall_frame
+from courtyard_homes import FRONTS as COURTYARD_FRONTS
 from dining_halls import BEI, BI, BO, CUI, DONG, FRONTS, XIU
+from engineering_training import BUILDING_ID as TRAINING_ID
 from generic_buildings import COLLEGE_MODELS, compact_form_source
 from geometry import MATERIALS
 from humanities_facades import GATE, MANAGEMENT, SHAW, YULIN
@@ -36,12 +42,15 @@ from student_residences import IDS as RESIDENCE_IDS
 from student_residences import chunk_id as residence_chunk_id
 from student_water_tower import TOWER_ID
 from terrain_elevation import make_elevation
+from validate_helpers import object_bvh as mesh_tree
+from validate_helpers import point_tree, root_name
 from west_dorms import FINISHES
 
 
 def ordinary(b):
     return (
-        not b['landmark']
+        b['insideCampus']
+        and not b['landmark']
         and not b.get('customModel')
         and b['id'] != 'way/948683815'
         and b['tags'].get('memorial') != 'column'
@@ -56,21 +65,6 @@ def component_vertices(obj, group):
         for v in obj.data.vertices
         if any(g.group == group.index for g in v.groups)
     ]
-
-
-def mesh_tree(obj):
-    return BVHTree.FromPolygons(
-        [obj.matrix_world @ v.co for v in obj.data.vertices],
-        [tuple(p.vertices) for p in obj.data.polygons],
-    )
-
-
-def point_tree(points):
-    kd = KDTree(len(points))
-    for i, point in enumerate(points):
-        kd.insert(point, i)
-    kd.balance()
-    return kd
 
 
 def vertex_tree(objects):
@@ -94,12 +88,6 @@ def check_neighbour_facade(building_id, kd, points):
         building_id,
         'missing exported facade',
     )
-
-
-def root_name(obj):
-    while obj.parent:
-        obj = obj.parent
-    return obj.name
 
 
 def hall_samples(b):
@@ -149,10 +137,48 @@ def hall_samples(b):
     return result
 
 
+def courtyard_entry_samples(b, entry):
+    # Only a fallback at the midpoint of a replaced wall loses its platform.
+    # The plinth flanks the original entrance and leaves it intact.
+    if entry.get('status') != 'estimated' or not entry['id'].startswith('fallback-'):
+        return []
+    for edge, count, style in COURTYARD_FRONTS.get(b['id'], ()):
+        x, y, angle, length = wall_frame(b['polygons'][0][0], edge)
+        if style == 'plinth' or math.dist(entry['center'], (x, y)) >= 0.1:
+            continue
+        # Sample features shared by both LODs, clear of grilles and trim.
+        # Each tuple gives the bay, lateral offset, outward depth and top height.
+        probes = {
+            'rose': [('balcony-cap', i, 0, 0.65, 3.53) for i in range(count)],
+            'garage': [('garage-lintel', i, 0, 0.24, 2.495) for i in range(count)],
+            'steps': [('door-sidelight', i, 1.68, 0.06, 2.13) for i in range(count)],
+            'masonry': [('door-window-head', i, 0, 0.18, 1.84) for i in range(count)],
+            'corner': [('corner-balcony-cap', count - 1, 0, 0.45, 0.88)],
+        }[style]
+        c, s = math.cos(angle), math.sin(angle)
+        result = []
+        for kind, bay, offset, out, height in probes:
+            along = ((bay + 0.5) / count - 0.5) * length + offset
+            expected = b['elevation'] + height
+            result.append(
+                dict(
+                    kind=kind,
+                    x=x + along * c + out * s,
+                    y=y + along * s - out * c,
+                    top=expected + 0.25,
+                    expected=expected,
+                )
+            )
+        return result
+    return []
+
+
 def samples(b):
     if b['id'] in HALL_IDS:
         return hall_samples(b)
     form = b['form']
+    if b['id'] == CIVIL:
+        form = fit_west_link(form)
     z = b['elevation']
     points = []
     if b['id'] == BEI:
@@ -490,6 +516,11 @@ def samples(b):
                 )
         return points
     for e in form['entrances']:
+        if b['id'] in COURTYARD_FRONTS:
+            facade = courtyard_entry_samples(b, e)
+            if facade:
+                points.extend(facade)
+                continue
         x, y = e['center']
         a = math.radians(e['bearing'])
         nx, ny = math.sin(a), math.cos(a)
@@ -638,6 +669,15 @@ def check_samples(b, trees, tolerance):
         if error > tolerance:
             raise AssertionError((b['id'], p, actual, error, tolerance))
         result.append({'kind': p['kind'], 'errorMeters': round(error, 6)})
+    if b['id'] == CIVIL:
+        # Inside the former roof strip, clear from the roof down to the datum.
+        for y in (-809.0, -815.0, -821.0):
+            origin = Vector((-518.0, y, b['elevation'] + 16.0))
+            assert all(
+                tree.ray_cast(origin, Vector((0, 0, -1)), 16.0)[0] is None
+                for tree in trees
+            ), (b['id'], 'covered west courtyard', y)
+        result.append(dict(kind='open-west-courtyard', rays=3))
     if b['id'] in HALL_IDS:
         entry = b['form']['entrances'][0]
         angle = math.radians(entry['bearing'])
@@ -784,6 +824,9 @@ def check_authored_surface(building_id, points, trees, tolerance):
 
 def check_editable_source(bs, authored, zones, report):
     bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
+    assert not any(o.get('layer') == 'context' for o in bpy.context.scene.objects), (
+        'Unexpected editable off-campus buildings'
+    )
     objects = {
         o.get('featureId'): o
         for o in bpy.context.scene.objects
@@ -791,6 +834,7 @@ def check_editable_source(bs, authored, zones, report):
     }
     MATERIALS[:] = list(bpy.data.materials)
     C = {mat.name: i for i, mat in enumerate(MATERIALS)}
+    ensure_building_finishes(C)
     # The neighbour update rebuilds whole chunks from unrounded terrain elevations.
     neighbour_chunk_members = {
         fid
@@ -806,8 +850,11 @@ def check_editable_source(bs, authored, zones, report):
         assert b['id'] in objects, (b['id'], 'missing editable source object')
         o = objects[b['id']]
         in_neighbour_chunk = b['id'] in neighbour_chunk_members
-        z = elevation(*b['center']) if in_neighbour_chunk else b['elevation']
-        expected = building_mesh(b, z, C, b['insideCampus'])
+        if b['id'] in east_gate_grade.BUILDING_DATUM:
+            z = east_gate_grade.BUILDING_DATUM[b['id']]
+        else:
+            z = elevation(*b['center']) if in_neighbour_chunk else b['elevation']
+        expected = building_mesh(b, z, C, True)
         component_tolerance = 0.001 if in_neighbour_chunk else 0.011
         if b['id'] in authored:
             probes = check_authored_source(o, expected, b['id'], component_tolerance)
@@ -918,20 +965,17 @@ def check_shipping_meshes(bs, authored, facades, by_chunk, by_building, report):
     for o in bpy.context.scene.objects:
         if o.type == 'MESH':
             objects.setdefault(root_name(o), []).append(o)
-    keys = {by_building[b['id']] if b['insideCampus'] else 'context' for b in bs}
+    assert 'context' not in objects, 'Unexpected off-campus buildings in base.glb'
+    keys = {by_building[b['id']] for b in bs}
     trees = {key: [mesh_tree(o) for o in objects[key]] for key in keys}
-    neighbour_keys = {
-        by_building[b['id']] if b['insideCampus'] else 'context'
-        for b in bs
-        if b['id'] in facades
-    }
+    neighbour_keys = {by_building[b['id']] for b in bs if b['id'] in facades}
     facade_trees = {key: vertex_tree(objects[key]) for key in neighbour_keys}
     report['base'] = []
     for b in bs:
-        key = by_building[b['id']] if b['insideCampus'] else 'context'
+        key = by_building[b['id']]
         check_building(b, key, 'base', trees[key], facade_trees.get(key))
     report['near'] = []
-    for chunk in sorted({by_building[b['id']] for b in bs if b['insideCampus']}):
+    for chunk in sorted(keys):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(
             filepath=str(ROOT / 'public' / by_chunk[chunk]['url'])
@@ -971,7 +1015,6 @@ def main():
             if b['id'] in RESIDENCE_IDS
             else b.get('chunk')
             for b in bs
-            if b['insideCampus']
         }
     else:
         zones = json.loads((ROOT / 'public/data/models.json').read_text())['zones']
@@ -987,17 +1030,16 @@ def main():
             RESIDENCE_IDS - catalogue_ids,
         )
         for b in bs:
-            if b['insideCampus']:
-                assert by_building[b['id']] == b['chunk'], (
-                    b['id'],
-                    'wrong catalogue chunk',
+            assert by_building[b['id']] == b['chunk'], (
+                b['id'],
+                'wrong catalogue chunk',
+            )
+            if b['id'] in RESIDENCE_IDS:
+                key = residence_chunk_id(b['id'])
+                assert by_chunk[key]['featureIds'] == [b['id']], (
+                    key,
+                    'residence must replace its own base mesh',
                 )
-                if b['id'] in RESIDENCE_IDS:
-                    key = residence_chunk_id(b['id'])
-                    assert by_chunk[key]['featureIds'] == [b['id']], (
-                        key,
-                        'residence must replace its own base mesh',
-                    )
     if chunk:
         bs = [b for b in bs if by_building.get(b['id']) == chunk]
         assert bs, ('Unknown or empty ordinary building chunk', chunk)
@@ -1033,6 +1075,7 @@ def main():
         'gateJoint',
         'lampMetal',
         'courtMetal',
+        'courtFrame',
         'courtGreen',
         'bridgeConcrete',
         'asphalt',
@@ -1045,6 +1088,7 @@ def main():
         'roadWhite',
         'roadYellow',
         'sportWhite',
+        'track',
         'water',
         'libraryStone',
         'libraryMullion',
@@ -1057,6 +1101,7 @@ def main():
         'slate',
         'paleRoof',
         'blueRoof',
+        'tentBlue',
         'red',
         'dark',
         'path',
@@ -1068,6 +1113,7 @@ def main():
     ]
     C = {k: i for i, k in enumerate(colors)}
     MATERIALS[:] = [bpy.data.materials.new('generic-check-' + name) for name in colors]
+    ensure_building_finishes(C)
     generated = []
     authored_ids = (
         RESIDENCE_IDS
@@ -1075,7 +1121,7 @@ def main():
         | OFFICE_IDS
         | COLLEGE_MODELS.keys()
         | COLLEGE_FACADES.keys()
-        | {GATE, MANAGEMENT, YULIN}
+        | {GATE, MANAGEMENT, YULIN, TRAINING_ID}
     )
     assert CIRCLED_IDS <= SURVEYED.keys(), 'missing surveyed building dispatch'
     authored = {}
@@ -1120,8 +1166,8 @@ def main():
             mesh = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(mesh)
-        # Dining facilities must not get the residential balcony extension.
-        if b['form']['archetype'] == 'canteen' and b['id'] != CANTEEN_ID:
+        # Only template facades use the archetype to switch on balconies.
+        if b['form']['archetype'] == 'canteen' and b['id'] not in (CANTEEN_ID, DINING):
             residential = {**b, 'form': {**b['form'], 'archetype': 'dormitory'}}
             assert len(high.v) < len(
                 building_mesh(residential, b['elevation'], C, True).v

@@ -8,15 +8,11 @@ from materials_north_road import split
 from refine_roads_west import _source_uv
 from refine_terrain_west import hit_z, sample, submesh
 from site_geometry import mesh_triangles
+from terrain_patch import smooth
 
 AVENUE = (-471.0, -678.0, -450.0, -609.0)
 WALK = (-414.0, -638.0, -399.0, -596.0)
 BOXES = (AVENUE, WALK)
-
-
-def smooth(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3.0 - 2.0 * t)
 
 
 def axis_x(i, y):

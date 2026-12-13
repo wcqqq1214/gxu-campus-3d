@@ -5,6 +5,7 @@ import {
   type MeshStandardMaterial,
 } from 'three';
 import type { CampusBoundary } from './boundary';
+import { applyRoadSurface } from './road-surface.ts';
 
 /** A presentation-only mask: the existing campus outline stays geographically unchanged. */
 export function createContextStyle() {
@@ -74,6 +75,7 @@ export function createContextStyle() {
       };
       material.customProgramCacheKey = () => 'campus-context-v1';
       material.needsUpdate = true;
+      applyRoadSurface(material);
     },
     dispose: () => mask.dispose(),
   };

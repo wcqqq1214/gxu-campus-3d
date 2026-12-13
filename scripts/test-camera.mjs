@@ -334,11 +334,11 @@ test('新东园门近景降低俯角，远近资源就绪前后构图一致且�
   }
 });
 
-test('俯视、鸟瞰与朝北保持目标和距离', () => {
+test('俯视与朝北保持目标和距离', () => {
   const target = new Vector3(10, 0, -20);
   const position = new Vector3(310, 400, 380);
   const distance = position.distanceTo(target);
-  for (const view of ['top', 'tilt', 'north']) {
+  for (const view of ['top', 'north']) {
     const pose = viewPose(view, target, position);
     assert.ok(pose.target.equals(target), view);
     assert.ok(

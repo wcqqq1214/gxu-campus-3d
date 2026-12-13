@@ -10,9 +10,21 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
-from south_gate_site import CROSSING_CENTRES, REPAIR_BOUNDS, SITE, ground
+from south_gate_access import WALK
+from south_gate_axis import ASPHALT, WALKS
+from south_gate_fork import (
+    DECK,
+    ISLAND_GROUP,
+    PAINT,
+    PHOTO_APRON,
+)
+from south_gate_junction import PAVEMENT, crossing_band_samples
+from south_gate_paving import STONE, stone_uv
+from south_gate_site import REPAIR_BOUNDS, SITE, ground
 
-bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
+args = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+source = Path(args[0]) if args else ROOT / 'blender/gxu-campus.blend'
+bpy.ops.wm.open_mainfile(filepath=str(source))
 catalog = json.loads((ROOT / 'public/data/landmarks.json').read_text())
 objects = {o.get('landmark'): o for o in bpy.context.scene.objects if o.get('landmark')}
 hui = objects['huixue']
@@ -154,37 +166,91 @@ site_vertices = [
 ]
 assert site_vertices
 assert (
-    min(v.y for v in site_vertices) > y - 40
-    and max(v.y for v in site_vertices) < y - 30
+    y - 39 < min(v.y for v in site_vertices) < max(v.y for v in site_vertices) < y - 27
 )
 assert (
-    min(v.x for v in site_vertices) > x - 6 and max(v.x for v in site_vertices) < x + 3
+    x - 4.4
+    < min(v.x for v in site_vertices)
+    < max(v.x for v in site_vertices)
+    < x + 4.1
 )
-# Road-level clearance: cast down inside each lane and the open photo apron.
-road = bpy.data.objects['roads']
-rays = BVHTree.FromPolygons(
-    [v.co for v in road.data.vertices], [p.vertices for p in road.data.polygons]
-)
-for dx, dy in [(-6, -16), (3, -16), (-10, -34), (6, -34), (-4, 0), (4, 0)]:
-    p, n, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'asphalt'
-    ), ('Lane interrupted', dx, dy)
-    obstacle = bvh.ray_cast(Vector((x + dx, y + dy, p.z + 2)), Vector((0, 0, -1)), 1.8)[
-        0
-    ]
+
+
+def surface_index(names, *, only=None):
+    surfaces = []
+    for name in names:
+        obj = gate if name == gate.name else bpy.data.objects[name]
+        coords = [obj.matrix_world @ v.co for v in obj.data.vertices]
+        boxed = [x - 67 < v.x < x + 56 and y - 127 < v.y < y + 8 for v in coords]
+        faces = [
+            p
+            for p in obj.data.polygons
+            if (only is None or obj.data.materials[p.material_index].name in only)
+            and (obj.name == 'roads' or any(boxed[i] for i in p.vertices))
+        ]
+        surfaces.append(
+            (obj, BVHTree.FromPolygons(coords, [p.vertices for p in faces]), faces)
+        )
+    return surfaces
+
+
+def highest(surfaces, px, py, top=15):
+    hits = []
+    for obj, tree, faces in surfaces:
+        p, _, i, _ = tree.ray_cast((px, py, top), (0, 0, -1), top + 20)
+        if p is not None:
+            hits.append(
+                (p.z, obj.data.materials[faces[i].material_index].name, obj.name)
+            )
+    return max(hits, default=None)
+
+
+fork_deck = surface_index((DECK,), only={'asphalt'})
+driving = surface_index(('roads', ASPHALT), only={'asphalt'}) + fork_deck
+lanes = [(-6, -16), (3, -16), (-9.7, -34), (8.1, -34), (-4, 0), (4, 0)]
+for dx, dy in lanes:
+    p = highest(driving, x + dx, y + dy)
+    assert p and p[1] == 'asphalt', ('Lane interrupted', dx, dy)
+    obstacle = bvh.ray_cast((x + dx, y + dy, p[0] + 2), (0, 0, -1), 1.8)[0]
     assert obstacle is None, ('Pot or railing obstructs lane', dx, dy)
-for dx in [-3.5, -1.5, 0.5]:
-    p, n, index, _ = bvh.ray_cast(Vector((x + dx, y - 42, 10)), Vector((0, 0, -1)), 20)
+apron_hits = []
+for dx, dy in PHOTO_APRON:
+    p, _, index, _ = bvh.ray_cast((x + dx, y + dy, 10), (0, 0, -1), 20)
     assert p is not None and gate.data.materials[
         gate.data.polygons[index].material_index
-    ].name.startswith('gatePaving'), ('Photo apron blocked', dx)
-# Every terracotta pot must sit on the stone island (check its bottom cap).
-island_group = next(
-    group.index for group in gate.vertex_groups if group.name.startswith('门前铺装')
-)
+    ].name.startswith('gatePaving'), ('Photo apron blocked', dx, dy)
+    assert gate.data.materials[gate.data.polygons[index].material_index].name == STONE
+    apron_hits.append([dx, dy, round(p.z, 4), STONE])
+
+# The photographed walk and island share the normal build's UV and packed image.
+max_uv_error = 0.0
+for obj in (gate, bpy.data.objects[WALK], bpy.data.objects[WALKS]):
+    stone_faces = [
+        p
+        for p in obj.data.polygons
+        if obj.data.materials[p.material_index].name == STONE
+    ]
+    assert stone_faces, ('Stone finish missing', obj.name)
+    stone = obj.data.materials[stone_faces[0].material_index]
+    textures = [
+        n.image for n in stone.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image
+    ]
+    assert len(textures) == 1 and textures[0].packed_file, (
+        'Stone texture missing',
+        obj.name,
+    )
+    for p in stone_faces:
+        for loop, i in zip(p.loop_indices, p.vertices):
+            co = obj.matrix_world @ obj.data.vertices[i].co
+            expected = stone_uv(co.x, co.y)
+            uv = obj.data.uv_layers.active.data[loop].uv
+            max_uv_error = max(
+                max_uv_error, *(abs(a - b) for a, b in zip(uv, expected))
+            )
+assert max_uv_error < 0.00018, ('Stone UV scale or phase changed', max_uv_error)
+
+# The new editable island group includes the kerb, excluding the side aprons.
+island_group = gate.vertex_groups[ISLAND_GROUP].index
 island_indices = {
     v.index
     for v in gate.data.vertices
@@ -196,15 +262,14 @@ island_faces = [
     if all(i in island_indices for i in p.vertices)
 ]
 island_bvh = BVHTree.FromPolygons([v.co for v in gate.data.vertices], island_faces)
-# The rounded nose must finish before the street, rather than extend as a strip.
 for dx, dy, expected in [
-    (-1.5, -44, True),
-    (-4, -42, True),
-    (3, -42, False),
-    (-1.5, -47, False),
+    (0.5, -42.5, True),
+    (-3.5, -39.5, True),
+    (4.7, -39.5, False),
+    (0.5, -44, False),
     (0, -15, False),
 ]:
-    p = island_bvh.ray_cast(Vector((x + dx, y + dy, 10)), Vector((0, 0, -1)), 20)[0]
+    p = island_bvh.ray_cast((x + dx, y + dy, 10), (0, 0, -1), 20)[0]
     assert (p is not None) == expected, ('Wrong rounded island footprint', dx, dy)
 # Read the saved mesh: all three lamps sit below the ceiling and above traffic.
 lamp_bottoms = []
@@ -229,58 +294,70 @@ for p in gate.data.polygons:
     if key not in pot_bottoms or c.z < pot_bottoms[key].z:
         pot_bottoms[key] = c
 pot_gaps = []
+assert pot_bottoms, 'Missing level pot bases'
 for c in pot_bottoms.values():
     p = island_bvh.ray_cast(c + Vector((0, 0, 1)), Vector((0, 0, -1)), 2)[0]
     assert p is not None, ('Pot outside the paved island', tuple(c))
     gap = c.z - p.z
     pot_gaps.append(gap)
     assert -0.035 < gap < 0.035, ('Pot floats or sinks into paving', tuple(c), gap)
-# The broad intersection must be continuous asphalt where the former two
-# centreline ribbons left a false grass median. Check independent interior points.
+# The broad intersection must still carry through traffic.
 for dx, dy in [(-1, -65), (-12, -70), (-25, -65), (18, -67), (29, -70)]:
-    p, _, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'asphalt'
-    ), ('False island in junction', dx, dy)
-# The true median tip south of the crossing must remain outside the traced road.
-# New northern join is checked across the original road surface.
-max_seam = 0
-for xx in [-6, -3, 0, 3]:
-    heights = []
-    for delta in [-0.005, 0.005]:
-        p = rays.ray_cast(
-            Vector((x + xx, y + REPAIR_BOUNDS[3] + delta, 15)), Vector((0, 0, -1)), 30
-        )[0]
-        assert p is not None, ('Road seam has a hole', xx)
-        heights.append(p.z)
-    max_seam = max(max_seam, abs(heights[0] - heights[1]))
+    assert highest(driving, x + dx, y + dy), ('False island in junction', dx, dy)
+
+max_seam = 0.0
+for north in (REPAIR_BOUNDS[3], -23.0):
+    for xx in (-6, -3, 0, 3):
+        heights = [highest(driving, x + xx, y + north + dy) for dy in [-0.005, 0.005]]
+        assert all(heights), ('Road seam has a hole', xx, north)
+        max_seam = max(max_seam, abs(heights[0][0] - heights[1][0]))
 assert max_seam < 0.035, ('Road seam step', max_seam)
-# Read back the saved crossing paint and asphalt gaps along its oblique extent.
+
+finished = surface_index(
+    ('roads', WALK, ASPHALT, DECK, PAINT, PAVEMENT, gate.name, 'terrain', 'green')
+)
+crossing = crossing_band_samples(
+    lambda dx, dy: highest(fork_deck, x + dx, y + dy) is not None
+)
 crossing_hits = []
-for dx, dy in CROSSING_CENTRES:
-    p, _, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'roadWhite'
-    ), ('Missing crossing stripe', dx, dy)
-    crossing_hits.append(p)
-    assert (
-        bvh.ray_cast(Vector((x + dx, y + dy, p.z + 2)), Vector((0, 0, -1)), 1.9)[0]
-        is None
-    ), ('Crossing obstructed', dx, dy)
-for dx, dy in SITE['crossingGapCenters']:
-    p, _, index, _ = rays.ray_cast(Vector((x + dx, y + dy, 15)), Vector((0, 0, -1)), 30)
-    assert (
-        p is not None
-        and road.data.materials[road.data.polygons[index].material_index].name
-        == 'asphalt'
-    ), ('Crossing gap not asphalt', dx, dy)
-# Its right end must lie farther south; do not regress to a horizontal strip.
-left = [v.y for v in crossing_hits if v.x < x - 14]
-right = [v.y for v in crossing_hits if v.x > x + 9]
+for index, (samples, _) in enumerate(crossing, 1):
+    for dx, dy in samples:
+        px, py = x + dx, y + dy
+        p = highest(finished, px, py)
+        assert p and p[1:] == ('roadWhite', PAINT), (
+            'Missing or covered crossing stripe',
+            index,
+            dx,
+            dy,
+            p,
+        )
+        bed = highest(finished, px, py, p[0] - 0.005)
+        assert bed and bed[1] == 'asphalt' and p[0] - bed[0] < 0.05, (
+            'Crossing stripe lacks asphalt support',
+            index,
+            dx,
+            dy,
+            bed,
+        )
+        if 2 < index < len(crossing) - 1:
+            gap = highest(finished, px + 0.40, py - 0.16)
+            assert gap and gap[1] == 'asphalt', (
+                'Crossing gap not asphalt',
+                index,
+                dx,
+                dy,
+                gap,
+            )
+        assert bvh.ray_cast((px, py, p[0] + 2), (0, 0, -1), 1.9)[0] is None, (
+            'Crossing obstructed',
+            index,
+            dx,
+            dy,
+        )
+    if samples:
+        crossing_hits.append(samples[len(samples) // 2])
+left = [py for px, py in crossing_hits if px < -14]
+right = [py for px, py in crossing_hits if px > 6]
 assert left and right and sum(left) / len(left) - sum(right) / len(right) > 8, (
     'Crossing lost its diagonal alignment'
 )
@@ -312,7 +389,14 @@ report['pottedDisplayOnPavedIsland'] = True
 report['pairedLanternDimensionsMeters'] = pair_dimensions
 report['drumLampBottomElevationsMeters'] = lamp_bottoms
 report['roundedIslandNose'] = True
-report['crosswalkStripes'] = len(CROSSING_CENTRES)
+report['crosswalkStripes'] = len(crossing_hits)
+report['crosswalkPaintSamples'] = sum(len(samples) for samples, _ in crossing)
+report['crosswalkFullyClippedBands'] = [
+    index for index, (samples, _) in enumerate(crossing, 1) if not samples
+]
+report['crosswalkPartiallyClippedBands'] = [
+    index for index, (samples, clipped) in enumerate(crossing, 1) if samples and clipped
+]
 report['siteImageryCapturedAt'] = SITE['capturedAt']
 report['continuousStreetJunction'] = True
 report['sideGateApproachesWithoutBarriers'] = True
@@ -321,7 +405,11 @@ report['maximumPotGapMeters'] = round(max(abs(g) for g in pot_gaps), 4)
 report['maximumRoadSeamMeters'] = round(max_seam, 4)
 report['clearApproachLanes'] = 6
 report['openPhotoApron'] = True
-target = ROOT / 'work/model-checks/geometry-check.json'
+report['photoApronStoneHits'] = apron_hits
+report['maximumStoneUVError'] = max_uv_error
+target = (
+    Path(args[1]) if len(args) > 1 else ROOT / 'work/model-checks/geometry-check.json'
+)
 target.parent.mkdir(parents=True, exist_ok=True)
 target.write_text(json.dumps(report, ensure_ascii=False, indent=2))
 print(json.dumps(report), flush=True)

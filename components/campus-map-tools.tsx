@@ -9,7 +9,6 @@ import {
   Minus,
   Navigation,
   Plus,
-  ScanEye,
   Share2,
 } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
@@ -25,6 +24,8 @@ export function CampusMapTools({
   camera,
   ready,
   onView,
+  onZoomStart,
+  onZoomStop,
   onFullscreen,
   onShare,
   onMore,
@@ -32,6 +33,8 @@ export function CampusMapTools({
   camera: CameraStore;
   ready: boolean;
   onView: (view: MapView) => void;
+  onZoomStart: (direction: 1 | -1) => void;
+  onZoomStop: () => void;
   onFullscreen: () => void;
   onShare: () => void;
   onMore: () => void;
@@ -50,22 +53,24 @@ export function CampusMapTools({
           <span>N</span>
         </MapToolButton>
         <div className="tool-stack zoom-tools">
-          <MapToolButton
-            onClick={() => onView('zoomIn')}
-            aria-label={t('放大')}
-            tooltip={t('放大')}
+          <ZoomToolButton
+            direction={1}
+            label={t('放大')}
             shortcut="+"
+            onStart={onZoomStart}
+            onStop={onZoomStop}
           >
             <Plus size={19} />
-          </MapToolButton>
-          <MapToolButton
-            onClick={() => onView('zoomOut')}
-            aria-label={t('缩小')}
-            tooltip={t('缩小')}
+          </ZoomToolButton>
+          <ZoomToolButton
+            direction={-1}
+            label={t('缩小')}
             shortcut="−"
+            onStart={onZoomStart}
+            onStop={onZoomStop}
           >
             <Minus size={19} />
-          </MapToolButton>
+          </ZoomToolButton>
         </div>
         <div className="tool-stack secondary-tools">
           <MapToolButton
@@ -74,13 +79,6 @@ export function CampusMapTools({
             tooltip={t('俯视')}
           >
             <Grid2X2 size={18} />
-          </MapToolButton>
-          <MapToolButton
-            onClick={() => onView('tilt')}
-            aria-label={t('鸟瞰')}
-            tooltip={t('鸟瞰')}
-          >
-            <ScanEye size={18} />
           </MapToolButton>
           <MapToolButton
             onClick={() => onView('overview')}
@@ -172,10 +170,6 @@ export function CampusMoreTools({
             <Grid2X2 size={20} />
             {t('俯视')}
           </button>
-          <button onClick={close(() => onView('tilt'))}>
-            <ScanEye size={20} />
-            {t('鸟瞰')}
-          </button>
           <button onClick={close(onFullscreen)}>
             <Expand size={20} />
             {t('全屏')}
@@ -210,11 +204,11 @@ export function CampusHelp({
           <dt>{t('触屏')}</dt>
           <dd>{t('单指拖动旋转，双指拖动平移，双指捏合缩放')}</dd>
           <dt>{t('鼠标与触控板')}</dt>
-          <dd>{t('拖动旋转，右键拖动贴地平移，滚轮沿视线缩放')}</dd>
+          <dd>{t('拖动旋转，右键拖动贴地平移，滚轮沿视线缩放，按住缩放按钮连续推进')}</dd>
           <dt>{t('键盘')}</dt>
           <dd>
             {t(
-              'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Home 回到全景',
+              'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Q 和 E 旋转，Home 回到全景',
             )}
           </dd>
           <dt>{t('搜索')}</dt>
@@ -258,5 +252,41 @@ function MapToolButton({
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
+  );
+}
+
+/** 单击走一步，按住连续推进；键盘激活没有指针事件，按 click 补一步。 */
+function ZoomToolButton({
+  direction,
+  label,
+  shortcut,
+  onStart,
+  onStop,
+  children,
+}: {
+  direction: 1 | -1;
+  label: string;
+  shortcut: string;
+  onStart: (direction: 1 | -1) => void;
+  onStop: () => void;
+  children: ComponentProps<'button'>['children'];
+}) {
+  return (
+    <MapToolButton
+      aria-label={label}
+      tooltip={label}
+      shortcut={shortcut}
+      onPointerDown={() => onStart(direction)}
+      onPointerUp={onStop}
+      onPointerLeave={onStop}
+      onPointerCancel={onStop}
+      onClick={(event) => {
+        if (event.detail) return;
+        onStart(direction);
+        onStop();
+      }}
+    >
+      {children}
+    </MapToolButton>
   );
 }
