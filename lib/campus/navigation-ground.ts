@@ -64,7 +64,11 @@ export function createNavigationGround(floorY: number) {
         point.distanceToSquared(path.origin) <= far * far)
     );
   }
-  function distance(limit: number, twoSided: boolean, eyeY = Infinity) {
+  function distance(
+    limit: number,
+    query: 'height' | 'sight' | 'foot',
+    eyeY = Infinity,
+  ) {
     const { origin, direction } = path;
     let nearest = Infinity;
     if (direction.y < 0) {
@@ -76,13 +80,14 @@ export function createNavigationGround(floorY: number) {
     for (const surface of surfaces) {
       if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
       ray.copy(path);
-      // A foot exactly on the deck can round just behind the face in local space.
-      if (surface.overpass && !twoSided)
+      // A foot on the surface can round just behind the face. Back up only
+      // the test ray so travel is still measured from the original foot.
+      if (query === 'foot' || (surface.overpass && query === 'sight'))
         ray.origin.addScaledVector(direction, -1e-8);
       ray.applyMatrix4(surface.inverse);
       const hit = treeFor(surface).raycastFirst(
         ray,
-        twoSided ? DoubleSide : FrontSide,
+        query === 'height' ? DoubleSide : FrontSide,
       );
       if (!hit) continue;
       const d = point
@@ -119,7 +124,7 @@ export function createNavigationGround(floorY: number) {
     clearance = 0,
   ) {
     path.set(origin, direction);
-    let nearest = distance(limit, false);
+    let nearest = distance(limit, 'foot');
     // A rising eye can cross a deck while the foot stays below it.
     if (overpasses.length && direction.y > 0 && clearance > 0) {
       path.origin.y += clearance;
@@ -213,11 +218,11 @@ export function createNavigationGround(floorY: number) {
     heightAt(x: number, z: number, eyeY = Infinity) {
       above.set(x, ceiling, z);
       path.set(above, down);
-      return ceiling - distance(Infinity, true, eyeY);
+      return ceiling - distance(Infinity, 'height', eyeY);
     },
     hitDistance(origin: Vector3, direction: Vector3, limit: number) {
       path.set(origin, direction);
-      return distance(limit, false);
+      return distance(limit, 'sight');
     },
   };
 }

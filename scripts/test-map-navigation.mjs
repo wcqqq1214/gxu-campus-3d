@@ -58,6 +58,9 @@ test('沿斜向视线推进，可穿过旧焦点，近地减速且分享可还�
   const terrain = slopingPlane(height);
   const eye = new Vector3(0, 30, 0);
   const direction = new Vector3(1, -0.5, 0.5).normalize();
+  const contact = new Vector3(10, terrain.heightAt(10, 0) + MIN_EYE_HEIGHT, 0);
+  assert.equal(safeTravel(contact, direction, 1, terrain), 0);
+
   const original = eye.clone();
   const target = eye.clone().addScaledVector(direction, 3);
   let previous = Infinity;
