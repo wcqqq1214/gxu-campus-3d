@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Drop exactly collapsed ground faces and narrow eligible terrain indices before upload. */
+/** Drop exactly collapsed ground faces and narrow eligible ground indices before upload. */
 export function pruneGroundTriangles(root: THREE.Object3D) {
   const visited = new Set<THREE.BufferGeometry>();
   let removed = 0;
@@ -59,12 +59,7 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
       maxIndex = Math.max(maxIndex, a, b, c);
     }
     if (!collapsed) {
-      // Draco returns Uint32 even for small terrain tiles. Narrow before upload.
-      if (
-        owner?.userData.layer === 'terrain' &&
-        indices instanceof Uint32Array &&
-        maxIndex < 65535
-      )
+      if (indices instanceof Uint32Array && maxIndex < 65535)
         geometry.setIndex(new THREE.Uint16BufferAttribute(indices, 1));
       return;
     }
