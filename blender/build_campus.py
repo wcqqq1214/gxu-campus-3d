@@ -1498,6 +1498,7 @@ if water_removed:
             bpy.data.objects.remove(bpy.data.objects[f'树木示意-{entry["index"]:04}'])
 print('Tree water clearance', water_input, '->', len(trees), flush=True)
 
+import market_bed
 from biyun_landing import close_north_edges, join_landing
 from campus_path_cleanup import apply as clean_paths
 from lvrong_bank import grade_lvrong_bank
@@ -1519,6 +1520,7 @@ refine_south_gate_fork(base, C)
 add_west_walk_connections(base, C)
 close_platform_seams(base, C)
 campus_grading.grade_pavements(base)
+market_bed.apply(base)
 join_landing(base['roads'], C['road'])
 close_north_edges(base['roads'], C['road'])
 
@@ -1748,7 +1750,7 @@ def export(name, groups, *, lossless_walks=()):
         # Keep shared navigation edges coincident across Draco primitives.
         if lossless_walks:
             for obj in objs:
-                obj.select_set(obj.name in lossless_walks)
+                obj.select_set(obj.name.partition('.')[0] in lossless_walks)
             with TemporaryDirectory(prefix='gxu-crossings-') as directory:
                 exact = Path(directory) / 'walks.glb'
                 bpy.ops.export_scene.gltf(
@@ -1831,7 +1833,7 @@ for key, walk in CROSSING_WALKS.items():
     mesh.f = walk['faces']
     mesh.m = [C['bridgeConcrete']] * len(mesh.f)
     base[key] = mesh
-export('base.glb', base, lossless_walks=CROSSING_WALKS)
+export('base.glb', base, lossless_walks=(*CROSSING_WALKS, market_bed.NAME))
 # Create editable copies after export so the GLB keeps the exact node names.
 if not BASE_ONLY:
     for key in (biyun_deck.NAV, *CROSSING_WALKS):
