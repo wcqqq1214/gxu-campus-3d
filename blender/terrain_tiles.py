@@ -8,6 +8,7 @@ import numpy as np
 import campus_draco
 from preserve_glb_geometry import mesh_nodes_by_name
 from terrain_normals import bake, decode
+from terrain_paving import close_paving_gaps
 
 _DRACO = 'KHR_draco_mesh_compression'
 _ATTRIBUTES = ('POSITION', 'NORMAL', 'TEXCOORD_0')
@@ -163,6 +164,7 @@ def replace_terrain_tiles(doc, binary):
     (material,) = {p['material'] for p in primitives}
     attrs, faces = _baked_mesh(doc, binary, primitives)
     faces = _join_web_seams(attrs, faces)
+    faces = close_paving_gaps(attrs, faces)
     views, accessors = doc['bufferViews'], doc['accessors']
     tiles = [
         _encode_tile(attrs, part, material, views, accessors, binary)
