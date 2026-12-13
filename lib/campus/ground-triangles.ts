@@ -57,24 +57,22 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
         b = indices[i + 1],
         c = indices[i + 2];
       const x = positions.getX(a),
-        y = positions.getY(a),
         z = positions.getZ(a);
       const ux = positions.getX(b) - x;
-      const uy = positions.getY(b) - y;
       const uz = positions.getZ(b) - z;
       const vx = positions.getX(c) - x;
-      const vy = positions.getY(c) - y;
       const vz = positions.getZ(c) - z;
-      // No area tolerance: even tiny nonzero triangles remain unchanged.
-      if (
-        uy * vz - uz * vy === 0 &&
-        uz * vx - ux * vz === 0 &&
-        ux * vy - uy * vx === 0
-      ) {
-        collapsed ??= new Uint8Array(index.count / 3);
-        collapsed[i / 3] = 1;
-        dropped++;
-        continue;
+      // A nonzero XZ projection rules out collapse without reading heights.
+      if (uz * vx - ux * vz === 0) {
+        const y = positions.getY(a);
+        const uy = positions.getY(b) - y;
+        const vy = positions.getY(c) - y;
+        if (uy * vz - uz * vy === 0 && ux * vy - uy * vx === 0) {
+          collapsed ??= new Uint8Array(index.count / 3);
+          collapsed[i / 3] = 1;
+          dropped++;
+          continue;
+        }
       }
       maxIndex = Math.max(maxIndex, a, b, c);
     }
