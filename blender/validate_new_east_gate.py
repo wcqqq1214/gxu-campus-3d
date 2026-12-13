@@ -13,6 +13,7 @@ from mathutils.geometry import intersect_line_line_2d
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender'))
 from validate_helpers import load_gltf_objects, loop_triangle_bvhs, ray_cast_trees
+
 l = next(
     x
     for x in json.loads((ROOT / 'public/data/landmarks.json').read_text())

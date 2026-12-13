@@ -8,6 +8,8 @@ from shapely.geometry import LineString, Polygon
 from building_overrides import footprint_revision
 from data_test_helpers import (
     json_revision as revision,
+)
+from data_test_helpers import (
     load_effective_surfaces,
     read_public,
 )

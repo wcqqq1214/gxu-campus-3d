@@ -26,9 +26,9 @@ from civil_west_lane import (  # noqa: E402
     west,
 )
 from geometry import Mesh  # noqa: E402
+from materials_civil_lanes import prepare  # noqa: E402
 from next_roads_west import apply as apply_west_reaches  # noqa: E402
 from v5_roads_west import _offset as v5_offset  # noqa: E402
-from materials_civil_lanes import prepare  # noqa: E402
 
 COLORS = {
     'asphalt': 0,
@@ -58,7 +58,13 @@ class CivilWestLaneTests(unittest.TestCase):
         for x in range(-640, -480, 2):
             for y in range(-900, -780, 2):
                 base['terrain'].face(
-                    [(x, y, 3.0), (x + 2, y, 3.0), (x + 2, y + 2, 3.0), (x, y + 2, 3.0)], 0
+                    [
+                        (x, y, 3.0),
+                        (x + 2, y, 3.0),
+                        (x + 2, y + 2, 3.0),
+                        (x, y + 2, 3.0),
+                    ],
+                    0,
                 )
             base['roads'].face(
                 [
@@ -70,7 +76,12 @@ class CivilWestLaneTests(unittest.TestCase):
                 COLORS['asphalt'],
             )
             base['roads'].face(
-                [(x, -874.2, 2.0), (x + 2, -874.2, 2.0), (x + 2, -874.0, 2.0), (x, -874.0, 2.0)],
+                [
+                    (x, -874.2, 2.0),
+                    (x + 2, -874.2, 2.0),
+                    (x + 2, -874.0, 2.0),
+                    (x, -874.0, 2.0),
+                ],
                 COLORS['roadYellow'],
             )
             base['roads'].face(
@@ -83,7 +94,12 @@ class CivilWestLaneTests(unittest.TestCase):
                 COLORS['curb'],
             )
         base['roads'].face(
-            [(-556, -869.9, 2.0), (-548, -869.9, 2.0), (-548, -795, 2.0), (-556, -795, 2.0)],
+            [
+                (-556, -869.9, 2.0),
+                (-548, -869.9, 2.0),
+                (-548, -795, 2.0),
+                (-556, -795, 2.0),
+            ],
             COLORS['road'],
         )
         build_civil_west_lane(base, COLORS)
@@ -100,7 +116,9 @@ class CivilWestLaneTests(unittest.TestCase):
         for x in (WEST - KERB / 2, EAST + KERB / 2):
             self.assertLevel(level(self.roads, x, -860), ROAD + 0.12)
         # The planting strip against the apartment and the lawn against the annex.
-        self.assertLevel(level(self.terrain, WEST - KERB - 0.05, -860), ROAD + 0.10, delta=0.01)
+        self.assertLevel(
+            level(self.terrain, WEST - KERB - 0.05, -860), ROAD + 0.10, delta=0.01
+        )
         # The strip falls to the building pad at the wall line.
         self.assertLevel(level(self.terrain, WALL_W + 0.05, -860), PAD, delta=0.01)
         self.assertLevel(level(self.terrain, EAST + 0.5, -860), ROAD + 0.10, delta=0.04)
@@ -108,7 +126,9 @@ class CivilWestLaneTests(unittest.TestCase):
         # alignment and profile north of it.
         self.assertIsNone(level(self.roads, WEST - 0.3, -850))
         self.assertIsNone(level(self.roads, EAST + 0.3, -850))
-        self.assertLevel(level(self.roads, (WEST + EAST) / 2, -820), lane_level(-820), delta=0.02)
+        self.assertLevel(
+            level(self.roads, (WEST + EAST) / 2, -820), lane_level(-820), delta=0.02
+        )
 
     def road_level(self, x):
         # West of the fade the road keeps its published height plus the west passes.
@@ -122,7 +142,9 @@ class CivilWestLaneTests(unittest.TestCase):
             self.assertLevel(level(self.roads, x, -873), self.road_level(x))
         # Kerbs and the centre line ride on the carriageway.
         self.assertLevel(level(self.roads, -575, -874.1), ROAD)
-        self.assertLevel(level(self.roads, -575, north_edge(-575) - 0.14), ROAD + KERB_TOP)
+        self.assertLevel(
+            level(self.roads, -575, north_edge(-575) - 0.14), ROAD + KERB_TOP
+        )
         # The brick sidewalk stays level across the west passes' lateral falloff.
         for x in (-598, -590, -575):
             for dy in (0.5, 1.5, 2.5):
@@ -157,7 +179,6 @@ class CivilWestLaneTests(unittest.TestCase):
         self.assertLevel(level(self.terrain, -511, -866), 3.0)
 
 
-
 class MaterialsJunctionMouthTests(unittest.TestCase):
     """The graded lane continues across the service-road junction.
 
@@ -175,16 +196,69 @@ class MaterialsJunctionMouthTests(unittest.TestCase):
     Z = -1.39
     SOIL = 1.02
     XS = (
-        -512, -510, -508, -507, -506.65, -506.3, -505.95, -505, -504, -503,
-        -502, -501, -500, -499, -498, -497, -496, -494, -492, -490, -488,
-        -486, -484, -482, -480, -478, -476, -474, -472, -470, -468, -466,
-        -464, -462, -460, -458, -456,
+        -512,
+        -510,
+        -508,
+        -507,
+        -506.65,
+        -506.3,
+        -505.95,
+        -505,
+        -504,
+        -503,
+        -502,
+        -501,
+        -500,
+        -499,
+        -498,
+        -497,
+        -496,
+        -494,
+        -492,
+        -490,
+        -488,
+        -486,
+        -484,
+        -482,
+        -480,
+        -478,
+        -476,
+        -474,
+        -472,
+        -470,
+        -468,
+        -466,
+        -464,
+        -462,
+        -460,
+        -458,
+        -456,
     )
     ROAD_YS = (-877.6, -876.5, -875.5, -874.6, -874.1, -873.6, -872.5, -871.5, -870.5)
     SOIL_YS = (
-        -882, -880, -878, -877.6, -876.5, -875.5, -874.6, -874.1, -873.6,
-        -872.5, -871.5, -870.5, -869.5, -868.5, -867.5, -866.5, -865.5,
-        -864.5, -863.5, -862.5, -861.5, -860.5, -860,
+        -882,
+        -880,
+        -878,
+        -877.6,
+        -876.5,
+        -875.5,
+        -874.6,
+        -874.1,
+        -873.6,
+        -872.5,
+        -871.5,
+        -870.5,
+        -869.5,
+        -868.5,
+        -867.5,
+        -866.5,
+        -865.5,
+        -864.5,
+        -863.5,
+        -862.5,
+        -861.5,
+        -860.5,
+        -860,
     )
     COLORS = {
         'asphalt': 0,
@@ -214,7 +288,12 @@ class MaterialsJunctionMouthTests(unittest.TestCase):
         for x0, x1 in zip(soil_xs, soil_xs[1:]):
             for y0, y1 in zip(self.SOIL_YS, self.SOIL_YS[1:]):
                 base['terrain'].face(
-                    [(x0, y0, self.SOIL), (x1, y0, self.SOIL), (x1, y1, self.SOIL), (x0, y1, self.SOIL)],
+                    [
+                        (x0, y0, self.SOIL),
+                        (x1, y0, self.SOIL),
+                        (x1, y1, self.SOIL),
+                        (x0, y1, self.SOIL),
+                    ],
                     0,
                 )
         for x0, x1 in zip(self.XS, self.XS[1:]):
@@ -262,7 +341,10 @@ class MaterialsJunctionMouthTests(unittest.TestCase):
     def test_projected_spur_reveal(self):
         # The asphalt laid over the old junction returns clears its own soil.
         x, y = -490.34, -868.41
-        self.assertGreaterEqual(level(self.roads, x, y) - level(self.terrain, x, y), 0.065)
+        self.assertGreaterEqual(
+            level(self.roads, x, y) - level(self.terrain, x, y), 0.065
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

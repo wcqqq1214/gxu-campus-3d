@@ -24,7 +24,6 @@ TARGET, REPORT = parse_check_paths(ROOT, ROOT / 'work/civil-grade-validation.jso
 ROAD_SURFACES = {'asphalt', 'road'}
 
 
-
 def sampler(layer, surfaces=None, robust=True):
     trees = []
     sliver_trees = []
@@ -53,7 +52,9 @@ def sampler(layer, surfaces=None, robust=True):
             target.append(tuple(triangle.vertices))
         for source, target in ((triangles, trees), (slivers, sliver_trees)):
             if source:
-                target.append(BVHTree.FromPolygons(vertices, source, all_triangles=True))
+                target.append(
+                    BVHTree.FromPolygons(vertices, source, all_triangles=True)
+                )
 
     def slope(hit):
         return math.hypot(hit[1].x, hit[1].y) / abs(hit[1].z)
@@ -63,11 +64,27 @@ def sampler(layer, surfaces=None, robust=True):
         # slivers. Prefer adjacent regular faces; use a sliver only when the
         # profile has no regular face, choosing its flattest nearby sample.
         offsets = (
-            ((0.0, 0.0), (0.006, 0.0), (-0.006, 0.0), (0.03, 0.0), (-0.03, 0.0),
-             (0.0, 0.006), (0.0, -0.006), (0.0, 0.03), (0.0, -0.03),
-             (0.1, 0.0), (-0.1, 0.0), (0.0, 0.1), (0.0, -0.1),
-             (0.0, 0.5), (0.0, -0.5), (0.0, 1.0), (0.0, -1.0),
-             (0.0, 2.0), (0.0, -2.0))
+            (
+                (0.0, 0.0),
+                (0.006, 0.0),
+                (-0.006, 0.0),
+                (0.03, 0.0),
+                (-0.03, 0.0),
+                (0.0, 0.006),
+                (0.0, -0.006),
+                (0.0, 0.03),
+                (0.0, -0.03),
+                (0.1, 0.0),
+                (-0.1, 0.0),
+                (0.0, 0.1),
+                (0.0, -0.1),
+                (0.0, 0.5),
+                (0.0, -0.5),
+                (0.0, 1.0),
+                (0.0, -1.0),
+                (0.0, 2.0),
+                (0.0, -2.0),
+            )
             if layer == 'roads'
             else ((0.0, 0.0),)
         )
@@ -77,14 +94,18 @@ def sampler(layer, surfaces=None, robust=True):
                 hits.extend(
                     hit
                     for tree in source
-                    if (hit := tree.ray_cast(
-                        Vector((x + dx, y + dy, 100)), Vector((0, 0, -1)), 200
-                    ))[0]
+                    if (
+                        hit := tree.ray_cast(
+                            Vector((x + dx, y + dy, 100)), Vector((0, 0, -1)), 200
+                        )
+                    )[0]
                     is not None
                 )
             if hits:
-                return min(hits, key=slope) if source is sliver_trees else max(
-                    hits, key=lambda hit: hit[0].z
+                return (
+                    min(hits, key=slope)
+                    if source is sliver_trees
+                    else max(hits, key=lambda hit: hit[0].z)
                 )
         return None
 
@@ -207,10 +228,10 @@ try:
                 limit,
             )
         steps = [
-            abs(b - a)
-            / max(math.hypot(q[0] - p[0], q[1] - p[1]), 0.1)
-            * 0.1
-            for (a, p), (b, q) in zip(zip(heights, positions), zip(heights[1:], positions[1:]))
+            abs(b - a) / max(math.hypot(q[0] - p[0], q[1] - p[1]), 0.1) * 0.1
+            for (a, p), (b, q) in zip(
+                zip(heights, positions), zip(heights[1:], positions[1:])
+            )
         ]
         limit = (
             0.25
@@ -225,13 +246,13 @@ try:
             name,
             worst_slope,
             limit,
-            [(points[i], slopes[i]) for i, slope in enumerate(slopes) if slope >= limit],
+            [
+                (points[i], slopes[i])
+                for i, slope in enumerate(slopes)
+                if slope >= limit
+            ],
         )
-        assert max(steps) < (
-            0.025
-            if name.endswith('transition')
-            else 0.006
-        ), (
+        assert max(steps) < (0.025 if name.endswith('transition') else 0.006), (
             'road seam/grade break',
             name,
             max(steps),
@@ -243,9 +264,7 @@ try:
             'maximumStepPer10cm': max(steps),
             # The global minimum alone cannot be located; keep it per profile.
             'minimumClearance': min(profile_clearances)[0],
-            'minimumClearanceAt': [
-                round(v, 3) for v in min(profile_clearances)[1:]
-            ],
+            'minimumClearanceAt': [round(v, 3) for v in min(profile_clearances)[1:]],
         }
     report['groundClearanceRange'] = [min(clearances), max(clearances)]
     bpy.ops.wm.read_factory_settings(use_empty=True)

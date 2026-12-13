@@ -15,9 +15,7 @@ from front_connection_data import derive_front_connection
 
 class FlushEntranceTests(unittest.TestCase):
     def test_math_lobby_can_share_edge_with_disjoint_bands_but_not_overlap_them(self):
-        b = next(
-            b for b in read_public('buildings') if b['id'] == 'way/759129516'
-        )
+        b = next(b for b in read_public('buildings') if b['id'] == 'way/759129516')
         record = load_catalogue()[b['id']]
         refs = {s['id'] for s in source_catalogue()}
         result = resolve_building(b, record, refs)

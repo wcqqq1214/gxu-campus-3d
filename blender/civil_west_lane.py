@@ -229,7 +229,15 @@ def regrade_roads(mesh, colors, compensate=True):
             for part in parts:
                 new.face(
                     [
-                        (x, y, mix(z, target - (west(x, y) if compensate else 0.0), south_weight(x)))
+                        (
+                            x,
+                            y,
+                            mix(
+                                z,
+                                target - (west(x, y) if compensate else 0.0),
+                                south_weight(x),
+                            ),
+                        )
                         for x, y, z, *_ in part
                     ],
                     mat,
@@ -284,7 +292,9 @@ def add_kerbs(added, colors):
                     )
                 )
             (l0, r0, t0, low_r0, low_l0), (l1, r1, t1, low_r1, low_l1) = edges
-            added.face([(l0, y0, t0), (r0, y0, t0), (r1, y1, t1), (l1, y1, t1)], colors['curb'])
+            added.face(
+                [(l0, y0, t0), (r0, y0, t0), (r1, y1, t1), (l1, y1, t1)], colors['curb']
+            )
             added.face(
                 [(r0, y0, low_r0), (r1, y1, low_r1), (r1, y1, t1), (r0, y0, t0)],
                 colors['curb'],
@@ -294,9 +304,15 @@ def add_kerbs(added, colors):
                 colors['curb'],
             )
         l, r, t, low_r, low_l = edges[0]
-        added.face([(l, ys[0], low_l), (r, ys[0], low_r), (r, ys[0], t), (l, ys[0], t)], colors['curb'])
+        added.face(
+            [(l, ys[0], low_l), (r, ys[0], low_r), (r, ys[0], t), (l, ys[0], t)],
+            colors['curb'],
+        )
         l, r, t, low_r, low_l = edges[-1]
-        added.face([(r, ys[-1], low_r), (l, ys[-1], low_l), (l, ys[-1], t), (r, ys[-1], t)], colors['curb'])
+        added.face(
+            [(r, ys[-1], low_r), (l, ys[-1], low_l), (l, ys[-1], t), (r, ys[-1], t)],
+            colors['curb'],
+        )
 
 
 def add_walk(added, colors, roads):
@@ -326,7 +342,12 @@ def add_walk(added, colors, roads):
         y = north_edge(x)
         return [y] + [max(y, r) for r in WALK_ROWS if r < y + WALK] + [y + WALK]
 
-    xs = tuple(float(x) for x in range(-604, -585)) + (-580.0, -570.0, -560.0, WEST - KERB)
+    xs = tuple(float(x) for x in range(-604, -585)) + (
+        -580.0,
+        -570.0,
+        -560.0,
+        WEST - KERB,
+    )
     for a, b in zip(xs, xs[1:]):
         ra, rb = rows(a), rows(b)
         for (ya0, ya1), (yb0, yb1) in zip(zip(ra, ra[1:]), zip(rb, rb[1:])):
@@ -340,7 +361,10 @@ def add_walk(added, colors, roads):
             )
         ya, yb = ra[0], rb[0]
         za, zb = top(a, ya), top(b, yb)
-        added.face([(a, ya, za - 0.15), (b, yb, zb - 0.15), (b, yb, zb), (a, ya, za)], colors['curb'])
+        added.face(
+            [(a, ya, za - 0.15), (b, yb, zb - 0.15), (b, yb, zb), (a, ya, za)],
+            colors['curb'],
+        )
         ya, yb = ra[-1], rb[-1]
         za, zb = top(a, ya), top(b, yb)
         added.face(

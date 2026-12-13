@@ -131,7 +131,9 @@ class VegetationDataTests(unittest.TestCase):
             )
             for _ in trees
         ]
-        update_tree_survivors(list(zip(objects, range(len(trees)))), trees, tree_rotation)
+        update_tree_survivors(
+            list(zip(objects, range(len(trees)))), trees, tree_rotation
+        )
         self.assertEqual(
             [o.rotation_euler.z for o in objects],
             [tree_rotation(*t[:2]) for t in trees],

@@ -16,9 +16,7 @@ def reposition(vertices, *, vertical=True):
     x, y = out[:, 0], out[:, 1]
     axis = np.interp(y, OLD_AXIS[:, 0], OLD_AXIS[:, 1])
     # Hard bounds keep adjacent entrances fixed beyond their tie-in distance.
-    selected = (
-        (y > SECTIONS[0, 0]) & (y < SECTIONS[-1, 0]) & (abs(x - axis) < 19)
-    )
+    selected = (y > SECTIONS[0, 0]) & (y < SECTIONS[-1, 0]) & (abs(x - axis) < 19)
     if not selected.any():
         return out, selected
     station = y[selected]
@@ -68,7 +66,9 @@ def vertical_delta(north, offset, weight):
 @lru_cache(maxsize=1)
 def grade_data():
     raw = json.loads(Path(__file__).with_name('east_residence_grade.json').read_text())
-    return tuple(np.asarray(raw[key], dtype=float) for key in ('stations', 'offsets', 'deltas'))
+    return tuple(
+        np.asarray(raw[key], dtype=float) for key in ('stations', 'offsets', 'deltas')
+    )
 
 
 def apply(base):

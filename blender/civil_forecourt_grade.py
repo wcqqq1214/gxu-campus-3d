@@ -56,9 +56,8 @@ def load_grade(root):
             raise ValueError('Invalid preserved ground boundary')
     area = p.get('gradeBounds', p['extent'])
     g = p.get('eastGrade')
-    if (
-        not all(math.isfinite(v) for v in area)
-        or not (area[0] <= a and c <= area[2] and area[1] <= b and d <= area[3])
+    if not all(math.isfinite(v) for v in area) or not (
+        area[0] <= a and c <= area[2] and area[1] <= b and d <= area[3]
     ):
         raise ValueError('Invalid grading area')
     if g:

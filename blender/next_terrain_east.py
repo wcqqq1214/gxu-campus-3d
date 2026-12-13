@@ -12,8 +12,10 @@ from shore_geometry import bounds
 from site_geometry import inside, mesh_triangles, ring_distance
 from terrain_patch import (
     cut_grid_cells,
-    local_faces as patch_local_faces,
     smooth,
+)
+from terrain_patch import (
+    local_faces as patch_local_faces,
 )
 
 # West wall lane; walkway across the dining forecourt. Both stop before the

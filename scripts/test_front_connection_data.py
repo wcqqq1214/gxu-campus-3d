@@ -6,9 +6,11 @@ from shapely.geometry import Polygon
 from building_overrides import footprint_revision
 from data_test_helpers import (
     find_site_override,
-    json_revision as revision,
     load_effective_surfaces,
     read_public,
+)
+from data_test_helpers import (
+    json_revision as revision,
 )
 from front_connection_data import derive_front_connection
 
@@ -16,9 +18,7 @@ from front_connection_data import derive_front_connection
 class FrontConnectionTests(unittest.TestCase):
     def fixture(self):
         c = find_site_override(site_type='front-connection')
-        target = next(
-            s for s in load_effective_surfaces() if s['id'] == c['surfaceId']
-        )
+        target = next(s for s in load_effective_surfaces() if s['id'] == c['surfaceId'])
         return c, read_public('buildings'), target, set(c['sourceRefs'])
 
     def test_actual_stairs_and_road_share_full_width_boundary(self):
