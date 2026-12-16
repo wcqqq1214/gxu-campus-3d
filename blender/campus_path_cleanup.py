@@ -7,6 +7,21 @@ import xiuyuan_court
 import yucai_paving_cleanup
 
 
+def tower_arcade(x, y, z):
+    """Legacy footway inside the tower café, 0.40 m above the stair foot.
+
+    Only remove the raised ring and its spur within the building. The
+    exterior walk and the adjoining network retain their original grade.
+    """
+    return (
+        (x > 236.55)
+        & (x < 259.80)
+        & (y > 39.10)
+        & (y < 53.42)
+        & (abs(z - 4.09) < 0.023)
+    )
+
+
 def apply(roads, path):
     xyz = np.asarray(roads.v)
     ids = [i for i, material in enumerate(roads.m) if material == path]
@@ -22,6 +37,9 @@ def apply(roads, path):
     quads = np.asarray([roads.f[i] for i in quad_ids], dtype=np.int32).reshape(-1, 4)
     keep_quads = west_walk_landings.keep_faces(xyz, quads)
     removed.update(i for i, retain in zip(quad_ids, keep_quads) if not retain)
+
+    arcade = tower_arcade(*xyz.T)
+    removed.update(i for i in ids if np.all(arcade[list(roads.f[i])]))
 
     corners = np.unique(faces)
     x, y, z = xyz[corners].T

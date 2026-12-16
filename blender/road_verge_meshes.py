@@ -104,7 +104,24 @@ def build(colors):
         rows = np.concatenate(cells[cell])
         meshes[name] = _Verge(v, f[rows], labels[rows], colors, sums)
     rim = group < 0
-    sides = ~rim & (labels != 'grass')
+    # Strip 9648 is the old footway's 22 cm end cap at the water tower.
+    # Its deck is retired in campus_path_cleanup.tower_arcade. Both side
+    # triangles would otherwise project through the new circular floor.
+    tower = group == 9648
+    if np.count_nonzero(tower) != 2 or not np.all(
+        np.abs(v[f[tower], :2] - (243.056, 50.012)) < (0.124, 0.025)
+    ):
+        raise ValueError('Re-register the water tower footway cap')
+    # The isolated end of the north Huicui kerb is inside the continuous
+    # drop-off. Remove it before indexing the material-specific exports.
+    hotel = group == 8281
+    if (
+        np.count_nonzero(hotel) != 2
+        or not np.all(np.abs(v[f[hotel], :2] - (-68.412, -593.805)) < (0.077, 0.006))
+        or not np.all(labels[hotel] == 'curb')
+    ):
+        raise ValueError('Re-register the hotel entrance end cap')
+    sides = ~rim & (labels != 'grass') & ~tower & ~hotel
     meshes['paving-campus-verge-sides'] = _Verge(v, f[sides], labels[sides], colors)
     meshes['paving-lake-road-rim'] = _Verge(v, f[rim], labels[rim], colors)
     return meshes

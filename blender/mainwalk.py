@@ -54,6 +54,15 @@ def add_mainwalks(base, colors):
         roughness=0.94,
     )
     for run in json.loads(PROFILES.read_text()):
+        # The two gap-fill profiles here would cross the library square.
+        # Its paving runs right to the south kerb of this road (02:03 in
+        # BV15V4y1u7Eo). The red walk is on the opposite side.
+        if (
+            run['id'] == 'way/699156914'
+            and run['side'] == '右'
+            and run['station'] in {654.47, 703.983}
+        ):
+            continue
         # Regional batches retain centimetre-scale positions with normal base export settings.
         rows = run['rows']
         x, y = rows[len(rows) // 2][:2]
