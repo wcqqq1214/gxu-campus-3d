@@ -268,6 +268,7 @@ def west_return(scene, ground, trim, leaves):
 
 
 def yulin(scene, b, ground):
+    from yulin_atrium import atrium
     from yulin_front import portals, statue
     from yulin_grid import install
 
@@ -306,4 +307,5 @@ def yulin(scene, b, ground):
     yield 'yulin-cars', '南侧树间停车位', cars, 'roads', {'GXU_CarSeats': seats}
     yield 'yulin-lights', '五球灯和檐下灯', lights, 'buildings', {}
     yield 'yulin-garden', '法学院角门绿篱', plants, 'vegetation', {}
+    yield from atrium(b)
     yield 'yulin-statue', '文学院门前孔子像（轮廓示意）', monument, 'buildings', {}

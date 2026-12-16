@@ -57,6 +57,49 @@ function offset(bvh, x, y, z) {
   return y - hit.point.y;
 }
 
+// Keep the painted court level and clear, including its narrower west end.
+function checkYulinAtrium() {
+  assert(!objects.has('college/yulin-stage'), 'Yulin court must remain open');
+  const [floor, gallery] = ['floor', 'atrium'].map(
+    (part) => new MeshBVH(geometry('college/yulin-' + part)),
+  );
+  const well = read('buildings').find((b) => b.id === 'relation/11970573');
+  const [a, b] = well.polygons[0][1].slice(2, 4);
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  function point(x, n, h) {
+    return new Vector3(
+      a[0] + c * x - s * n,
+      well.elevation + 0.097 + h,
+      -a[1] - 4.66 - s * x - c * n,
+    );
+  }
+  for (let x = 0.5; x < 24.9; x += 0.25) {
+    for (const n of [-2.8, 0, 2.8]) {
+      const p = point(x, n, 0);
+      assert(Math.abs(offset(floor, p.x, p.y, p.z)) < 0.004, 'Yulin floor');
+    }
+  }
+  for (const side of [-2.56, 0, 2.56]) {
+    for (const h of [0.06, 0.4, 0.9, 1.64, 2.1]) {
+      const eye = point(24.8, side, h);
+      const target = point(0.4, side, h);
+      const line = new Ray(eye, target.clone().sub(eye).normalize());
+      for (const part of [gallery, floor]) {
+        assert(
+          !part.raycastFirst(line, DoubleSide, 0, eye.distanceTo(target)),
+          'Obstructed Yulin court',
+        );
+      }
+    }
+  }
+  console.log(
+    'Yulin Hall: 294 floor samples and 15 clear lines across the court',
+  );
+}
+checkYulinAtrium();
+
 function checkTrim(id, reference, minLift, maxLift) {
   const support =
     typeof reference === 'string'
