@@ -1,7 +1,8 @@
 """Deterministic near and far tree templates, shared by full and vegetation-only builds."""
 
+import json
 import math
-import random
+from pathlib import Path
 
 import bmesh
 
@@ -74,116 +75,96 @@ def areca_palm(C, detail):
     return mesh
 
 
-def tree_templates(C, collection, detail):
+def spreading_palm(C, detail):
+    """Connect the wide palm's trunk and fronds at the same height in both LODs."""
+    mesh = Mesh()
+    hub = 6.18
+    mesh.cylinder(0, 0, 2.82, 0.24, 5.64, C['bark'], 9, topr=0.14)
+    mesh.cylinder(0, 0, 5.93, 0.156, 0.62, C['leaf2'], 8, topr=0.19)
     if detail:
-        templates = []
-        for typ in range(3):
-            m = Mesh()
-            m.cylinder(0, 0, 2.5, 0.24, 5, C['bark'], 8, topr=0.12)
-            if typ < 2:
-                rng = random.Random(200 + typ)
-                for i in range(8 if typ == 0 else 5):
-                    angle = i * math.tau / 8
-                    r = 1.7 if i else 0
-                    m.ellipsoid(
-                        math.cos(angle) * r,
-                        math.sin(angle) * r,
-                        5 + rng.uniform(-0.8, 1.6),
-                        2.0,
-                        1.8,
-                        2.0 if typ == 0 else 3.2,
-                        C[['leaf', 'leaf2', 'leaf3'][i % 3]],
-                        12,
-                        8,
-                    )
-            else:
-                # Continuous arching rachis and paired leaflets replace disconnected triangles.
-                for i in range(10):
-                    a = i * math.tau / 10
-                    ux, uy = math.cos(a), math.sin(a)
-                    vx, vy = -uy, ux
+        for i in range(15):
+            z = 0.38 + 0.35 * i
+            mesh.cylinder(0, 0, z, 0.247 - z * 0.0177, 0.032, C['palmStem'], 9)
+    for i in range(12):
+        angle = i * 2.39996
+        ux, uy = math.cos(angle), math.sin(angle)
+        tier = i % 3
+        reach = (3.93, 3.42, 2.42)[tier]
+        rise = (0.86, 1.07, 1.18)[tier]
+        drop = (1.56, 1.03, 0.44)[tier]
+        material = C[('leaf', 'leaf2', 'leaf3')[tier]]
 
-                    def stem(t):
-                        return (
-                            ux * t * 4.1,
-                            uy * t * 4.1,
-                            6.2 + math.sin(t * math.pi) * 1.0 - t * 1.6,
-                        )
+        def point(t, side=0, sag=0):
+            r = reach * t
+            z = hub + rise * math.sin(t * math.pi) - drop * t
+            return (ux * r - uy * side, uy * r + ux * side, z - sag)
 
-                    for j in range(9):
-                        t = j / 9
-                        t1 = (j + 1) / 9
-                        p0 = stem(t)
-                        p1 = stem(t1)
-                        m.line(p0, p1, 0.028, C['leaf'], 4)
-                        for side in [-1, 1]:
-                            spread = 0.63 * math.sin((t + 0.10) * math.pi) * side
-                            tip = (
-                                p0[0] + ux * 0.36 + vx * spread,
-                                p0[1] + uy * 0.36 + vy * spread,
-                                p0[2] - 0.18 - abs(spread) * 0.15,
-                            )
-                            m.face([p0, tip, p1], C['leaf2'] if j % 3 else C['leaf3'])
-            template = m.object(f'Tree-template-{typ}', collection, {'template': typ})
-            if typ < 2:
-                bm = bmesh.new()
-                bm.from_mesh(template.data)
-                bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0001)
-                bm.to_mesh(template.data)
-                bm.free()
-                for poly in template.data.polygons:
-                    poly.use_smooth = True
-                template.data.update()
-            templates.append(template)
-    else:
-        templates = []
-        for typ in range(3):
-            m = Mesh()
-            m.cylinder(0, 0, 2.5, 0.24, 5, C['bark'], 8, topr=0.12)
-            if typ < 2:
-                rng = random.Random(200 + typ)
-                for i in range(8 if typ == 0 else 5):
-                    angle = i * math.tau / 8
-                    r = 1.7 if i else 0
-                    m.ellipsoid(
-                        math.cos(angle) * r,
-                        math.sin(angle) * r,
-                        5 + rng.uniform(-0.8, 1.6),
-                        2.0,
-                        1.8,
-                        2.0 if typ == 0 else 3.2,
-                        C[['leaf', 'leaf2', 'leaf3'][i % 3]],
-                        8,
-                        5,
-                    )
+        count = 12 if detail else 5
+        for j in range(count):
+            t, end = j / count, (j + 1) / count
+            if detail:
+                mesh.line(point(t), point(end), 0.036 - 0.023 * t, material, 4)
+                if not j:
+                    continue
+                width = 0.66 * math.sin(t * math.pi) ** 0.68
+                for sign in (-1, 1):
+                    tip = point(t + 0.08, width * sign, 0.46 * width)
+                    mid = point(t + 0.025, width * sign * 0.55, 0.11 * width)
+                    mesh.face([point(t), mid, tip, point(end)][::sign], material)
             else:
-                for i in range(10):
-                    a = i * math.tau / 10
-                    for j in range(5):
-                        r = j * 0.8
-                        r1 = (j + 1) * 0.8
-                        z0 = 6 + math.sin(j / 5 * math.pi) * 1.3 - j * 0.26
-                        z1 = 6 + math.sin((j + 1) / 5 * math.pi) * 1.3 - (j + 1) * 0.26
-                        m.face(
-                            [
-                                (
-                                    math.cos(a) * r - math.sin(a) * 0.5,
-                                    math.sin(a) * r + math.cos(a) * 0.5,
-                                    z0,
-                                ),
-                                (math.cos(a) * r1, math.sin(a) * r1, z1),
-                                (
-                                    math.cos(a) * r + math.sin(a) * 0.5,
-                                    math.sin(a) * r - math.cos(a) * 0.5,
-                                    z0,
-                                ),
-                            ],
-                            C['leaf2'],
-                        )
-            templates.append(
-                m.object(f'Tree-far-template-{typ}', collection, {'template': typ})
-            )
-    palm = areca_palm(C, detail)
+                # Two halves share the midrib and every adjacent cross-section.
+                for sign in (-1, 1):
+
+                    def edge(u):
+                        width = 0.5 * math.sin(u * math.pi)
+                        return point(u, sign * width, 0.35 * width)
+
+                    blade = [point(t), edge(t), edge(end), point(end)]
+                    if j == 0:
+                        blade.pop(1)
+                    elif j == count - 1:
+                        blade.pop(2)
+                    mesh.face(blade[::sign], material)
+    return mesh
+
+
+def tree_templates(C, collection, detail):
     prefix = 'Tree-template' if detail else 'Tree-far-template'
-    templates.append(palm.object(f'{prefix}-3', collection, {'template': 3}))
+    templates = []
+    # The fine branch sprays use the exact original lobe centres and radii.
+    spec = Path(__file__).resolve().parents[1] / 'data/crown-clusters.json'
+    for typ, clusters in enumerate(json.loads(spec.read_text())):
+        m = Mesh()
+        m.cylinder(0, 0, 2.5, 0.24, 5, C['bark'], 8, topr=0.12)
+        for i, (x, y, z, rx, ry, rz) in enumerate(clusters):
+            m.ellipsoid(
+                x,
+                y,
+                z,
+                rx,
+                ry,
+                rz,
+                C[['leaf', 'leaf2', 'leaf3'][i % 3]],
+                12 if detail else 8,
+                8 if detail else 5,
+            )
+            if detail and i:
+                elbow = (x * 0.51, y * 0.51, 2.95 + 0.09 * (i % 3))
+                m.line((0, 0, 1.85 + 0.13 * (i % 3)), elbow, 0.076, C['bark'], 5)
+                m.line(elbow, (x, y, z), 0.049, C['bark'], 5)
+        template = m.object(f'{prefix}-{typ}', collection, {'template': typ})
+        if detail:
+            bm = bmesh.new()
+            bm.from_mesh(template.data)
+            bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0001)
+            bm.to_mesh(template.data)
+            bm.free()
+            for poly in template.data.polygons:
+                poly.use_smooth = True
+            template.data.update()
+        templates.append(template)
+    for typ, build in [(2, spreading_palm), (3, areca_palm)]:
+        templates.append(
+            build(C, detail).object(f'{prefix}-{typ}', collection, {'template': typ})
+        )
     return templates
