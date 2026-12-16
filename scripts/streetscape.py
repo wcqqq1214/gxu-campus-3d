@@ -614,6 +614,7 @@ def generate(path):
     lights = [p for p in lights if off_stadium(p)]
     beds = [p for p in beds if off_stadium(p)]
     rows, lights, beds = east_lakeside_clearance(rows, lights, beds)
+
     # The materials forecourt carries its own tree grilles. Leave the stair
     # axis and the northern parking strip clear of generated lawn planting.
     def off_plaza(p):
