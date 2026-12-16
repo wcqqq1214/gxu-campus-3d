@@ -1,6 +1,7 @@
-"""School of Mathematics, Environment views 1/3/5 and 2024 alumni photograph."""
+"""School of Mathematics, Environment views 1/3/5 and 2024/2026 entrance photographs."""
 
 import math
+from pathlib import Path
 
 from geometry import Mesh, tile_material
 from humanities_facades import finish
@@ -159,62 +160,75 @@ def main_doors(m, entry, C, detail):
     bay = entry['width'] / frame['bays']
     span = bay - frame['pierWidth']
     for x in (-bay, 0, bay):
+        # Recessed lining. The bronze faces and handles follow the opening
+        # swing in math_portico.py, with one pair open as in the 2026 view.
         for offset in (-span / 2, 0, span / 2):
+            if detail and x > 0 and offset == 0:
+                continue
             m.box(x + offset, -0.217, floor + 1.30, 0.085, 0.09, 2.6, C['wood'])
         for lift in (0.06, 2.51):
             m.box(x, -0.215, floor + lift, span, 0.09, 0.105, C['wood'])
-        if detail:
-            for side in (-1, 1):
-                m.box(
-                    x + side * 0.115, -0.30, floor + 1.08, 0.032, 0.09, 0.54, C['metal']
-                )
-            m.box(x, -1.095, 3.205, 0.52, 0.27, 0.04, C['white'])
     m.box(0, -1.26, 3.45, 8.78, 0.26, 0.47, C['stone'])
     m.box(0, -1.29, 3.72, 8.99, 0.42, 0.11, C['gateStone'])
     if not detail:
         return
-    # Preserve the name visible in both dated front views. The thin steel
-    # carrier sits outboard of the first windows, not on the glazing.
-    for i in range(-4, 5):
-        m.box(i * 0.94, -1.18, 4.25, 0.032, 0.055, 1.00, C['huicuiFrame'])
-    for h in (3.86, 4.22):
-        m.box(0, -1.22, h, 8.52, 0.04, 0.034, C['huicuiFrame'])
-    # Narrow vertical plaque on the inner east pier.
-    m.box(bay / 2, -1.04, 1.92, 0.36, 0.075, 2.13, C['gateTrim'])
+
+    # 2026 welcome photograph: eight characters on the inner east pier.
+    font = Path(__file__).parent / 'fonts/GXUCollegeSigns.ttf'
+    m.box(bay / 2, -1.044, 1.884, 0.418, 0.084, 2.277, C['gateTrim'])
     m.extend(
         inscription(
-            '\n'.join('广西大学数学与信息科学学院'),
+            '\n'.join('广西大学数学学院'),
             bay / 2,
-            -1.096,
-            1.92,
-            0.25,
-            1.97,
-            C['ink'],
+            -1.09,
+            1.884,
+            0.207,
+            2.078,
+            C['dark'],
             False,
+            font_path=font,
             flat=True,
             curve_resolution=1,
         )
     )
-    for text, h, height in (
-        ('数学与信息科学学院', 4.55, 0.71),
-        ('SCHOOL OF MATHEMATICS AND INFORMATION SCIENCE', 4.01, 0.223),
-    ):
-        letters = inscription(
-            text,
-            0,
-            -1.265,
-            h,
-            8.36,
-            height,
-            C['ink'],
-            False,
-            flat=True,
-            curve_resolution=1,
+
+    # The four raised letters stand on a steel rack above the canopy. Keep
+    # the supports behind the characters even when viewed from the walkway.
+    for i in range(5):
+        m.box((i - 2) * 1.231, -1.16, 4.261, 0.028, 0.046, 1.031, C['huicuiFrame'])
+    for h in (3.966, 4.402, 4.717):
+        m.box(0, -1.210, h, 5.051, 0.067, 0.031, C['huicuiFrame'])
+    for i, glyph in enumerate('数学学院'):
+        m.extend(
+            inscription(
+                glyph,
+                (i - 1.5) * 1.358,
+                -1.264,
+                4.565,
+                0.965,
+                0.947,
+                C['ink'],
+                False,
+                font_path=font,
+                curve_resolution=2,
+            )
         )
-        # The photographed lettering is wider than the bundled font.
-        factor = 8.36 / (max(p[0] for p in letters.v) - min(p[0] for p in letters.v))
-        letters.v = [(x * factor, y, z) for x, y, z in letters.v]
-        m.extend(letters)
+    title = inscription(
+        'SCHOOL OF MATHEMATICS',
+        0,
+        -1.258,
+        3.967,
+        5.073,
+        0.198,
+        C['ink'],
+        False,
+        font_path=font,
+        flat=True,
+        curve_resolution=2,
+    )
+    factor = 5.073 / (max(p[0] for p in title.v) - min(p[0] for p in title.v))
+    title.v = [(x * factor, y, z) for x, y, z in title.v]
+    m.extend(title)
 
 
 def mathematics(b, z, colors, detail):

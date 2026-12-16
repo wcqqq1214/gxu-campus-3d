@@ -275,7 +275,9 @@ def civil_details(b, z, C, detail):
                 C['gateJoint'],
                 math.atan2(vy, vx),
             )
-        if side == 1 and detail:
+        if side == 1:
+            # The mobile and smooth profiles keep the basic wing even
+            # during a close visit. Its canopy carries the same lettering.
             wordmark = civil_canopy_lettering()
             width, height = wordmark['size']
             points = []

@@ -436,7 +436,7 @@ def life_sciences(b, z, C, detail):
 
 
 def experiment_center(b, z, C, detail):
-    """Continuous strip glazing follows the three curved and straight elevations."""
+    """The three continuous dark bands wrap both straight and curved fronts."""
     m = Mesh()
     for face in b['form']['facades']:
         if face['part'].endswith('-link'):
@@ -446,33 +446,42 @@ def experiment_center(b, z, C, detail):
         if length < 0.32:
             continue
         nx, ny = face['normal']
-        cx, cy = (a[0] + q[0]) / 2, (a[1] + q[1]) / 2
         angle = math.atan2(q[1] - a[1], q[0] - a[0])
+        bays = max(1, round(length / 2.59))
+        pitch = length / bays
+        ux, uy = math.cos(angle), math.sin(angle)
         floor = 0
         for height in face['floorHeights']:
             if floor >= face.get('minimumHeight', 0):
-                h = floor + height * 0.52
-                m.box(
-                    cx + nx * 0.08,
-                    cy + ny * 0.08,
-                    z + h,
-                    length - 0.10,
-                    0.15,
-                    height * 0.55,
-                    C['residenceGlass'],
-                    angle,
-                )
-                if detail:
-                    bays = max(1, round(length / 2.6))
-                    for j in range(bays):
-                        t = (j + 0.5) / bays
+                h = z + floor + height * 0.52
+                # Independent panels let adjacent labs use different lights.
+                # Keep the same grid in the distance model to avoid a flash
+                # across an entire wing when the near mesh streams in.
+                for j in range(bays):
+                    x = a[0] + ux * (j + 0.5) * pitch
+                    y = a[1] + uy * (j + 0.5) * pitch
+                    # Flush rectangular front sheet. The shell behind it
+                    # closes the reveals. Return strips face into the bays.
+                    w = pitch / 2 - 0.027
+                    p = [
+                        (
+                            x + nx * 0.155 + ux * w * i,
+                            y + ny * 0.155 + uy * w * i,
+                            h + height * 0.354 * k,
+                        )
+                        for i, k in [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+                    ]
+                    if nx * uy - ny * ux < 0:
+                        p.reverse()
+                    m.face(p, C['residenceGlass'])
+                    if detail:
                         m.box(
-                            a[0] + (q[0] - a[0]) * t + nx * 0.17,
-                            a[1] + (q[1] - a[1]) * t + ny * 0.17,
-                            z + h,
-                            0.055,
-                            0.08,
-                            height * 0.55,
+                            x - ux * pitch / 2 + nx * 0.089,
+                            y - uy * pitch / 2 + ny * 0.089,
+                            h,
+                            0.073,
+                            0.206,
+                            height * 0.71,
                             C['metal'],
                             angle,
                         )
@@ -481,55 +490,9 @@ def experiment_center(b, z, C, detail):
 
 
 def lecture_hall(b, z, C, detail):
-    m = Mesh()
-    ring = b['polygons'][0][0]
-    height = b['form']['height']
-    for edge in range(len(ring) - 1):
-        frame = wall_frame(ring, edge)
-        wall = Mesh()
-        length = frame[3]
-        # The south forecourt photograph shows a pale lower wall around the
-        # paired doors. The glass and its mullions continue above this bay.
-        sill = 5.9 if edge in (7, 8, 9) else 0.275
-        head = height - 0.275
-        wall.box(
-            0, -0.08, (sill + head) / 2, length, 0.16, head - sill, C['residenceGlass']
-        )
-        if edge in (7, 9):
-            wall.box(0, -0.08, sill / 2, length, 0.16, sill, C['white'])
-        if edge == 8:
-            hall_south_doors(wall, length, sill, C, detail)
-        if detail:
-            bays = max(1, round(length / 2.15))
-            for j in range(bays):
-                wall.box(
-                    ((j + 0.5) / bays - 0.5) * length,
-                    -0.17,
-                    (sill + head) / 2,
-                    0.11,
-                    0.14,
-                    head - sill,
-                    C['metal'],
-                )
-        attach(m, wall, frame, z)
-    # The contractor's design perspective shows one shallow convex cap with
-    # a thin rim. Keep the previous estimated span and overall height.
-    from roof_dome import add_roof_dome
+    from academic_hall import hall
 
-    add_roof_dome(
-        m,
-        {
-            'center': (160.5, 534.8),
-            'radius': 29.3,
-            'baseHeight': height,
-            'drumHeight': 0.22,
-            'rise': 1.68,
-        },
-        z,
-        C['paleRoof'],
-        segments=96 if detail else 48,
-    )
-    return m
+    return hall(b, z, C, detail, hall_south_doors)
 
 
 def hall_south_doors(wall, width, sill, C, detail):
@@ -1019,7 +982,6 @@ BUILDERS = {
     SPORTS_WING: sports_wing,
     LIFE: life_sciences,
     LAB: experiment_center,
-    HALL: lecture_hall,
     'way/759185166': agriculture,
     'relation/11564704': animal_science,
     'relation/11564703': forestry,
