@@ -393,6 +393,8 @@ def source(scene, look):
         for key in finishes
     )
     for key, expected in {
+        'college/materials-plaza': 'campusPavement',
+        'college/materials-bays': 'materialsGrassPaver',
         'college/library-square': 'libraryApproach',
         'huicui/dropoff': 'asphalt',
         'huicui/lakeside': 'rongjiangFlags',

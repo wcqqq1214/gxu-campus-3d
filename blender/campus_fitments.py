@@ -25,6 +25,7 @@ MAPPED_FINISHES = {
     'clinic/plinth': 'gxu-campus-hospital-stone-courses',
     'college/six-infill': 'sixthTilepale',
     'college/math-pavers': 'entryGrassPaver',
+    'college/materials-bays': 'materialsGrassPaver',
     'college/computing-pavers': 'entryGrassPaver',
     'college/yulin-pavers': 'yulinGrassGrid',
     'college/arts-porcelain': 'biIvoryTile',
@@ -409,7 +410,7 @@ def sync_fitments(scene):
         (
             'relation/11564999',
             materials,
-            '对照设计院实景及校方入口照片，景石位置、球灯、种植和车辆按现场比例估算，遮挡处的题字未推写',
+            '对照东路正面、两侧车道和设计院实景。广场石材、石球、植草砖、车位与树位按照片估算',
         ),
         (
             'way/759129515',

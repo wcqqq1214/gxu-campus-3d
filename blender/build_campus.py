@@ -1465,6 +1465,12 @@ conform_measured_edges(ground.v, ground.f, ground.face_uvs, ground.m)
 add_east_bed(ground, C['grass'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
+from materials_bedding import apply as fit_materials_bedding
+from materials_plaza import apply as fit_materials_plaza
+
+fit_materials_plaza(base)
+fit_materials_bedding(base)
+sync_tree_contacts(previous_surface)
 from tree_water_clearance import filter_water_footprint
 
 # The water mesh is final here, which the planar no-tree masks cannot see.
@@ -1543,13 +1549,13 @@ from east_lakeside import apply as fit_east_lakeside
 from rongjiang_clearance import apply as clear_rongjiang
 
 clear_rongjiang(base, C)
+fit_east_lakeside(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
         m.object(
             k + ' · 可编辑',
             GROUND,
-fit_east_lakeside(base, C)
             {
                 'layer': 'sports' if k.endswith('sports') else 'roads',
                 'northCampus': True,

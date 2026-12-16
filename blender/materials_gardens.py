@@ -9,9 +9,10 @@ import math
 import random
 
 from campus_parking import parked_car
-from court_garden import cycad, hedge, planter, shrub
+from court_garden import hedge, planter
 from court_surfaces import Frame, flush_grille, lit_surface, tree_square
 from geometry import Mesh
+from materials_paving import deck, materials_front
 
 
 def monolith(m, u, v, z):
@@ -143,7 +144,7 @@ def bays(frame, top):
     # Shorter vehicles on the taper. The north tyres are split between the
     # road-owned and the tower-owned portions of the same grass pavers.
     for w, v, a, color, hatch in [
-        (-22.83, 18.42, -0.021, 'silver', False),
+        (18.61, 11.445, math.pi + 0.014, 'silver', False),
         (-22.84, 15.935, 0.016, 'blue', True),
         (-22.875, 13.423, 0.02, 'pearl', False),
         (18.61, 8.12, math.pi - 0.014, 'ink', True),
@@ -255,17 +256,18 @@ def steps(stone, light, plants, p, z):
 def planting(frame, stone, greens, light, sample):
     trees = []
 
-    # A paired shadow over the east pavement, leaving the full central flight
-    # and the change of direction at the head of the side steps unobstructed.
+    # The mature south tree stands on the original stair apron. The younger
+    # trees are in flush grilles on the apron extension beside the road.
     def terrace(u, v):
         return sample(u, v, {'stone'})
 
-    for x, y, h in (
-        (-15.031, 17.171, 8.82),
-        (-12.657, 21.267, 9.41),
-        (13.219, 19.752, 9.65),
+    for x, y, h, surface in (
+        (12.85, 17.65, 14.60, terrace),
+        (-16.7, 38.3, 9.4, deck),
+        (-10.4, 38.85, 10.2, deck),
+        (22.25, 42, 8.5, deck),
     ):
-        seat = flush_grille(stone, x, y, terrace, 0.678)
+        seat = flush_grille(stone, x, y, surface, 0.678)
         trees.append(frame.tree(x, y, h, 0, seat))
     for u, v in ((-11.964, 12.815), (11.92, 7.326)):
         globe_fixture(stone, light, u, v, terrace(u, v))
@@ -275,37 +277,25 @@ def planting(frame, stone, greens, light, sample):
     def rooted(x, y):
         return sample(x, y, {'grass'})
 
-    for x, y, h, kind in ((-22.205, 9.272, 7.8, 1), (-15.18, 9.919, 6.93, 1)):
-        seat = tree_square(stone, x, y, rooted(x, y) + 0.141, 1.077)
-        trees.append(frame.tree(x, y, h, kind, seat))
-    for line, lime in (
-        (
-            [
-                (-24.63, 11.205),
-                (-24.5, 8.942),
-                (-23.81, 8.005),
-                (-22.661, 7.762),
-                (-20.268, 8.115),
-            ],
-            True,
-        ),
-        ([(-24.36, 11.41), (-21.112, 11.48)], False),
-        ([(-16.19, 8.189), (-14.33, 8.586), (-13.795, 9.26), (-13.712, 11.647)], True),
-    ):
-        hedge(
-            greens,
-            [(x, y, rooted(x, y) - 0.016) for x, y in line],
-            0.776,
-            0.612 if lime else 0.733,
-            lime=lime,
-        )
-    for i, (x, y) in enumerate(
-        ((-23.536, 10.269), (-20.981, 9.352), (-15.722, 11.332))
-    ):
-        cycad(greens, x, y, rooted(x, y) - 0.04, 1.167 + i * 0.071)
-    for i in range(6):
-        x = -23.6 + i * 0.386
-        shrub(greens, x, 10.947, rooted(x, 10.947), 0.342, 0.347, lime=True)
+    # A low strip at the rear, with no raised planting on the parking turn.
+    x, y = -15.18, 9.919
+    seat = tree_square(stone, x, y, rooted(x, y) + 0.141, 1.077)
+    trees.append(frame.tree(x, y, 6.93, 1, seat))
+    hedge(
+        greens,
+        [
+            (u, v, rooted(u, v) - 0.016)
+            for u, v in (
+                (-16.19, 8.189),
+                (-14.33, 8.586),
+                (-13.795, 9.26),
+                (-13.712, 11.647),
+            )
+        ],
+        0.63,
+        0.48,
+        lime=True,
+    )
     return trees
 
 
@@ -324,23 +314,11 @@ def materials(scene, b, ground):
         return top(*frame.xy(w, v), materials)
 
     yield from bays(frame, top)
+    yield from materials_front(frame)
     stone, green, lights = Mesh(), Mesh(), Mesh()
-    # The sloping bank also carries a separately modelled red footway.
-    # Check the whole plinth and a 16 cm clearance envelope, not its centre.
-    x, y = -18.886, 21.856
-    walk = scene.objects['site-west-walk-grid-1-2']
-    for i in range(-6, 7):
-        for j in range(-10, 11):
-            if math.isfinite(
-                lit_surface(walk, *frame.xy(x + i * 0.155, y + j * 0.145))
-            ):
-                raise ValueError('Monolith intrudes on the north walk')
-    monolith(stone, x, y, 2.423)
-    for i in range(6):
-        u, v = x - 0.785, y + 0.825 - i * 0.292
-        shrub(
-            green, u, v, ground(*frame.xy(u, v)) - 0.042, 0.232, 0.279, lime=i % 2 == 0
-        )
+    x, y = -18.7, 24.85
+    monolith(stone, x, y, deck(x, y))
+    stone.rotate_z(x, y, math.pi / 2)
     trees = planting(frame, stone, green, lights, sample)
     steps(stone, lights, green, spec['recessedStairEntry'], b['elevation'])
     yield (
@@ -352,7 +330,7 @@ def materials(scene, b, ground):
     )
     yield (
         'materials-planting',
-        '下层小径 · 修剪绿篱与苏铁',
+        '下层小径 · 低篱与入口盆栽',
         frame.place(green),
         'vegetation',
         {},

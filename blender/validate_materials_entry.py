@@ -50,12 +50,21 @@ def finish_name(name):
     return re.sub(r'\.\d+$', '', name).replace('entryBorderStone', 'stone')
 
 
-def trees(objects, *, upward_only=False):
+def trees(objects, *, upward_only=False, exclude=()):
     result = []
     for o in objects:
         if o.type != 'MESH':
             continue
         faces = o.data.polygons
+        if exclude:
+            ids = {
+                i
+                for i, mat in enumerate(o.data.materials)
+                if mat and finish_name(mat.name) in exclude
+            }
+            faces = [f for f in faces if f.material_index not in ids]
+            if not faces:
+                continue
         if upward_only:
             normal_matrix = o.matrix_world.to_3x3().inverted_safe().transposed()
             faces = [f for f in faces if (normal_matrix @ f.normal).z > 0.93]
@@ -339,6 +348,9 @@ def check_northeast_site(building, roads, ground, tol):
 
 def check(objects, ground, tol, roads):
     ts = trees(objects)
+    # At w=20 the projecting facade crosses both the vertical join probe
+    # and the horizontal section. Trace the actual border course there.
+    border = trees(objects, exclude=('gateStone', 'huicuiFrame'))
     rows = []
 
     def top(kind, w, d, h):
@@ -634,9 +646,11 @@ def check(objects, ground, tol, roads):
         28,
         29,
     ):
-        paving = ray(ts, point(w, -0.38, 6), -up, 15)
+        paving = ray(border if w == 20 else ts, point(w, -0.38, 6), -up, 15)
         road = ray(roads, point(w, -0.22, 12), -up, 15)
         assert paving and road, ('missing rear parking/road join', w)
+        if w == 20:
+            assert paving[3] == 'stone', ('rear border finish', w, paving)
         step = paving[1].z - road[1].z
         assert -0.04 < step < 0.12, ('rear parking/road step', w, step)
         rear_joins.append(step)
@@ -737,7 +751,9 @@ def check(objects, ground, tol, roads):
     for w in (-20, -18, 18, 20):
         top = ray(ts, point(w, -0.33, 3.8), -up, 3)
         assert top and top[3] == 'stone', ('rear border top', w, top)
-        edge = ray(ts, point(w, -0.55, top[1].z - z - 0.04), -n, 0.35)
+        edge = ray(
+            border if w == 20 else ts, point(w, -0.55, top[1].z - z - 0.04), -n, 0.35
+        )
         assert edge and edge[3] == 'stone' and abs(edge[0] - 0.25) < 0.02 + tol, (
             'rear stone edge material discontinuity',
             w,
@@ -866,7 +882,13 @@ for w in (-20, -18, -17, 17, 19, 20, 23, 25, 27):
 report['source'] = check(
     [o for o in bpy.context.scene.objects if o.get('featureId') == b['id']],
     trees(
-        [o for o in bpy.context.scene.objects if o.get('layer') in ('terrain', 'roads')]
+        [
+            o
+            for o in bpy.context.scene.objects
+            if o.get('layer') in ('terrain', 'roads')
+            # The road collection also contains parked vehicles above the pavers.
+            and o.get('GXU_Fitment') != 'college/materials-cars'
+        ]
     ),
     0.008,
     trees([bpy.data.objects['roads']]),
