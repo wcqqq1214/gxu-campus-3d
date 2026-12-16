@@ -15,22 +15,30 @@ export function closedConvexParts(
     index = geometry.index;
   if (!position || !index || index.count % 3) return [];
   const points: THREE.Vector3[] = [],
-    canonical: number[] = [],
+    canonical = new Int32Array(position.count),
     keys = new Map<string, number>();
+  const posArr =
+    position instanceof THREE.BufferAttribute && position.itemSize === 3
+      ? position.array
+      : null;
   for (let i = 0; i < position.count; i++) {
-    const p = new THREE.Vector3().fromBufferAttribute(position, i);
-    if (![p.x, p.y, p.z].every(Number.isFinite)) return [];
-    const key = `${p.x},${p.y},${p.z}`;
+    const px = posArr ? posArr[i * 3] : position.getX(i);
+    const py = posArr ? posArr[i * 3 + 1] : position.getY(i);
+    const pz = posArr ? posArr[i * 3 + 2] : position.getZ(i);
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz))
+      return [];
+    const key = `${px},${py},${pz}`;
     let id = keys.get(key);
     if (id === undefined) {
       id = points.length;
       keys.set(key, id);
-      points.push(p);
+      points.push(new THREE.Vector3(px, py, pz));
     }
-    canonical.push(id);
+    canonical[i] = id;
   }
   const count = index.count / 3,
-    parents = Array.from({ length: count }, (_, i) => i);
+    parents = new Int32Array(count);
+  for (let i = 0; i < count; i++) parents[i] = i;
   const find = (i: number): number => {
     while (parents[i] !== i) {
       parents[i] = parents[parents[i]];
@@ -38,55 +46,83 @@ export function closedConvexParts(
     }
     return i;
   };
-  const faces: number[][] = [],
-    edges = new Map<string, { face: number; sign: number }[]>();
+  const faces = new Int32Array(count * 3),
+    edges = new Map<number, { face: number; sign: number }[]>();
+  const idxArr = index.array;
+  const numPts = points.length;
   for (let i = 0; i < count; i++) {
-    const ids = [0, 1, 2].map((k) => canonical[index.getX(i * 3 + k)]);
-    faces.push(ids);
+    const f3 = i * 3;
+    const i0 = canonical[idxArr[f3]],
+      i1 = canonical[idxArr[f3 + 1]],
+      i2 = canonical[idxArr[f3 + 2]];
+    faces[f3] = i0;
+    faces[f3 + 1] = i1;
+    faces[f3 + 2] = i2;
     for (let k = 0; k < 3; k++) {
-      const a = ids[k],
-        b = ids[(k + 1) % 3],
-        key = `${Math.min(a, b)},${Math.max(a, b)}`;
-      const owners = edges.get(key) ?? [];
-      if (owners.length) parents[find(i)] = find(owners[0].face);
+      const a = faces[f3 + k],
+        b = faces[f3 + ((k + 1) % 3)],
+        lo = a < b ? a : b,
+        hi = a < b ? b : a,
+        key = lo * numPts + hi;
+      let owners = edges.get(key);
+      if (!owners) {
+        owners = [];
+        edges.set(key, owners);
+      } else {
+        parents[find(i)] = find(owners[0].face);
+      }
       owners.push({ face: i, sign: a < b ? 1 : -1 });
-      edges.set(key, owners);
     }
   }
   const groups = new Map<number, number[]>(),
     invalid = new Set<number>();
   for (let i = 0; i < count; i++) {
-    const root = find(i),
-      list = groups.get(root) ?? [];
+    const root = find(i);
+    let list = groups.get(root);
+    if (!list) {
+      list = [];
+      groups.set(root, list);
+    }
     list.push(i);
-    groups.set(root, list);
   }
   for (const owners of edges.values())
     if (owners.length !== 2 || owners[0].sign === owners[1].sign)
       invalid.add(find(owners[0].face));
   const result: ClosedPart[] = [];
+  const edgeAB = new THREE.Vector3(),
+    edgeAC = new THREE.Vector3();
   for (const [root, ids] of groups) {
     if (invalid.has(root) || ids.length < 4 || ids.length > 24) continue;
-    const vertices = [...new Set(ids.flatMap((i) => faces[i]))].map(
-      (i) => points[i],
-    );
+    const seen = new Set<number>();
+    const vertices: THREE.Vector3[] = [];
+    for (let j = 0; j < ids.length; j++) {
+      const f3 = ids[j] * 3;
+      for (let k = 0; k < 3; k++) {
+        const vid = faces[f3 + k];
+        if (!seen.has(vid)) {
+          seen.add(vid);
+          vertices.push(points[vid]);
+        }
+      }
+    }
     const bounds = new THREE.Box3().setFromPoints(vertices),
       center = bounds.getCenter(new THREE.Vector3());
     const epsilon =
       Math.max(1, bounds.getSize(new THREE.Vector3()).length()) * 1e-9;
     const planes: THREE.Plane[] = [];
     let valid = true;
-    for (const i of ids) {
-      const [a, b, c] = faces[i].map((k) => points[k]);
-      const normal = new THREE.Vector3()
-        .subVectors(b, a)
-        .cross(new THREE.Vector3().subVectors(c, a));
+    for (let j = 0; j < ids.length; j++) {
+      const f3 = ids[j] * 3;
+      const a = points[faces[f3]],
+        b = points[faces[f3 + 1]],
+        c = points[faces[f3 + 2]];
+      const normal = edgeAB.subVectors(b, a).cross(edgeAC.subVectors(c, a));
       if (normal.lengthSq() === 0) {
         valid = false;
         break;
       }
       const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(
-        normal.normalize(),
+        normal.clone().normalize(),
         a,
       );
       // Reject inward winding, nonconvex parts and zero-volume sheets. All

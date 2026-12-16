@@ -208,13 +208,37 @@ function classifyMesh(
 }
 
 function needsFloatColor(meshes: THREE.Mesh[]) {
-  for (const mesh of meshes) {
+  for (let m = 0; m < meshes.length; m++) {
+    const mesh = meshes[m];
     const material = mesh.material as THREE.MeshStandardMaterial;
     const mr = material.color.r;
     const mg = material.color.g;
     const mb = material.color.b;
     const srcColor = mesh.geometry.getAttribute('color');
     if (srcColor) {
+      if (srcColor instanceof THREE.BufferAttribute && srcColor.itemSize === 3) {
+        const arr = srcColor.array;
+        const len = srcColor.count * 3;
+        const scale = !srcColor.normalized
+          ? 1
+          : arr instanceof Uint16Array
+            ? 1 / 65535
+            : arr instanceof Uint8Array
+              ? 1 / 255
+              : 0;
+        if (scale > 0) {
+          const sr = mr * scale;
+          const sg = mg * scale;
+          const sb = mb * scale;
+          for (let i = 0; i < len; i += 3) {
+            const r = sr * arr[i];
+            const g = sg * arr[i + 1];
+            const b = sb * arr[i + 2];
+            if (r < 0 || r > 1 || g < 0 || g > 1 || b < 0 || b > 1) return true;
+          }
+          continue;
+        }
+      }
       for (let i = 0; i < srcColor.count; i++) {
         const r = mr * srcColor.getX(i);
         const g = mg * srcColor.getY(i);
@@ -244,12 +268,27 @@ function computeBatchBounds(geometry: THREE.BufferGeometry) {
   const position = geometry.getAttribute('position');
   const sphere = new THREE.Sphere();
   const center = geometry.boundingBox!.getCenter(sphere.center);
+  const cx = center.x,
+    cy = center.y,
+    cz = center.z;
   let maxRadiusSq = 0;
-  for (let i = 0; i < position.count; i++) {
-    const dx = center.x - position.getX(i);
-    const dy = center.y - position.getY(i);
-    const dz = center.z - position.getZ(i);
-    maxRadiusSq = Math.max(maxRadiusSq, dx * dx + dy * dy + dz * dz);
+  if (position instanceof THREE.BufferAttribute && position.itemSize === 3) {
+    const pos = position.array;
+    const len = position.count * 3;
+    for (let i = 0; i < len; i += 3) {
+      const dx = cx - pos[i];
+      const dy = cy - pos[i + 1];
+      const dz = cz - pos[i + 2];
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > maxRadiusSq) maxRadiusSq = d2;
+    }
+  } else {
+    for (let i = 0; i < position.count; i++) {
+      const dx = cx - position.getX(i);
+      const dy = cy - position.getY(i);
+      const dz = cz - position.getZ(i);
+      maxRadiusSq = Math.max(maxRadiusSq, dx * dx + dy * dy + dz * dz);
+    }
   }
   sphere.radius = Math.sqrt(maxRadiusSq);
   geometry.boundingSphere = sphere;
@@ -272,14 +311,16 @@ function mergeBatch(inputs: THREE.BufferGeometry[]) {
   let count = 0;
   let offset = 0;
   let wide = false;
-  for (const g of inputs) {
+  for (let k = 0; k < inputs.length; k++) {
+    const g = inputs[k];
     const index = g.index!;
     count += index.count;
     const end = offset + g.attributes.position.count;
     // Three reserves 65535. Only inspect references that could reach it.
     if (end > 65535) {
+      const idxArr = index.array;
       for (let i = index.count - 1; !wide && i >= 0; i--)
-        wide = index.getX(i) + offset >= 65535;
+        wide = idxArr[i] + offset >= 65535;
     }
     offset = end;
   }
@@ -300,8 +341,9 @@ function copyBatchIndices(
   for (let k = 0; k < inputs.length; k++) {
     const g = inputs[k];
     const index = g.index!;
-    for (let i = 0; i < index.count; i++)
-      target[write++] = index.getX(i) + offset;
+    const idxArr = index.array;
+    const idxLen = index.count;
+    for (let i = 0; i < idxLen; i++) target[write++] = idxArr[i] + offset;
     offset += g.attributes.position.count;
   }
 }
@@ -333,13 +375,36 @@ function prepareGeometry(
       if (name !== 'position' && !(hasNormal && name === 'normal'))
         geom.deleteAttribute(name);
     }
+    if (hasNormal) packUnitAttribute(geom, 'normal');
     const count = geom.getAttribute('position').count;
     const mr = material.color.r;
     const mg = material.color.g;
     const mb = material.color.b;
+    const srcArr =
+      srcColor instanceof THREE.BufferAttribute && srcColor.itemSize === 3
+        ? srcColor.array
+        : null;
+    const srcScale =
+      srcArr && srcColor!.normalized
+        ? srcArr instanceof Uint16Array
+          ? 1 / 65535
+          : srcArr instanceof Uint8Array
+            ? 1 / 255
+            : 0
+        : 1;
     if (floatColor) {
       const colors = new Float32Array(count * 3);
-      if (srcColor) {
+      if (srcArr && srcScale > 0) {
+        const sr = mr * srcScale;
+        const sg = mg * srcScale;
+        const sb = mb * srcScale;
+        const len = count * 3;
+        for (let base = 0; base < len; base += 3) {
+          colors[base] = sr * srcArr[base];
+          colors[base + 1] = sg * srcArr[base + 1];
+          colors[base + 2] = sb * srcArr[base + 2];
+        }
+      } else if (srcColor) {
         for (let i = 0; i < count; i++) {
           const base = i * 3;
           colors[base] = mr * srcColor.getX(i);
@@ -347,8 +412,8 @@ function prepareGeometry(
           colors[base + 2] = mb * srcColor.getZ(i);
         }
       } else {
-        for (let i = 0; i < count; i++) {
-          const base = i * 3;
+        const len = count * 3;
+        for (let base = 0; base < len; base += 3) {
           colors[base] = mr;
           colors[base + 1] = mg;
           colors[base + 2] = mb;
@@ -357,7 +422,17 @@ function prepareGeometry(
       geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     } else {
       const colors = new Uint16Array(count * 3);
-      if (srcColor) {
+      if (srcArr && srcScale > 0) {
+        const sr = mr * srcScale * 65535;
+        const sg = mg * srcScale * 65535;
+        const sb = mb * srcScale * 65535;
+        const len = count * 3;
+        for (let base = 0; base < len; base += 3) {
+          colors[base] = Math.round(sr * srcArr[base]);
+          colors[base + 1] = Math.round(sg * srcArr[base + 1]);
+          colors[base + 2] = Math.round(sb * srcArr[base + 2]);
+        }
+      } else if (srcColor) {
         for (let i = 0; i < count; i++) {
           const base = i * 3;
           colors[base] = Math.round(mr * srcColor.getX(i) * 65535);
@@ -368,8 +443,8 @@ function prepareGeometry(
         const qR = Math.round(mr * 65535);
         const qG = Math.round(mg * 65535);
         const qB = Math.round(mb * 65535);
-        for (let i = 0; i < count; i++) {
-          const base = i * 3;
+        const len = count * 3;
+        for (let base = 0; base < len; base += 3) {
           colors[base] = qR;
           colors[base + 1] = qG;
           colors[base + 2] = qB;
@@ -385,11 +460,8 @@ function prepareGeometry(
     const qMetal = Math.round(
       Math.min(1, Math.max(0, material.metalness)) * 255,
     );
-    for (let i = 0; i < count; i++) {
-      const base = i * 2;
-      rm[base] = qRough;
-      rm[base + 1] = qMetal;
-    }
+    const rm16 = new Uint16Array(rm.buffer);
+    rm16.fill(qRough | (qMetal << 8));
     geom.setAttribute('campusRM', new THREE.BufferAttribute(rm, 2, true));
   }
 
@@ -442,32 +514,149 @@ function copyMeshRenderProps(
   target.frustumCulled = source.frustumCulled;
 }
 
+// Cache world-space frustum planes per camera when projection/world matrices match,
+// so ~80 static BatchedMesh draws share one frustum extraction per frame.
+interface FrustumCacheEntry {
+  proj: Float32Array;
+  inv: Float32Array;
+  planes: Float32Array;
+}
+const cameraFrustumCache = new WeakMap<THREE.Camera, FrustumCacheEntry>();
+const sharedFrustum = new THREE.Frustum();
+const sharedProjMatrix = new THREE.Matrix4();
+
+function matches16(a: Float32Array, b: readonly number[] | Float32Array) {
+  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function getWorldFrustumPlanes(camera: THREE.Camera): Float32Array {
+  const projEl = camera.projectionMatrix.elements;
+  const invEl = camera.matrixWorldInverse.elements;
+  let entry = cameraFrustumCache.get(camera);
+  if (entry && matches16(entry.proj, projEl) && matches16(entry.inv, invEl)) {
+    return entry.planes;
+  }
+  if (!entry) {
+    entry = {
+      proj: new Float32Array(16),
+      inv: new Float32Array(16),
+      planes: new Float32Array(24),
+    };
+    cameraFrustumCache.set(camera, entry);
+  }
+  entry.proj.set(projEl);
+  entry.inv.set(invEl);
+  sharedProjMatrix.multiplyMatrices(
+    camera.projectionMatrix,
+    camera.matrixWorldInverse,
+  );
+  sharedFrustum.setFromProjectionMatrix(
+    sharedProjMatrix,
+    camera.coordinateSystem,
+    camera.reversedDepth,
+  );
+  for (let i = 0; i < 6; i++) {
+    const p = sharedFrustum.planes[i];
+    const o = i * 4;
+    entry.planes[o] = p.normal.x;
+    entry.planes[o + 1] = p.normal.y;
+    entry.planes[o + 2] = p.normal.z;
+    entry.planes[o + 3] = p.constant;
+  }
+  return entry.planes;
+}
+
 // The sphere of a long, thin road tile can overlap a reflection high
 // above its surface. Check the original bounds for each camera before
 // sorting what remains in Three's usual opaque, front-to-back order.
-function cullStaticBoxes(batch: THREE.BatchedMesh) {
-  const boxes = new Map<number, THREE.Box3>();
-  for (let i = 0; i < batch.instanceCount; i++) {
+function cullStaticBoxes(batch: THREE.BatchedMesh, maxDistSq = 0) {
+  const count = batch.instanceCount;
+  const boxes = new Float32Array(count * 6);
+  const startToSlot = new Map<number, number>();
+  const box = new THREE.Box3();
+  const applyDist =
+    maxDistSq > 0 ? new Uint8Array(count) : null;
+  for (let i = 0; i < count; i++) {
     const range = batch.getGeometryRangeAt(i);
-    const box = batch.getBoundingBoxAt(i, new THREE.Box3());
-    if (range && box) boxes.set(range.start, box);
+    const b = batch.getBoundingBoxAt(i, box);
+    if (range && b) {
+      const o = i * 6;
+      boxes[o] = b.min.x;
+      boxes[o + 1] = b.min.y;
+      boxes[o + 2] = b.min.z;
+      boxes[o + 3] = b.max.x;
+      boxes[o + 4] = b.max.y;
+      boxes[o + 5] = b.max.z;
+      startToSlot.set(range.start, i);
+      if (applyDist) applyDist[i] = b.max.y - b.min.y < 6 ? 1 : 0;
+    }
   }
-  const frustum = new THREE.Frustum(),
-    projection = new THREE.Matrix4();
+  const localPlanes = new Float32Array(24);
   batch.setCustomSort(function (list, camera) {
     if (!(camera instanceof THREE.ArrayCamera)) {
-      projection
-        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-        .multiply(this.matrixWorld);
-      frustum.setFromProjectionMatrix(
-        projection,
-        camera.coordinateSystem,
-        camera.reversedDepth,
-      );
+      let planes: Float32Array;
+      if (this.matrixWorld.equals(IDENTITY)) {
+        planes = getWorldFrustumPlanes(camera);
+      } else {
+        sharedProjMatrix
+          .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+          .multiply(this.matrixWorld);
+        sharedFrustum.setFromProjectionMatrix(
+          sharedProjMatrix,
+          camera.coordinateSystem,
+          camera.reversedDepth,
+        );
+        for (let i = 0; i < 6; i++) {
+          const p = sharedFrustum.planes[i];
+          const o = i * 4;
+          localPlanes[o] = p.normal.x;
+          localPlanes[o + 1] = p.normal.y;
+          localPlanes[o + 2] = p.normal.z;
+          localPlanes[o + 3] = p.constant;
+        }
+        planes = localPlanes;
+      }
+      const p0x = planes[0], p0y = planes[1], p0z = planes[2], p0w = planes[3];
+      const p1x = planes[4], p1y = planes[5], p1z = planes[6], p1w = planes[7];
+      const p2x = planes[8], p2y = planes[9], p2z = planes[10], p2w = planes[11];
+      const p3x = planes[12], p3y = planes[13], p3z = planes[14], p3w = planes[15];
+      const p4x = planes[16], p4y = planes[17], p4z = planes[18], p4w = planes[19];
+      const p5x = planes[20], p5y = planes[21], p5z = planes[22], p5w = planes[23];
+      const checkDist =
+        maxDistSq > 0 && camera instanceof THREE.PerspectiveCamera;
+      const cx = checkDist ? camera.position.x : 0;
+      const cy = checkDist ? camera.position.y : 0;
+      const cz = checkDist ? camera.position.z : 0;
+
       let kept = 0;
-      for (const row of list) {
-        const box = boxes.get(row.start);
-        if (!box || frustum.intersectsBox(box)) list[kept++] = row;
+      for (let i = 0; i < list.length; i++) {
+        const row = list[i];
+        const slot = startToSlot.get(row.start);
+        if (slot === undefined) {
+          list[kept++] = row;
+          continue;
+        }
+        const o = slot * 6;
+        const minX = boxes[o], minY = boxes[o + 1], minZ = boxes[o + 2];
+        const maxX = boxes[o + 3], maxY = boxes[o + 4], maxZ = boxes[o + 5];
+        if (
+          p0x * (p0x > 0 ? maxX : minX) + p0y * (p0y > 0 ? maxY : minY) + p0z * (p0z > 0 ? maxZ : minZ) + p0w < 0 ||
+          p1x * (p1x > 0 ? maxX : minX) + p1y * (p1y > 0 ? maxY : minY) + p1z * (p1z > 0 ? maxZ : minZ) + p1w < 0 ||
+          p2x * (p2x > 0 ? maxX : minX) + p2y * (p2y > 0 ? maxY : minY) + p2z * (p2z > 0 ? maxZ : minZ) + p2w < 0 ||
+          p3x * (p3x > 0 ? maxX : minX) + p3y * (p3y > 0 ? maxY : minY) + p3z * (p3z > 0 ? maxZ : minZ) + p3w < 0 ||
+          p4x * (p4x > 0 ? maxX : minX) + p4y * (p4y > 0 ? maxY : minY) + p4z * (p4z > 0 ? maxZ : minZ) + p4w < 0 ||
+          p5x * (p5x > 0 ? maxX : minX) + p5y * (p5y > 0 ? maxY : minY) + p5z * (p5z > 0 ? maxZ : minZ) + p5w < 0
+        ) {
+          continue;
+        }
+        if (checkDist && applyDist![slot]) {
+          const dx = cx < minX ? minX - cx : cx > maxX ? cx - maxX : 0;
+          const dy = cy < minY ? minY - cy : cy > maxY ? cy - maxY : 0;
+          const dz = cz < minZ ? minZ - cz : cz > maxZ ? cz - maxZ : 0;
+          if (dx * dx + dy * dy + dz * dz > maxDistSq) continue;
+        }
+        list[kept++] = row;
       }
       list.length = kept;
     }
@@ -520,7 +709,11 @@ export async function batchBaseCampus(
 
   for (const owner of baseRoot.children) {
     const layer = ownerLayer(owner);
-    if (!BATCHED_BASE_LAYERS.has(layer)) continue;
+    if (
+      !BATCHED_BASE_LAYERS.has(layer) &&
+      !(spatialRoads && layer === 'terrain')
+    )
+      continue;
     owner.traverse((object) => {
       const candidate = classifyMesh(
         object,
@@ -582,9 +775,29 @@ export async function batchBaseCampus(
       (bucket.kind === 'solid-pbr' || bucket.kind === 'solid-glass') &&
       Array.from(bucket.owners.values()).some((list) => needsFloatColor(list));
 
-    const split = spatialRoads && bucket.layer === 'roads';
+    const splitRoads = spatialRoads && bucket.layer === 'roads';
+    const splitTerrain = spatialRoads && bucket.layer === 'terrain';
+    const splitBuildings =
+      spatialRoads &&
+      bucket.layer === 'buildings' &&
+      bucket.kind === 'solid-pbr';
     function* parts() {
       for (const [owner, meshes] of bucket.owners) {
+        if (splitTerrain && owner.userData.campusTerrainNormals === true) {
+          sourceMeshes.push(...meshes);
+          for (const m of meshes) {
+            const tile = prepareGeometry(
+              m,
+              bucket.kind,
+              bucket.hasNormal,
+              undefined,
+              floatColor,
+            );
+            computeBatchBounds(tile);
+            yield { owner, geometry: tile };
+          }
+          continue;
+        }
         const prepared = meshes.map((m) =>
           prepareGeometry(
             m,
@@ -603,7 +816,13 @@ export async function batchBaseCampus(
         if (!merged) continue;
         computeBatchBounds(merged);
 
-        const tiles = split ? roadTiles(merged) : [merged];
+        const tiles = splitRoads
+          ? roadTiles(merged)
+          : splitBuildings &&
+              merged.index &&
+              merged.index.count >= 24000
+            ? roadTiles(merged, 120)
+            : [merged];
         if (tiles.length > 1) merged.dispose();
         sourceMeshes.push(...meshes);
         for (const tile of tiles) {
@@ -612,20 +831,23 @@ export async function batchBaseCampus(
         }
       }
     }
-    // A boundary vertex can belong to multiple road tiles. Size that
-    // buffer from the actual partitions. Stream the much larger building
-    // buckets one owner at a time, retaining the original vertex count.
-    const stages = split ? [...parts()] : undefined;
-    const capacity = stages?.length ?? bucket.owners.size;
+    // A boundary vertex can belong to multiple road/building tiles. Size that
+    // buffer from the actual partitions. Stream unsplit buckets one owner at a time.
+    const preSplit = splitRoads || splitBuildings;
+    const stages = preSplit ? [...parts()] : undefined;
+    const capacity = stages?.length ?? (splitTerrain ? bucket.count : bucket.owners.size);
     const vertices =
       stages?.reduce((n, v) => n + v.geometry.attributes.position.count, 0) ??
       bucket.vertices;
+    const indices =
+      stages?.reduce((n, v) => n + (v.geometry.index?.count ?? 0), 0) ??
+      bucket.indices;
     const firstBinding = bindings.length;
     for (const { owner, geometry: merged } of stages ?? parts()) {
       batch ??= new THREE.BatchedMesh(
         capacity,
         vertices,
-        bucket.indices,
+        indices,
         createBucketMaterial(bucket.kind, sourceMeshes[0]),
       );
       const gid = batch.addGeometry(merged);
@@ -647,7 +869,7 @@ export async function batchBaseCampus(
       // Remove capacity reserved for failed merges before computing window lights.
       batch.setGeometrySize(
         vertices - batch.unusedVertexCount,
-        bucket.indices - batch.unusedIndexCount,
+        indices - batch.unusedIndexCount,
       );
     }
 
@@ -1013,7 +1235,14 @@ export async function batchCampusFitments(
       }
       batch.computeBoundingBox();
       batch.computeBoundingSphere();
-      cullStaticBoxes(batch);
+      const matName = first.material.name;
+      const fitmentRangeSq =
+        matName === 'campusVehicle'
+          ? 550 * 550
+          : matName === 'campusHedge' || matName === 'campusGardenLamp'
+            ? 700 * 700
+            : 0;
+      cullStaticBoxes(batch, fitmentRangeSq);
     } catch (error) {
       // Not yet attached. The load handler releases the original meshes.
       batch.dispose();

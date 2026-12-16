@@ -21,7 +21,7 @@ export function createModelLoader() {
     decoder.setWorkerLimit(
       window.innerWidth < 760
         ? 2
-        : Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 2) - 1)),
+        : Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 2) - 1)),
     );
     // Fetch the decoder while the base model is still downloading. Model loads
     // still await this request; observing it here only avoids an unhandled

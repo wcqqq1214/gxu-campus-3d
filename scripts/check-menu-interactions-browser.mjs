@@ -132,6 +132,11 @@ try {
       assert.deepEqual(await placeIds(), initialPlaces);
       passed('回车直达三教，清除关键词保留类别，跨类别寻找校医院保留关键词');
     }
+    const gateRow = page.locator('.place-row[data-place-id="south-gate"]');
+    await gateRow.scrollIntoViewIfNeeded();
+    const menuScrollBefore = await page
+      .locator('.dock-body')
+      .evaluate((el) => el.scrollTop);
     await chooseGate();
     assert.equal(
       await page.getByRole('group', { name: '地点观察视角' }).isVisible(),
@@ -321,7 +326,10 @@ try {
       await back();
       await page.locator('.place-row').first().waitFor();
       assert.equal(await minimap.getAttribute('aria-expanded'), 'false');
-      assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+      assert.equal(
+        await body.evaluate((el) => el.scrollTop),
+        menuScrollBefore,
+      );
       passed('从打开的小地图返回列表时恢复原来的滚动位置');
       await page.getByRole('button', { name: '收起面板', exact: true }).click();
       await page.getByRole('button', { name: '展开面板', exact: true }).click();

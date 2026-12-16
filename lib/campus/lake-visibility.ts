@@ -9,6 +9,7 @@ import {
   InstancedMesh,
   BatchedMesh,
   SkinnedMesh,
+  BufferAttribute,
   type BufferGeometry,
   type PerspectiveCamera,
   type Object3D,
@@ -39,29 +40,43 @@ function wallPanels(geometry: BufferGeometry) {
   const indexBuffer = geometry.index,
     positions = geometry.getAttribute('position');
   if (!positions || !indexBuffer) return out;
+  const idxArr = indexBuffer.array;
+  const idxCount = indexBuffer.count;
+  const posArr =
+    positions instanceof BufferAttribute && positions.itemSize === 3
+      ? positions.array
+      : null;
+  const vertCount = positions.count;
   // Record which end of the diagonal belongs to the horizontal
   // edge. The complementary triangle has that edge at the other end.
   const pending = new Map<number, number>();
-  for (let i = 0; i < indexBuffer.count; i += 3) {
-    const a = indexBuffer.getX(i),
-      b = indexBuffer.getX(i + 1),
-      c = indexBuffer.getX(i + 2);
-    if (positions.getY(a) === positions.getY(b)) pair(a, b, c);
-    else if (positions.getY(b) === positions.getY(c)) pair(b, c, a);
-    else if (positions.getY(c) === positions.getY(a)) pair(c, a, b);
+  for (let i = 0; i < idxCount; i += 3) {
+    const a = idxArr[i],
+      b = idxArr[i + 1],
+      c = idxArr[i + 2];
+    const ya = posArr ? posArr[a * 3 + 1] : positions.getY(a);
+    const yb = posArr ? posArr[b * 3 + 1] : positions.getY(b);
+    const yc = posArr ? posArr[c * 3 + 1] : positions.getY(c);
+    if (ya === yb) pair(a, b, c, ya, yc);
+    else if (yb === yc) pair(b, c, a, yb, ya);
+    else if (yc === ya) pair(c, a, b, yc, yb);
   }
-  function pair(a: number, b: number, c: number) {
-    const y = positions.getY(a),
-      h = positions.getY(c);
+  function pair(a: number, b: number, c: number, y: number, h: number) {
     if (Math.abs(y - h) < 2.5) return;
-    const x = positions.getX(c),
-      z = positions.getZ(c);
-    if (positions.getX(a) === x && positions.getZ(a) === z) a = b;
-    else if (positions.getX(b) !== x || positions.getZ(b) !== z) return;
-    const dx = positions.getX(a) - x,
-      dz = positions.getZ(a) - z;
+    const x = posArr ? posArr[c * 3] : positions.getX(c),
+      z = posArr ? posArr[c * 3 + 2] : positions.getZ(c);
+    const ax0 = posArr ? posArr[a * 3] : positions.getX(a),
+      az0 = posArr ? posArr[a * 3 + 2] : positions.getZ(a);
+    if (ax0 === x && az0 === z) a = b;
+    else {
+      const bx0 = posArr ? posArr[b * 3] : positions.getX(b),
+        bz0 = posArr ? posArr[b * 3 + 2] : positions.getZ(b);
+      if (bx0 !== x || bz0 !== z) return;
+    }
+    const dx = (posArr ? posArr[a * 3] : positions.getX(a)) - x,
+      dz = (posArr ? posArr[a * 3 + 2] : positions.getZ(a)) - z;
     if (dx * dx + dz * dz < 36) return;
-    const key = Math.min(a, c) * positions.count + Math.max(a, c);
+    const key = (a < c ? a : c) * vertCount + (a > c ? a : c);
     if (pending.get(key) !== c) {
       pending.set(key, a);
       return;
@@ -194,6 +209,11 @@ function visiblePanels(
   return candidates;
 }
 
+export interface WaterCell {
+  box: Box3;
+  faces: { box: Box3; triangle: Triangle }[];
+}
+
 // Keep every water fragment that could sample the mirror, even on
 // sloping shoreline triangles that cannot define the reflection plane.
 export function fitLakeReflection(
@@ -202,7 +222,7 @@ export function fitLakeReflection(
   root: Object3D | undefined,
   camera: PerspectiveCamera,
   frustum: Frustum,
-  water: { box: Box3; triangle: Triangle }[],
+  water: WaterCell[] | { box: Box3; triangle: Triangle }[],
   level: number,
 ) {
   const candidates = visiblePanels(root, camera, frustum);
@@ -217,16 +237,19 @@ export function fitLakeReflection(
   let points: Vector3[] = [],
     clipped: Vector3[] = [];
   const intersections: Vector3[] = [];
-  for (const {
+  function testFace({
     box,
     triangle: { a, b, c },
-  } of water) {
+  }: {
+    box: Box3;
+    triangle: Triangle;
+  }) {
     if (
       box.max.y < level - 0.13 ||
       box.min.y > level + 0.13 ||
       !frustum.intersectsBox(box)
     )
-      continue;
+      return;
     let used = 0;
     points.length = 0;
     points.push(a, b, c);
@@ -253,7 +276,7 @@ export function fitLakeReflection(
       !points.length ||
       candidates.some((panel) => behind(panel, camera.position, points))
     )
-      continue;
+      return;
     for (const q of points) {
       ndc.copy(q).project(camera);
       const x = w * (0.5 + 0.5 * ndc.x),
@@ -262,6 +285,22 @@ export function fitLakeReflection(
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
+    }
+  }
+  for (let i = 0; i < water.length; i++) {
+    const entry = water[i];
+    if ('faces' in entry) {
+      const box = entry.box;
+      if (
+        box.max.y < level - 0.13 ||
+        box.min.y > level + 0.13 ||
+        !frustum.intersectsBox(box)
+      )
+        continue;
+      const faces = entry.faces;
+      for (let j = 0; j < faces.length; j++) testFace(faces[j]);
+    } else {
+      testFace(entry);
     }
   }
   if (minX > maxX || minY > maxY) return false;

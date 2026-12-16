@@ -236,7 +236,7 @@ export function createScene(
       scene,
       camera,
       layers.water && (qualityControl.quality === 'fine' || lake.settled),
-      (mirror) => trees.prepare(camera, lighting.casterFrustum(), mirror),
+      (mirror) => trees.prepare(camera, lighting.casterFrustum(), mirror, profile.level),
     );
     if (!effects.render()) renderer.render(scene, camera);
   }

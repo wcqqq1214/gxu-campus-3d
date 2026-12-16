@@ -51,17 +51,19 @@ export const CampusMinimap = memo(function CampusMinimap({
     const body = map?.parentElement;
     if (!open || !map || !body) return;
     const scrollRange = () => body.scrollHeight - body.clientHeight;
+    body.scrollTop = body.scrollHeight;
     let end = scrollRange();
     let atEnd = true;
     const follow = () => {
-      end = scrollRange();
+      const nextEnd = scrollRange();
+      if (atEnd && body.scrollTop < Math.min(end, nextEnd) - 1) atEnd = false;
+      end = nextEnd;
       if (atEnd) body.scrollTop = body.scrollHeight;
     };
     const track = () => {
       // Layout may dispatch a scroll before its resize observer runs.
       if (end === scrollRange()) atEnd = body.scrollTop >= end - 1;
     };
-    follow();
     const resize = new ResizeObserver(follow);
     resize.observe(body);
     resize.observe(map);

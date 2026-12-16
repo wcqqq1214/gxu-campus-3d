@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { branchDetail } from './crown-detail.ts';
+import { distantCrown } from './garden-geometry.ts';
 import { sprayMaterial } from './sprays.ts';
 import { shapeCrown, styleCanopy, canopyDepth } from './foliage.ts';
 import { asset, type ModelManifest } from './boot.ts';
@@ -23,6 +24,20 @@ const mainCrowns = 1,
   waterCrowns = 2;
 const sectorBounds = new WeakMap<THREE.InstancedMesh, THREE.Sphere[]>();
 type InView = (sphere: THREE.Sphere) => boolean;
+
+function frustumContainsSphere(frustum: THREE.Frustum, sphere: THREE.Sphere) {
+  const planes = frustum.planes;
+  const x = sphere.center.x,
+    y = sphere.center.y,
+    z = sphere.center.z,
+    r = sphere.radius;
+  for (let i = 0; i < 6; i++) {
+    const n = planes[i].normal;
+    if (n.x * x + n.y * y + n.z * z + planes[i].constant < r) return false;
+  }
+  return true;
+}
+
 function visibleBatch(
   sectors: THREE.InstancedMesh[],
   geometry = sectors[0].geometry,
@@ -66,25 +81,70 @@ function visibleBatch(
         return sector.geometry.boundingSphere!.clone().applyMatrix4(matrix);
       });
     sectorBounds.set(sector, bounds);
-    return { sector, bounds };
+    return {
+      sector,
+      bounds,
+      srcMat: sector.instanceMatrix.array as Float32Array,
+      srcCol: sector.instanceColor!.array as Float32Array,
+    };
   });
-  const attributes = [mesh.instanceMatrix, colors];
+  const dstMat = mesh.instanceMatrix.array as Float32Array;
+  const dstCol = colors.array as Float32Array;
   const slots: THREE.Sphere[] = [];
-  function update(inView: InView, eye?: THREE.Vector3) {
+  function update(
+    inView: InView,
+    eye?: THREE.Vector3,
+    frustum?: THREE.Frustum,
+    minDistSq = 0,
+    maxDistSq = Infinity,
+  ) {
     let count = 0;
-    let changed = false;
-    for (const { sector, bounds } of sources) {
+    let firstChanged = -1;
+    const checkRange = minDistSq > 0 || maxDistSq < Infinity;
+    const ex = eye ? eye.x : 0;
+    const ey = eye ? eye.y : 0;
+    const ez = eye ? eye.z : 0;
+    for (let s = 0; s < sources.length; s++) {
+      const { sector, bounds, srcMat, srcCol } = sources[s];
       if (!sector.visible) continue;
-      if (!inView(sector.boundingSphere!)) continue;
-      for (let i = 0; i < sector.count; i++) {
+      const sectorSphere = sector.boundingSphere!;
+      if (!inView(sectorSphere)) continue;
+      if (checkRange && maxDistSq < Infinity) {
+        const dx = sectorSphere.center.x - ex;
+        const dy = sectorSphere.center.y - ey;
+        const dz = sectorSphere.center.z - ez;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist - sectorSphere.radius > Math.sqrt(maxDistSq)) continue;
+      }
+      const fullyInside =
+        frustum !== undefined && frustumContainsSphere(frustum, sectorSphere);
+      const sectorCount = sector.count;
+      for (let i = 0; i < sectorCount; i++) {
         const bound = bounds[i];
-        if (eye && eye.distanceToSquared(bound.center) > 112 ** 2) continue;
-        if (!inView(bound)) continue;
+        if (eye || checkRange) {
+          const dx = ex - bound.center.x;
+          const dy = ey - bound.center.y;
+          const dz = ez - bound.center.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (!checkRange && d2 > 112 * 112) continue;
+          if (
+            checkRange &&
+            ((minDistSq > 0 && d2 <= minDistSq) || d2 > maxDistSq)
+          )
+            continue;
+        }
+        if (!fullyInside && !inView(bound)) continue;
         if (slots[count] !== bound) {
-          mesh.instanceMatrix.copyAt(count, sector.instanceMatrix, i);
-          colors.copyAt(count, sector.instanceColor!, i);
+          const i16 = i * 16;
+          const c16 = count * 16;
+          dstMat.set(srcMat.subarray(i16, i16 + 16), c16);
+          const i3 = i * 3;
+          const c3 = count * 3;
+          dstCol[c3] = srcCol[i3];
+          dstCol[c3 + 1] = srcCol[i3 + 1];
+          dstCol[c3 + 2] = srcCol[i3 + 2];
           slots[count] = bound;
-          changed = true;
+          if (firstChanged < 0) firstChanged = count;
         }
         count++;
       }
@@ -92,12 +152,16 @@ function visibleBatch(
     mesh.visible = count > 0;
     casterCount = count;
     mesh.count = castersOnly ? 0 : count;
-    if (!changed) return;
-    for (const attribute of attributes) {
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, count * attribute.itemSize);
-      attribute.needsUpdate = true;
-    }
+    if (firstChanged < 0) return;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(
+      firstChanged * 16,
+      (count - firstChanged) * 16,
+    );
+    mesh.instanceMatrix.needsUpdate = true;
+    colors.clearUpdateRanges();
+    colors.addUpdateRange(firstChanged * 3, (count - firstChanged) * 3);
+    colors.needsUpdate = true;
   }
   return { mesh, update };
 }
@@ -136,7 +200,11 @@ export function createSceneTrees({
 }) {
   let root: THREE.Group | null = null;
   const layer = new THREE.Group();
-  const batches: ReturnType<typeof visibleBatch>[][] = [[], []];
+  const batches: {
+    batch: ReturnType<typeof visibleBatch>;
+    typ: number;
+    distant?: ReturnType<typeof visibleBatch>;
+  }[][] = [[], []];
   const visible = new THREE.Group();
   visible.name = 'vegetation-visible';
   visible.userData.layer = 'vegetation';
@@ -332,7 +400,23 @@ export function createSceneTrees({
           batch.mesh.name = 'canopy-' + name;
           shade.mesh.name = 'caster-' + name;
           visible.add(batch.mesh, shade.mesh, reflectedBatch.mesh);
-          batches[near ? 1 : 0].push(batch, shade, reflectedBatch);
+          let distant: ReturnType<typeof visibleBatch> | undefined;
+          if (!near && typ < 2) {
+            distant = visibleBatch(
+              sources,
+              distantCrown(typ === 1),
+              material,
+              false,
+            );
+            distant.mesh.layers.set(mainCrowns);
+            distant.mesh.name = 'distant-' + name;
+            visible.add(distant.mesh);
+          }
+          batches[near ? 1 : 0].push(
+            { batch, typ, distant },
+            { batch: shade, typ },
+            { batch: reflectedBatch, typ },
+          );
         }
       }
       freezeStaticTransforms(layer);
@@ -383,6 +467,7 @@ export function createSceneTrees({
       camera: THREE.PerspectiveCamera,
       casters?: THREE.Frustum,
       mirror?: THREE.PerspectiveCamera,
+      level = 0,
     ) {
       if (!root || !layer.visible) return;
       camera.updateMatrixWorld();
@@ -404,17 +489,35 @@ export function createSceneTrees({
           ),
         );
       }
+      const canopyRangeSq = [705, 480, 315][level] ** 2;
       for (const lod of batches)
-        for (const batch of lod) {
+        for (const { batch, distant } of lod) {
           if (batch.mesh.layers.isEnabled(waterCrowns)) {
-            if (mirror && mirror !== camera) batch.update(reflected);
+            if (mirror && mirror !== camera)
+              batch.update(reflected, undefined, reflection);
             else batch.mesh.visible = false;
-          } else if (!batch.mesh.castShadow) batch.update(inView);
-          else if (casters)
-            batch.update((sphere) => casters.intersectsSphere(sphere));
+          } else if (!batch.mesh.castShadow) {
+            if (distant) {
+              batch.update(inView, camera.position, frustum, 0, canopyRangeSq);
+              distant.update(
+                inView,
+                camera.position,
+                frustum,
+                canopyRangeSq,
+                Infinity,
+              );
+            } else {
+              batch.update(inView, undefined, frustum);
+            }
+          } else if (casters)
+            batch.update(
+              (sphere) => casters.intersectsSphere(sphere),
+              undefined,
+              casters,
+            );
           else batch.mesh.visible = false;
         }
-      for (const batch of details) batch.update(inView, camera.position);
+      for (const batch of details) batch.update(inView, camera.position, frustum);
     },
     /** Quality changes: instance density and whether near trees stay resident. */
     configure(density: number, near: boolean) {
@@ -422,7 +525,7 @@ export function createSceneTrees({
         const retired = new THREE.Group();
         for (const child of root.children.slice())
           if (child.userData.lod === 1) retired.add(child);
-        for (const batch of batches[1]) retired.add(batch.mesh);
+        for (const entry of batches[1]) retired.add(entry.batch.mesh);
         batches[1].length = 0;
         details.length = 0;
         retired.add(...twigs.children.slice());

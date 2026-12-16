@@ -174,13 +174,14 @@ export function createPalette(buildings: Building[]) {
       root.updateMatrixWorld(true);
       const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
       const point = new Vector3();
+      const isChunkKey = key.startsWith('chunk-');
       root.traverse((object) => {
         if (
           !(object instanceof Mesh) ||
           !(object.material instanceof MeshStandardMaterial)
         )
           return;
-        let ordinary = key.startsWith('chunk-');
+        let ordinary = isChunkKey;
         for (let node: Object3D | null = object; node; node = node.parent) {
           if (node.userData.landmark || node.name.startsWith('landmark-'))
             return;
@@ -190,14 +191,55 @@ export function createPalette(buildings: Building[]) {
         const roof = material.name === 'paleRoof';
         if (!ordinary || (!roof && !WALL_MATERIALS.has(material.name))) return;
         const positions = object.geometry.getAttribute('position');
-        const colors = new Float32Array(positions.count * 3);
-        const roofPoints = roof ? new Float32Array(positions.count * 2) : null;
-        for (let i = 0; i < positions.count; i++) {
-          point
-            .fromBufferAttribute(positions, i)
-            .applyMatrix4(object.matrixWorld);
-          const x = point.x,
+        const count = positions.count;
+        const colors = new Float32Array(count * 3);
+        const roofPoints = roof ? new Float32Array(count * 2) : null;
+        const e = object.matrixWorld.elements;
+        const isIdentity =
+          e[0] === 1 &&
+          e[1] === 0 &&
+          e[2] === 0 &&
+          e[3] === 0 &&
+          e[4] === 0 &&
+          e[5] === 1 &&
+          e[6] === 0 &&
+          e[7] === 0 &&
+          e[8] === 0 &&
+          e[9] === 0 &&
+          e[10] === 1 &&
+          e[11] === 0 &&
+          e[12] === 0 &&
+          e[13] === 0 &&
+          e[14] === 0 &&
+          e[15] === 1;
+        const posArr =
+          positions instanceof BufferAttribute && positions.itemSize === 3
+            ? (positions.array as Float32Array)
+            : null;
+        for (let i = 0; i < count; i++) {
+          let x: number, py: number, y: number;
+          if (posArr) {
+            const p3 = i * 3;
+            const lx = posArr[p3];
+            const ly = posArr[p3 + 1];
+            const lz = posArr[p3 + 2];
+            if (isIdentity) {
+              x = lx;
+              py = ly;
+              y = -lz;
+            } else {
+              x = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+              py = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+              y = -(e[2] * lx + e[6] * ly + e[10] * lz + e[14]);
+            }
+          } else {
+            point
+              .fromBufferAttribute(positions, i)
+              .applyMatrix4(object.matrixWorld);
+            x = point.x;
+            py = point.y;
             y = -point.z;
+          }
           const candidates =
             cells.get(cellKey(Math.floor(x / 64), Math.floor(y / 64))) ?? [];
           let building: BuildingTint | undefined;
@@ -229,7 +271,7 @@ export function createPalette(buildings: Building[]) {
               // metres above each foundation, including on sloping streets.
               const lower = Math.max(
                 0,
-                1 - Math.max(0, point.y - building.elevation) / 7,
+                1 - Math.max(0, py - building.elevation) / 7,
               );
               colors[base] = building.wallR * (1 - 0.31 * lower);
               colors[base + 1] = building.wallG * (1 - 0.26 * lower);

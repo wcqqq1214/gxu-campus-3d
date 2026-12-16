@@ -1,4 +1,4 @@
-import { fitLakeReflection } from './lake-visibility.ts';
+import { fitLakeReflection, type WaterCell } from './lake-visibility.ts';
 import * as THREE from 'three';
 import { jinghuLotus } from './lotus.ts';
 import { shoreMask } from './shore.ts';
@@ -52,6 +52,8 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
   let margin: ReturnType<typeof shoreMask> | undefined;
   const lakes: { triangle: THREE.Triangle; box: THREE.Box3 }[] = [];
   const water: typeof lakes = [];
+  const lakeCells: WaterCell[] = [];
+  const waterCells: WaterCell[] = [];
   const materials = new Set<THREE.MeshStandardMaterial>();
   const point = new THREE.Vector3();
   const frustum = new THREE.Frustum();
@@ -124,6 +126,27 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
     material.customProgramCacheKey = () => 'campus-lake-v2';
     material.needsUpdate = true;
   }
+  function bucketFaces(
+    faces: { triangle: THREE.Triangle; box: THREE.Box3 }[],
+    out: WaterCell[],
+  ) {
+    out.length = 0;
+    const buckets = new Map<string, WaterCell>();
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i];
+      const cx = Math.floor((f.box.min.x + f.box.max.x) / 128);
+      const cz = Math.floor((f.box.min.z + f.box.max.z) / 128);
+      const key = `${cx},${cz}`;
+      let cell = buckets.get(key);
+      if (!cell) {
+        cell = { box: new THREE.Box3(), faces: [] };
+        buckets.set(key, cell);
+        out.push(cell);
+      }
+      cell.box.union(f.box);
+      cell.faces.push(f);
+    }
+  }
   function attach(root: THREE.Object3D) {
     root.traverse((o) => {
       if (
@@ -157,6 +180,8 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
       }
     });
     if (lakes.length) margin = shoreMask(lakes);
+    bucketFaces(lakes, lakeCells);
+    bucketFaces(water, waterCells);
   }
   // Oblique campus views still show a substantial stretch of shoreline.
   // A distant overview should never pay for another campus render.
@@ -174,27 +199,38 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
     // All lakes share one mesh, but each may have a different elevation.
     // Reflect only the nearest visible level and fade out at aerial distances.
     let distance = range;
-    for (const { box, triangle } of lakes) {
+    for (let c = 0; c < lakeCells.length; c++) {
+      const cell = lakeCells[c];
       if (
-        camera.position.y <= box.max.y ||
-        box.distanceToPoint(camera.position) >= distance ||
-        !frustum.intersectsBox(box)
+        camera.position.y <= cell.box.min.y ||
+        cell.box.distanceToPoint(camera.position) >= distance ||
+        !frustum.intersectsBox(cell.box)
       )
         continue;
-      if (
-        frustum.planes.some(
-          (plane) =>
-            plane.distanceToPoint(triangle.a) < 0 &&
-            plane.distanceToPoint(triangle.b) < 0 &&
-            plane.distanceToPoint(triangle.c) < 0,
+      const faces = cell.faces;
+      for (let f = 0; f < faces.length; f++) {
+        const { box, triangle } = faces[f];
+        if (
+          camera.position.y <= box.max.y ||
+          box.distanceToPoint(camera.position) >= distance ||
+          !frustum.intersectsBox(box)
         )
-      )
-        continue;
-      triangle.closestPointToPoint(camera.position, point);
-      const d = point.distanceTo(camera.position);
-      if (d < distance) {
-        level.value = point.y;
-        distance = d;
+          continue;
+        if (
+          frustum.planes.some(
+            (plane) =>
+              plane.distanceToPoint(triangle.a) < 0 &&
+              plane.distanceToPoint(triangle.b) < 0 &&
+              plane.distanceToPoint(triangle.c) < 0,
+          )
+        )
+          continue;
+        triangle.closestPointToPoint(camera.position, point);
+        const d = point.distanceTo(camera.position);
+        if (d < distance) {
+          level.value = point.y;
+          distance = d;
+        }
       }
     }
     return distance < range ? distance : undefined;
@@ -210,7 +246,7 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
         detailRoot,
         camera,
         frustum,
-        water,
+        waterCells,
         level.value,
       )
     )

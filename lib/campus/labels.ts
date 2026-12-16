@@ -111,8 +111,14 @@ export function labelOcclusion(buildings: Building[]) {
     const dx = to.x - from.x,
       dy = to.y - from.y,
       dn = from.z - to.z;
+    const minX = Math.min(from.x, to.x),
+      maxX = Math.max(from.x, to.x);
+    const minN = Math.min(-from.z, -to.z),
+      maxN = Math.max(-from.z, -to.z);
     for (const w of walls) {
       if (w.top <= low) break;
+      if (w.right < minX || w.left > maxX || w.north < minN || w.south > maxN)
+        continue;
       const floor = w.b.elevation;
       if (floor >= high || w.b.landmark === place.id || w.b.id === host)
         continue;

@@ -14,15 +14,18 @@ export function packUnitAttribute(
   )
     return;
   const source = attr.array;
+  const len = source.length;
   const signed = key === 'normal';
   const limit = signed ? 32767 : 65535;
+  const minVal = signed ? -1 : 0;
   const packed = signed
-    ? new THREE.Int16BufferAttribute(source.length, attr.itemSize, true)
-    : new THREE.Uint16BufferAttribute(source.length, attr.itemSize, true);
-  for (let i = 0; i < source.length; i++) {
+    ? new THREE.Int16BufferAttribute(len, attr.itemSize, true)
+    : new THREE.Uint16BufferAttribute(len, attr.itemSize, true);
+  const dst = packed.array;
+  for (let i = 0; i < len; i++) {
     const value = source[i];
-    if (!(value >= (signed ? -1 : 0) && value <= 1)) return;
-    packed.array[i] = Math.round(value * limit);
+    if (!(value >= minVal && value <= 1)) return;
+    dst[i] = Math.round(value * limit);
   }
   geometry.setAttribute(key, packed);
 }
@@ -35,7 +38,8 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     if (!(object instanceof THREE.Mesh)) return;
     let owner: THREE.Object3D | null = object;
     while (owner && !owner.userData.layer) owner = owner.parent;
-    if (!['terrain', 'roads'].includes(owner?.userData.layer)) return;
+    const layer = owner?.userData.layer;
+    if (layer !== 'terrain' && layer !== 'roads') return;
     const geometry = object.geometry;
     const material = object.material;
     if (
@@ -55,38 +59,69 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     const positions = geometry.getAttribute('position');
     const index = geometry.getIndex();
     if (!positions || !index || index.count % 3) return;
-    if (
-      owner?.userData.layer === 'terrain' &&
-      owner.userData.campusTerrainNormals === true
-    )
+    if (layer === 'terrain' && owner!.userData.campusTerrainNormals === true)
       packUnitAttribute(geometry, 'normal');
     const indices = index.array;
+    const indexCount = index.count;
     let collapsed: Uint8Array | undefined;
     let dropped = 0;
     let maxIndex = 0;
-    for (let i = 0; i < index.count; i += 3) {
-      const a = indices[i],
-        b = indices[i + 1],
-        c = indices[i + 2];
-      const x = positions.getX(a),
-        z = positions.getZ(a);
-      const ux = positions.getX(b) - x;
-      const uz = positions.getZ(b) - z;
-      const vx = positions.getX(c) - x;
-      const vz = positions.getZ(c) - z;
-      // A nonzero XZ projection rules out collapse without reading heights.
-      if (uz * vx - ux * vz === 0) {
-        const y = positions.getY(a);
-        const uy = positions.getY(b) - y;
-        const vy = positions.getY(c) - y;
-        if (uy * vz - uz * vy === 0 && ux * vy - uy * vx === 0) {
-          collapsed ??= new Uint8Array(index.count / 3);
-          collapsed[i / 3] = 1;
-          dropped++;
-          continue;
+    if (positions instanceof THREE.BufferAttribute && positions.itemSize === 3) {
+      const pos = positions.array;
+      for (let i = 0; i < indexCount; i += 3) {
+        const a = indices[i],
+          b = indices[i + 1],
+          c = indices[i + 2];
+        const a3 = a * 3,
+          b3 = b * 3,
+          c3 = c * 3;
+        const x = pos[a3],
+          z = pos[a3 + 2];
+        const ux = pos[b3] - x;
+        const uz = pos[b3 + 2] - z;
+        const vx = pos[c3] - x;
+        const vz = pos[c3 + 2] - z;
+        // A nonzero XZ projection rules out collapse without reading heights.
+        if (uz * vx - ux * vz === 0) {
+          const y = pos[a3 + 1];
+          const uy = pos[b3 + 1] - y;
+          const vy = pos[c3 + 1] - y;
+          if (uy * vz - uz * vy === 0 && ux * vy - uy * vx === 0) {
+            collapsed ??= new Uint8Array(indexCount / 3);
+            collapsed[i / 3] = 1;
+            dropped++;
+            continue;
+          }
         }
+        if (a > maxIndex) maxIndex = a;
+        if (b > maxIndex) maxIndex = b;
+        if (c > maxIndex) maxIndex = c;
       }
-      maxIndex = Math.max(maxIndex, a, b, c);
+    } else {
+      for (let i = 0; i < indexCount; i += 3) {
+        const a = indices[i],
+          b = indices[i + 1],
+          c = indices[i + 2];
+        const x = positions.getX(a),
+          z = positions.getZ(a);
+        const ux = positions.getX(b) - x;
+        const uz = positions.getZ(b) - z;
+        const vx = positions.getX(c) - x;
+        const vz = positions.getZ(c) - z;
+        // A nonzero XZ projection rules out collapse without reading heights.
+        if (uz * vx - ux * vz === 0) {
+          const y = positions.getY(a);
+          const uy = positions.getY(b) - y;
+          const vy = positions.getY(c) - y;
+          if (uy * vz - uz * vy === 0 && ux * vy - uy * vx === 0) {
+            collapsed ??= new Uint8Array(indexCount / 3);
+            collapsed[i / 3] = 1;
+            dropped++;
+            continue;
+          }
+        }
+        maxIndex = Math.max(maxIndex, a, b, c);
+      }
     }
     if (!collapsed) {
       if (indices instanceof Uint32Array && maxIndex < 65535)
@@ -95,7 +130,7 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
     }
     // Match Three's fixed primitive restart reservation for index 65535.
     const IndexArray = maxIndex >= 65535 ? Uint32Array : Uint16Array;
-    const retained = new IndexArray(index.count - dropped * 3);
+    const retained = new IndexArray(indexCount - dropped * 3);
     let write = 0;
     for (let face = 0; face < collapsed.length; face++) {
       if (collapsed[face]) continue;

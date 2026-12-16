@@ -350,7 +350,7 @@ function CampusMap() {
   }, []);
   const keyboardOpen = useVisualViewport(host);
   useSceneFrame({ ready, collapsed, framingRequest, host, dock, controller });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingFocus.current || collapsed) return;
     const destination = pendingFocus.current;
     pendingFocus.current = null;
@@ -392,6 +392,8 @@ function CampusMap() {
   }
   const choose = useCallback(
     (id: string) => {
+      const body = dock.current?.querySelector<HTMLElement>('.dock-body');
+      if (body) menuScroll.current = body.scrollTop;
       setTour(false);
       controller.current?.focus(id);
     },
@@ -529,7 +531,11 @@ function CampusMap() {
           className="dock-body"
           hidden={collapsed}
           onScroll={(event) => {
-            if (panelMode === 'menu' && tab === 'explore')
+            if (
+              panelMode === 'menu' &&
+              tab === 'explore' &&
+              !pendingFocus.current
+            )
               menuScroll.current = event.currentTarget.scrollTop;
           }}
         >

@@ -57,14 +57,19 @@ export function windowLights(
   }
   const index = geometry.index;
   const indexCount = index?.count ?? count;
+  const idxArr = index?.array;
   for (let i = 0; i < indexCount; i += 3) {
-    const a = index ? index.getX(i) : i;
+    const a = idxArr ? idxArr[i] : i;
     const ra = find(a);
-    for (let k = 1; k < 3; k++) {
-      const v = index ? index.getX(i + k) : i + k;
-      parent[find(v)] = ra;
-    }
+    const v1 = idxArr ? idxArr[i + 1] : i + 1;
+    const v2 = idxArr ? idxArr[i + 2] : i + 2;
+    parent[find(v1)] = ra;
+    parent[find(v2)] = ra;
   }
+  const posArr =
+    position instanceof BufferAttribute && position.itemSize === 3
+      ? position.array
+      : null;
   // Separate triangles without an index can still share corners in the same pane.
   let cap = 16;
   while (cap < count * 2) cap <<= 1;
@@ -74,9 +79,15 @@ export function windowLights(
   const tableQz = new Int32Array(cap);
   const tableFirst = new Int32Array(cap).fill(-1);
   for (let i = 0; i < count; i++) {
-    const qx = Math.round(position.getX(i) * 1000) | 0;
-    const qy = Math.round(position.getY(i) * 1000) | 0;
-    const qz = Math.round(position.getZ(i) * 1000) | 0;
+    const qx = posArr
+      ? Math.round(posArr[i * 3] * 1000) | 0
+      : Math.round(position.getX(i) * 1000) | 0;
+    const qy = posArr
+      ? Math.round(posArr[i * 3 + 1] * 1000) | 0
+      : Math.round(position.getY(i) * 1000) | 0;
+    const qz = posArr
+      ? Math.round(posArr[i * 3 + 2] * 1000) | 0
+      : Math.round(position.getZ(i) * 1000) | 0;
     let slot =
       (Math.imul(qx, 73856093) ^
         Math.imul(qy, 19349663) ^
@@ -110,9 +121,16 @@ export function windowLights(
   for (let i = 0; i < count; i++) {
     const root = find(i);
     if (counts[root] === 0) roots.push(root);
-    sumX[root] += position.getX(i);
-    sumY[root] += position.getY(i);
-    sumZ[root] += position.getZ(i);
+    if (posArr) {
+      const i3 = i * 3;
+      sumX[root] += posArr[i3];
+      sumY[root] += posArr[i3 + 1];
+      sumZ[root] += posArr[i3 + 2];
+    } else {
+      sumX[root] += position.getX(i);
+      sumY[root] += position.getY(i);
+      sumZ[root] += position.getZ(i);
+    }
     counts[root]++;
   }
   const m = matrix.elements;
@@ -337,6 +355,15 @@ function projectLight(material: MeshStandardMaterial, light: IndirectLight) {
   material.needsUpdate = true;
 }
 
+const DARKENED_MATERIALS = new Set([
+  'grass',
+  'green',
+  'road',
+  'asphalt',
+  'path',
+  'treeCanopy',
+]);
+
 export function createNightStyle(
   sky?: Texture,
   surrounds?: WindowSurroundings,
@@ -355,11 +382,7 @@ export function createNightStyle(
         ? mesh.material
         : [mesh.material]) {
         if (!(material instanceof MeshStandardMaterial)) continue;
-        if (
-          ['grass', 'green', 'road', 'asphalt', 'path', 'treeCanopy'].includes(
-            material.name,
-          )
-        ) {
+        if (DARKENED_MATERIALS.has(material.name)) {
           if (!albedos.has(material))
             albedos.set(material, material.color.clone());
           material.color

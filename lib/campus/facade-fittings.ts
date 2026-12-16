@@ -41,6 +41,25 @@ export function fittingGeometry([, vertices, faces]: Template) {
   return geometry;
 }
 
+interface PreparedStack {
+  batchIndex: number;
+  range: number;
+  x: number;
+  z: number;
+  m00: number;
+  m02: number;
+  m11: number;
+  m20: number;
+  m22: number;
+  ys: Float32Array;
+}
+
+interface PreparedZone {
+  id: number;
+  sphere: THREE.Sphere;
+  stacks: PreparedStack[];
+}
+
 export function createFacadeFittings(plan: FacadePlan) {
   const group = new THREE.Group();
   group.name = 'facade-fittings';
@@ -55,8 +74,8 @@ export function createFacadeFittings(plan: FacadePlan) {
     for (const row of rows)
       sizes.set(row[0], (sizes.get(row[0]) ?? 0) + row.length - 7);
   }
-  const batches = new Map(
-    Object.entries(plan.templates).map(([name, template]) => {
+  const batchEntries = Object.entries(plan.templates).map(
+    ([name, template], index) => {
       const mesh = new THREE.InstancedMesh(
         fittingGeometry(template),
         material,
@@ -69,14 +88,64 @@ export function createFacadeFittings(plan: FacadePlan) {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(mesh);
-      return [name, { mesh, range: template[0] ** 2 }] as const;
-    }),
+      return {
+        name,
+        index,
+        mesh,
+        range: template[0] ** 2,
+        arr: mesh.instanceMatrix.array as Float32Array,
+        slots: new Float64Array(sizes.get(name) ?? 0).fill(-1),
+        firstDirty: -1,
+      };
+    },
   );
-  const zones = new Map<string, Stack[]>();
+  const batches = new Map(batchEntries.map((b) => [b.name, b] as const));
+  const zones = new Map<string, PreparedZone>();
+  const rawZones = new Map<string, Stack[]>();
   for (const [key, rows] of Object.values(plan.blocks)) {
-    let stacks = zones.get(key);
-    if (!stacks) zones.set(key, (stacks = []));
-    stacks.push(...rows);
+    let list = rawZones.get(key);
+    if (!list) rawZones.set(key, (list = []));
+    list.push(...rows);
+  }
+  const pt = new THREE.Vector3();
+  const box = new THREE.Box3();
+  let nextZoneId = 1;
+  for (const [key, rows] of rawZones) {
+    box.makeEmpty();
+    const stacks: PreparedStack[] = [];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const batch = batches.get(row[0])!;
+      const x = row[1] * 0.001;
+      const z = -row[2] * 0.001;
+      const angle = row[3] * 0.00001;
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      const sx = row[4] * 0.0001;
+      const sz = row[5] * 0.0001;
+      const sy = row[6] * 0.0001;
+      const ys = new Float32Array(row.length - 7);
+      for (let i = 7; i < row.length; i++) {
+        const y = Number(row[i]) * 0.001;
+        ys[i - 7] = y;
+        box.expandByPoint(pt.set(x, y, z));
+      }
+      stacks.push({
+        batchIndex: batch.index,
+        range: batch.range,
+        x,
+        z,
+        m00: c * sx,
+        m02: s * sz,
+        m11: sy,
+        m20: -s * sx,
+        m22: c * sz,
+        ys,
+      });
+    }
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    sphere.radius += 3.6;
+    zones.set(key, { id: nextZoneId++, sphere, stacks });
   }
   const frustum = new THREE.Frustum();
   const matrix = new THREE.Matrix4();
@@ -97,64 +166,71 @@ export function createFacadeFittings(plan: FacadePlan) {
         ),
       );
       const factor = [1, 0.58, 0.24][level];
-      for (const { mesh } of batches.values()) mesh.count = 0;
+      for (let b = 0; b < batchEntries.length; b++) {
+        batchEntries[b].mesh.count = 0;
+        batchEntries[b].firstDirty = -1;
+      }
+      const ex = camera.position.x;
+      const ey = camera.position.y;
+      const ez = camera.position.z;
       // A detailed wall, its joinery and its cast shadow appear together.
       // Never draw a condenser or screen over a flat placeholder balcony.
       for (const [key, root] of loaded) {
         if (!root.visible) continue;
-        const rows = zones.get(key);
-        if (!rows) continue;
-        for (const row of rows) {
-          const { mesh, range } = batches.get(row[0])!;
-          const x = row[1] * 0.001,
-            z = -row[2] * 0.001;
-          const horizontal =
-            (camera.position.x - x) ** 2 + (camera.position.z - z) ** 2;
-          if (horizontal > range * factor) continue;
-          let computed = false;
-          for (let i = 7; i < row.length; i++) {
-            const y = Number(row[i]) * 0.001;
-            if (horizontal + (camera.position.y - y) ** 2 > range * factor)
-              continue;
-            bounds.center.set(x, y, z);
+        const zone = zones.get(key);
+        if (!zone || !frustum.intersectsSphere(zone.sphere)) continue;
+        const stacks = zone.stacks;
+        for (let s = 0; s < stacks.length; s++) {
+          const st = stacks[s];
+          const maxRange = st.range * factor;
+          const horizontal = (ex - st.x) ** 2 + (ez - st.z) ** 2;
+          if (horizontal > maxRange) continue;
+          const batch = batchEntries[st.batchIndex];
+          const mesh = batch.mesh;
+          const arr = batch.arr;
+          const slots = batch.slots;
+          const ys = st.ys;
+          for (let i = 0; i < ys.length; i++) {
+            const y = ys[i];
+            if (horizontal + (ey - y) ** 2 > maxRange) continue;
+            bounds.center.set(st.x, y, st.z);
             if (!frustum.intersectsSphere(bounds)) continue;
-            if (!computed) {
-              const angle = row[3] * 0.00001,
-                c = Math.cos(angle),
-                s = Math.sin(angle);
-              const sx = row[4] * 0.0001,
-                sy = row[6] * 0.0001,
-                sz = row[5] * 0.0001;
-              matrix.set(
-                c * sx,
-                0,
-                s * sz,
-                x,
-                0,
-                sy,
-                0,
-                y,
-                -s * sx,
-                0,
-                c * sz,
-                z,
-                0,
-                0,
-                0,
-                1,
-              );
-              computed = true;
+            const slotKey = (zone.id * 65536 + s) * 256 + i;
+            const idx = mesh.count++;
+            if (slots[idx] !== slotKey) {
+              slots[idx] = slotKey;
+              const o = idx * 16;
+              arr[o] = st.m00;
+              arr[o + 1] = 0;
+              arr[o + 2] = st.m20;
+              arr[o + 3] = 0;
+              arr[o + 4] = 0;
+              arr[o + 5] = st.m11;
+              arr[o + 6] = 0;
+              arr[o + 7] = 0;
+              arr[o + 8] = st.m02;
+              arr[o + 9] = 0;
+              arr[o + 10] = st.m22;
+              arr[o + 11] = 0;
+              arr[o + 12] = st.x;
+              arr[o + 13] = y;
+              arr[o + 14] = st.z;
+              arr[o + 15] = 1;
+              if (batch.firstDirty < 0) batch.firstDirty = idx;
             }
-            matrix.elements[13] = y;
-            mesh.setMatrixAt(mesh.count++, matrix);
           }
         }
       }
-      for (const { mesh } of batches.values()) {
+      for (let b = 0; b < batchEntries.length; b++) {
+        const batch = batchEntries[b];
+        const mesh = batch.mesh;
         mesh.visible = mesh.count > 0;
-        if (!mesh.visible) continue;
+        if (!mesh.visible || batch.firstDirty < 0) continue;
         mesh.instanceMatrix.clearUpdateRanges();
-        mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+        mesh.instanceMatrix.addUpdateRange(
+          batch.firstDirty * 16,
+          (mesh.count - batch.firstDirty) * 16,
+        );
         mesh.instanceMatrix.needsUpdate = true;
       }
     },

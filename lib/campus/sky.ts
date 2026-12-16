@@ -56,7 +56,7 @@ export function createSky() {
   canvas.width = 1024;
   canvas.height = 512;
   const clouds = cloudField(canvas.width, canvas.height / 2);
-  const context = canvas.getContext('2d')!;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
   const texture = new CanvasTexture(canvas);
   texture.mapping = EquirectangularReflectionMapping;
   texture.colorSpace = SRGBColorSpace;

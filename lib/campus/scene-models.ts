@@ -19,6 +19,39 @@ import { finishParking, parkingContacts } from './parking-contacts.ts';
 import type { Landmark, Preset } from './types.ts';
 import type { Message } from './i18n/index.ts';
 
+const DECAL_MATERIALS = new Set([
+  'sportWhite',
+  'roadWhite',
+  'roadYellow',
+  'tactile',
+  'kerbTactile',
+  'libraryPavingJoint',
+  'libraryPavingKerb',
+  'libraryPavingIron',
+  'libraryPavingConcrete',
+  'libraryForecourtPaving',
+]);
+
+const NO_SHADOW_CAST_MATERIALS = new Set([
+  'campusPavement',
+  'pavingRed',
+  'yucaiSidewalkAggregate',
+  'rongjiangFlags',
+  'rongjiangApron',
+  'libraryBroomFinish',
+  'librarySideSlabs',
+  'libraryApproach',
+  'labCourtGranite',
+  'timePlazaGranite',
+  'pitch',
+  'track',
+  'trackApron',
+  'fieldGreen',
+  'fieldStripe',
+  'courtGreen',
+  'courtKey',
+]);
+
 export interface LoadProgress {
   label: string;
   name?: string;
@@ -157,6 +190,7 @@ export function createModelPipeline({
         // Keep its geometry and isolate the night wash on the name board.
         const trim = o.material.clone();
         trim.name = 'huixueLettering';
+        trim.customProgramCacheKey = () => 'huixue-lettering-v1';
         trim.onBeforeCompile = (shader) => {
           shader.vertexShader =
             'varying float hallLabel;\n' +
@@ -196,25 +230,14 @@ export function createModelPipeline({
           palette.surface(m);
           contextStyle.apply(m);
           finishParking(m);
-          if (
-            [
-              'sportWhite',
-              'roadWhite',
-              'roadYellow',
-              'tactile',
-              'kerbTactile',
-              'libraryPavingJoint',
-              'libraryPavingKerb',
-              'libraryPavingIron',
-              'libraryPavingConcrete',
-              'libraryForecourtPaving',
-            ].includes(m.name)
-          ) {
+          if (DECAL_MATERIALS.has(m.name)) {
             // Paint is a decal surface: bias its depth at oblique/distant views
             // as well as retaining geometric separation through Draco export.
             m.polygonOffset = true;
             m.polygonOffsetFactor = -2;
             m.polygonOffsetUnits = -2;
+            o.castShadow = false;
+          } else if (NO_SHADOW_CAST_MATERIALS.has(m.name)) {
             o.castShadow = false;
           }
           if (m.name === 'water') {

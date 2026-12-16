@@ -51,11 +51,23 @@ export const nonWindows = new Set([
 // Scalar irradiance around the elliptical drum. Align with the 64 vertical
 // bays and five horizontal divisions in academic_hall.py. The lights are an
 // interpretation of the dusk photo, not a timetable of occupied rooms.
+let cachedFoyerLight:
+  | { width: number; height: number; pixels: Uint8Array }
+  | undefined;
+
 export function foyerLight() {
+  if (cachedFoyerLight) return cachedFoyerLight;
   const width = 512,
     height = 384;
   const pixels = new Uint8Array(width * height);
   const gaussian = (t: number) => Math.exp(-t * t);
+  const coveArr = new Float32Array(width);
+  const bankArr = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const bay = ((x + 0.5) / width) * 64 - 32;
+    coveArr[x] = gaussian((bay / 4 - Math.round(bay / 4)) / 0.078);
+    bankArr[x] = 0.71 + 0.19 * Math.cos(bay * 0.92) + 0.1 * Math.sin(bay * 2.33);
+  }
   for (let y = 0; y < height; y++) {
     const z = ((y + 0.5) / height) * 32;
     const level = (z - 6.19) / 4.856;
@@ -63,18 +75,17 @@ export function foyerLight() {
     const soft = gaussian((fraction - 0.77) / 0.22);
     const reveal = gaussian((fraction - 0.905) / 0.037);
     const foyer = gaussian((z - 7.8) / 3.4);
+    const ledge = level > 0 ? soft * 0.058 + reveal * 0.53 : 0;
+    const foyerTerm = 0.155 * foyer;
+    const coveScale = 0.053 + 0.36 * foyer;
+    const rowOff = y * width;
     for (let x = 0; x < width; x++) {
-      const bay = ((x + 0.5) / width) * 64 - 32;
-      const cove = gaussian((bay / 4 - Math.round(bay / 4)) / 0.078);
-      const bank =
-        0.71 + 0.19 * Math.cos(bay * 0.92) + 0.1 * Math.sin(bay * 2.33);
-      const ledge = level > 0 ? soft * 0.058 + reveal * 0.53 : 0;
       const value =
-        0.012 + bank * (ledge + 0.155 * foyer + cove * (0.053 + 0.36 * foyer));
-      pixels[y * width + x] = Math.round(255 * Math.min(1, value));
+        0.012 + bankArr[x] * (ledge + foyerTerm + coveArr[x] * coveScale);
+      pixels[rowOff + x] = Math.round(255 * (value < 1 ? value : 1));
     }
   }
-  return { width, height, pixels };
+  return (cachedFoyerLight = { width, height, pixels });
 }
 
 // The library and the student centre have single panes over recessed rooms.

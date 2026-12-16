@@ -45,6 +45,18 @@ interface Placement {
   matrix: THREE.Matrix4;
   tint: THREE.Color;
   center: THREE.Vector3;
+  mArr: readonly number[];
+  cx: number;
+  cy: number;
+  cz: number;
+  r: number;
+  g: number;
+  b: number;
+}
+
+interface StreetCell {
+  sphere: THREE.Sphere;
+  items: Placement[];
 }
 
 export function lightHeads(name: string) {
@@ -67,10 +79,18 @@ export function streetTemplates(plan: StreetPlan) {
     transform.rotation.set(-Math.atan(cross), angle, slope, 'YXZ');
     transform.scale.setScalar(scale);
     transform.updateMatrix();
+    const matrix = transform.matrix.clone();
     return {
-      matrix: transform.matrix.clone(),
+      matrix,
       tint,
       center: transform.position.clone(),
+      mArr: matrix.elements,
+      cx: e,
+      cy: z,
+      cz: -n,
+      r: tint.r,
+      g: tint.g,
+      b: tint.b,
     };
   }
   const trees: Placement[][] = [[], [], []],
@@ -209,40 +229,79 @@ function pack(
 ) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(
+  const colors = new THREE.InstancedBufferAttribute(
     new Float32Array(capacity * 3),
     3,
   ).setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = colors;
   mesh.frustumCulled = false;
   mesh.receiveShadow = mesh.castShadow = true;
+  const dstMat = mesh.instanceMatrix.array as Float32Array;
+  const dstCol = colors.array as Float32Array;
   const slots: Placement[] = [];
-  let changed = false,
+  let firstDirty = -1,
     count = 0;
   return {
     mesh,
     add(entry: Placement) {
       if (slots[count] !== entry) {
         slots[count] = entry;
-        mesh.setMatrixAt(count, entry.matrix);
-        mesh.setColorAt(count, entry.tint);
-        changed = true;
+        dstMat.set(entry.mArr, count * 16);
+        const c3 = count * 3;
+        dstCol[c3] = entry.r;
+        dstCol[c3 + 1] = entry.g;
+        dstCol[c3 + 2] = entry.b;
+        if (firstDirty < 0) firstDirty = count;
       }
       count++;
     },
     publish() {
       mesh.visible = count > 0;
       mesh.count = count;
-      if (changed) {
-        for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
-          attr.clearUpdateRanges();
-          attr.addUpdateRange(0, count * attr.itemSize);
-          attr.needsUpdate = true;
-        }
+      if (firstDirty >= 0) {
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(
+          firstDirty * 16,
+          (count - firstDirty) * 16,
+        );
+        mesh.instanceMatrix.needsUpdate = true;
+        colors.clearUpdateRanges();
+        colors.addUpdateRange(firstDirty * 3, (count - firstDirty) * 3);
+        colors.needsUpdate = true;
       }
-      changed = false;
+      firstDirty = -1;
       count = 0;
     },
   };
+}
+
+function buildStreetCells(instances: Placement[]): StreetCell[] {
+  const cellSize = 200;
+  const buckets = new Map<string, Placement[]>();
+  for (let i = 0; i < instances.length; i++) {
+    const item = instances[i];
+    const key = `${Math.floor(item.cx / cellSize)},${Math.floor(item.cz / cellSize)}`;
+    let list = buckets.get(key);
+    if (!list) {
+      list = [];
+      buckets.set(key, list);
+    }
+    list.push(item);
+  }
+  const cells: StreetCell[] = [];
+  const box = new THREE.Box3();
+  const pt = new THREE.Vector3();
+  for (const items of buckets.values()) {
+    box.makeEmpty();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      box.expandByPoint(pt.set(it.cx, it.cy, it.cz));
+    }
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    sphere.radius += 25;
+    cells.push({ sphere, items });
+  }
+  return cells;
 }
 
 export function createStreetscape(
@@ -331,12 +390,13 @@ export function createStreetscape(
       }
       return {
         root,
-        instances,
+        cells: buildStreetCells(instances),
         far,
         distant,
         near,
         detailLeaves,
         range: reach * reach,
+        reach,
         detail: detail * detail,
       };
     });
@@ -349,8 +409,7 @@ export function createStreetscape(
     ...(plan.pits ?? []).map(([x, n, , , , , h]) => [x, n, h]),
   ]);
   const frustum = new THREE.Frustum(),
-    matrix = new THREE.Matrix4(),
-    footprint = new THREE.Sphere();
+    matrix = new THREE.Matrix4();
   return {
     sync(
       vegetation: boolean,
@@ -373,27 +432,96 @@ export function createStreetscape(
         ),
       );
       // Keep trees just off screen in the local sun-shadow pass.
-      footprint.radius = level === 0 ? 25 : 15;
+      const radius = level === 0 ? 25 : 15;
       const quality = [1, 0.48, 0.12][level];
       const canopyRange = [705, 480, 315][level] ** 2;
-      for (const {
-        root,
-        instances,
-        far,
-        distant,
-        near,
-        range,
-        detail,
-        detailLeaves,
-      } of batches) {
+      const ex = camera.position.x,
+        ey = camera.position.y,
+        ez = camera.position.z;
+      const p0 = frustum.planes[0],
+        p1 = frustum.planes[1],
+        p2 = frustum.planes[2],
+        p3 = frustum.planes[3],
+        p4 = frustum.planes[4],
+        p5 = frustum.planes[5];
+      const p0x = p0.normal.x, p0y = p0.normal.y, p0z = p0.normal.z, p0w = p0.constant;
+      const p1x = p1.normal.x, p1y = p1.normal.y, p1z = p1.normal.z, p1w = p1.constant;
+      const p2x = p2.normal.x, p2y = p2.normal.y, p2z = p2.normal.z, p2w = p2.constant;
+      const p3x = p3.normal.x, p3y = p3.normal.y, p3z = p3.normal.z, p3w = p3.constant;
+      const p4x = p4.normal.x, p4y = p4.normal.y, p4z = p4.normal.z, p4w = p4.constant;
+      const p5x = p5.normal.x, p5y = p5.normal.y, p5z = p5.normal.z, p5w = p5.constant;
+      for (let b = 0; b < batches.length; b++) {
+        const {
+          root,
+          cells,
+          far,
+          distant,
+          near,
+          range,
+          reach,
+          detail,
+          detailLeaves,
+        } = batches[b];
         if (!root.visible) continue;
-        for (const item of instances) {
-          footprint.center.copy(item.center);
-          const d = item.center.distanceToSquared(camera.position);
-          if (d > range || !frustum.intersectsSphere(footprint)) continue;
-          if (near && d < detail * quality) near.add(item);
-          else if (distant && d > canopyRange) distant.add(item);
-          else far.add(item);
+        const nearLimit = detail * quality;
+        for (let c = 0; c < cells.length; c++) {
+          const cell = cells[c];
+          const cs = cell.sphere;
+          const scx = cs.center.x,
+            scy = cs.center.y,
+            scz = cs.center.z,
+            sr = cs.radius;
+          if (reach < Infinity) {
+            const dx = scx - ex,
+              dy = scy - ey,
+              dz = scz - ez;
+            const maxR = reach + sr;
+            if (dx * dx + dy * dy + dz * dz > maxR * maxR) continue;
+          }
+          const d0 = p0x * scx + p0y * scy + p0z * scz + p0w;
+          if (d0 < -sr) continue;
+          const d1 = p1x * scx + p1y * scy + p1z * scz + p1w;
+          if (d1 < -sr) continue;
+          const d2 = p2x * scx + p2y * scy + p2z * scz + p2w;
+          if (d2 < -sr) continue;
+          const d3 = p3x * scx + p3y * scy + p3z * scz + p3w;
+          if (d3 < -sr) continue;
+          const d4 = p4x * scx + p4y * scy + p4z * scz + p4w;
+          if (d4 < -sr) continue;
+          const d5 = p5x * scx + p5y * scy + p5z * scz + p5w;
+          if (d5 < -sr) continue;
+          const inside =
+            d0 >= sr &&
+            d1 >= sr &&
+            d2 >= sr &&
+            d3 >= sr &&
+            d4 >= sr &&
+            d5 >= sr;
+          const items = cell.items;
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const ix = item.cx,
+              iy = item.cy,
+              iz = item.cz;
+            const dx = ix - ex,
+              dy = iy - ey,
+              dz = iz - ez;
+            const d = dx * dx + dy * dy + dz * dz;
+            if (d > range) continue;
+            if (
+              !inside &&
+              (p0x * ix + p0y * iy + p0z * iz + p0w < -radius ||
+                p1x * ix + p1y * iy + p1z * iz + p1w < -radius ||
+                p2x * ix + p2y * iy + p2z * iz + p2w < -radius ||
+                p3x * ix + p3y * iy + p3z * iz + p3w < -radius ||
+                p4x * ix + p4y * iy + p4z * iz + p4w < -radius ||
+                p5x * ix + p5y * iy + p5z * iz + p5w < -radius)
+            )
+              continue;
+            if (near && d < nearLimit) near.add(item);
+            else if (distant && d > canopyRange) distant.add(item);
+            else far.add(item);
+          }
         }
         far.publish();
         distant?.publish();

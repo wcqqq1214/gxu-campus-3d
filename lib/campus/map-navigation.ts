@@ -45,6 +45,11 @@ export function liftAboveGround(
   target?: Vector3,
   previousY = position.y,
 ) {
+  if (
+    terrain.maxElevation !== undefined &&
+    position.y >= terrain.maxElevation + MIN_EYE_HEIGHT
+  )
+    return;
   const ground = terrain.heightAt(
     position.x,
     position.z,

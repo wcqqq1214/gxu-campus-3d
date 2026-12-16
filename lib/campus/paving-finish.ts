@@ -136,10 +136,22 @@ export function finishPaving(material: MeshStandardMaterial) {
     (project ? 'varying vec3 courseFace;\n' : '');
   const before = material.onBeforeCompile.bind(material);
   const key = material.customProgramCacheKey();
+  const variant = brick
+    ? 'brick'
+    : hall
+      ? 'hall'
+      : name === 'libraryBroomFinish' || name === 'rongjiangApron'
+        ? 'broom'
+        : name === 'labCourtGranite' || library || plaza
+          ? 'granite'
+          : 'walk';
+  const courseScale = library || plaza ? 1 / Math.hypot(1, axis.slope) : 1;
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
     shader.uniforms.courseSize = { value: size };
     shader.uniforms.courseJoint = { value: joint };
+    shader.uniforms.courseBond = { value: bond };
+    shader.uniforms.courseScale = { value: courseScale };
     if (!brick) {
       shader.uniforms.courseDatum = {
         value: [axis.x, axis.north, axis.slope],
@@ -160,7 +172,7 @@ export function finishPaving(material: MeshStandardMaterial) {
     shader.fragmentShader =
       noise +
       (brick ? '' : 'uniform vec3 courseDatum;\n' + worldVarying) +
-      'uniform vec2 courseSize; uniform float courseJoint;\n' +
+      'uniform vec2 courseSize; uniform float courseJoint; uniform float courseBond; uniform float courseScale;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -175,7 +187,7 @@ export function finishPaving(material: MeshStandardMaterial) {
           ${
             project
               ? `
-          ${library || plaza ? 'p *= inversesqrt(1.+courseDatum.z*courseDatum.z);' : ''}
+          p *= courseScale;
           if (courseFace.y < .5)
             p=vec2(courseFace.x>courseFace.z?p.y:p.x,coursePosition.z);
           `
@@ -184,7 +196,7 @@ export function finishPaving(material: MeshStandardMaterial) {
           vec2 pixel=max(fwidth(p),vec2(.0003));
           float span=max(pixel.x,pixel.y);
           vec2 q=p/courseSize;
-          q.x+=${bond.toFixed(1)}*mod(floor(q.y),2.);
+          q.x+=courseBond*mod(floor(q.y),2.);
           vec2 d=abs(fract(q+.5)-.5)*courseSize;
           vec2 mortar=1.-smoothstep(courseJoint-.62*pixel,courseJoint+.62*pixel,d);
           mortar*=min(vec2(1.),2.35*courseJoint/pixel);
@@ -209,14 +221,14 @@ export function finishPaving(material: MeshStandardMaterial) {
               (.971+.181*variation+.297*grain+.143*noiseStone+
               (.147*panel-.551*groove)*(1.-smoothstep(.104,.47,span)));
             `
-                : name === 'libraryBroomFinish' || name === 'rongjiangApron'
+                : variant === 'broom'
                   ? `
             float drag=(blockGrain(p*vec2(47.,1.54))-.5)*(1.-smoothstep(.004,.04,span));
             float wear=blockGrain(p*vec2(.812,.563))-.5;
             diffuseColor.rgb*=.979+.197*variation+.204*grain+.193*drag+.127*wear+
               (.109*panel-.568*groove)*(1.-smoothstep(.103,.54,span));
           `
-                  : name === 'labCourtGranite' || library || plaza
+                  : variant === 'granite'
                     ? `
             float courses=1.-smoothstep(.085,.26,span);
             float mottling=blockGrain(p*vec2(5.1,7.7))-.5;
@@ -241,7 +253,8 @@ export function finishPaving(material: MeshStandardMaterial) {
         );
     }
   };
-  material.customProgramCacheKey = () => key + '-pavement-2-' + name;
+  const pavingKey = `${key}-pavement-3-${variant}${project ? '-p' : ''}`;
+  material.customProgramCacheKey = () => pavingKey;
   material.needsUpdate = true;
   return true;
 }

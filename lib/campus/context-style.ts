@@ -11,7 +11,7 @@ import {
 import type { Building } from './types';
 import type { CampusBoundary } from './boundary';
 import { foliageTile, styleCanopy } from './foliage.ts';
-import { studyWindows, entranceWash } from './study-windows.ts';
+import { studyWindows, entranceWash, entranceWashProfileIndex } from './study-windows.ts';
 import { roadIllumination } from './night.ts';
 import { finishLanding, northLobby } from './portico.ts';
 import { applyRoadSurface, lampReceivers } from './road-surface.ts';
@@ -49,6 +49,17 @@ export function createContextStyle(buildings: Building[]) {
     ];
   }
   let avenueTrees: number[][] = [];
+  const treeStamp = document.createElement('canvas');
+  treeStamp.width = treeStamp.height = 32;
+  {
+    const brush = treeStamp.getContext('2d')!;
+    const gradient = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gradient.addColorStop(0, '#0000ff');
+    gradient.addColorStop(0.5, '#000070');
+    gradient.addColorStop(1, '#000000');
+    brush.fillStyle = gradient;
+    brush.fillRect(0, 0, 32, 32);
+  }
   function shadeTrees() {
     if (!baked) return;
     ctx.save();
@@ -56,29 +67,26 @@ export function createContextStyle(buildings: Building[]) {
     ctx.fillStyle = '#ffff00';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.globalCompositeOperation = 'lighter';
-    const stamp = document.createElement('canvas');
-    stamp.width = stamp.height = 32;
-    const brush = stamp.getContext('2d')!;
-    const gradient = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gradient.addColorStop(0, '#0000ff');
-    gradient.addColorStop(0.5, '#000070');
-    gradient.addColorStop(1, '#000000');
-    brush.fillStyle = gradient;
-    brush.fillRect(0, 0, 32, 32);
-    for (const [e, n, height] of avenueTrees) {
-      const [u, v] = point(e, n);
-      const r = Math.max(1.3, (0.46 * height * canvas.width) / bounds.z);
-      ctx.drawImage(stamp, u - r, v - r, 2 * r, 2 * r);
+    const invW = canvas.width / bounds.z;
+    const invH = canvas.height / bounds.w;
+    const bx = bounds.x;
+    const by = bounds.y;
+    for (let k = 0; k < avenueTrees.length; k++) {
+      const row = avenueTrees[k];
+      const u = (row[0] - bx) * invW;
+      const v = (row[1] - by) * invH;
+      const r = Math.max(1.3, 0.46 * row[2] * invW);
+      ctx.drawImage(treeStamp, u - r, v - r, 2 * r, 2 * r);
     }
-    for (const sector of sectors) {
+    for (let s = 0; s < sectors.length; s++) {
+      const sector = sectors[s];
       const m = sector.instanceMatrix.array;
-      for (let i = 0; i < sector.count * 16; i += 16) {
-        const [u, v] = point(m[i + 12], -m[i + 14]);
-        const r = Math.max(
-          1.5,
-          (5 * Math.hypot(m[i], m[i + 2]) * canvas.width) / bounds.z,
-        );
-        ctx.drawImage(stamp, u - r, v - r, 2 * r, 2 * r);
+      const len = sector.count * 16;
+      for (let i = 0; i < len; i += 16) {
+        const u = (m[i + 12] - bx) * invW;
+        const v = (-m[i + 14] - by) * invH;
+        const r = Math.max(1.5, 5 * Math.hypot(m[i], m[i + 2]) * invW);
+        ctx.drawImage(treeStamp, u - r, v - r, 2 * r, 2 * r);
       }
     }
     ctx.restore();
@@ -180,6 +188,18 @@ export function createContextStyle(buildings: Building[]) {
 
       if (!lampReceivers.has(material.name) || applied.has(material)) return;
       applied.add(material);
+      const previousKey = material.customProgramCacheKey();
+      const outsideMix = ['grass', 'road', 'asphalt'].includes(material.name)
+        ? 0.39
+        : 0;
+      const isHuiColumn = material.name === 'huiColumn';
+      const turfMode =
+        material.name === 'grass'
+          ? 'grass'
+          : material.name === 'green'
+            ? 'green'
+            : '';
+      const washIndex = entranceWashProfileIndex(material.name);
       const finish = material.onBeforeCompile.bind(material);
       material.onBeforeCompile = (shader, renderer) => {
         shader.uniforms.contactStrength = contact;
@@ -188,6 +208,7 @@ export function createContextStyle(buildings: Building[]) {
         shader.uniforms.lampPower = lampPower;
         shader.uniforms.contextMask = { value: mask };
         shader.uniforms.contextBounds = { value: bounds };
+        shader.uniforms.uOutsideMix = { value: outsideMix };
         shader.uniforms.contextTint = {
           value: new Color(material.name === 'grass' ? '#b9c0ab' : '#a3aaa3'),
         };
@@ -206,7 +227,7 @@ export function createContextStyle(buildings: Building[]) {
           `uniform vec2 contactStrength;
            uniform sampler2D contextMask, lampMap;
            uniform vec4 contextBounds, lampExtent;
-           uniform float lampPower;
+           uniform float lampPower, uOutsideMix;
            uniform vec3 contextTint;
            varying vec2 campusPosition;
           ` + shader.fragmentShader;
@@ -216,9 +237,9 @@ export function createContextStyle(buildings: Building[]) {
           vec2 campusUV = (campusPosition - contextBounds.xy) / contextBounds.zw;
           vec3 contextSample = texture2D(contextMask, campusUV).rgb;
           float campusInside = contextSample.r;
-          ${material.name === 'huiColumn' ? 'diffuseColor.rgb *= vec3(1.58,1.36,1.16);' : ''}
+          ${isHuiColumn ? 'diffuseColor.rgb *= vec3(1.58,1.36,1.16);' : ''}
           diffuseColor.rgb *= 1. - mix(.72,1.,campusInside) * min(.65,dot(contactStrength,contextSample.gb));
-          diffuseColor.rgb = mix(diffuseColor.rgb, contextTint, (1.0 - campusInside) * ${['grass', 'road', 'asphalt'].includes(material.name) ? '.39' : '0.'});
+          diffuseColor.rgb = mix(diffuseColor.rgb, contextTint, (1.0 - campusInside) * uOutsideMix);
         `,
         );
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -272,7 +293,12 @@ export function createContextStyle(buildings: Building[]) {
         // darken it without changing the authored UV scale.
         finish(shader, renderer);
       };
-      material.customProgramCacheKey = () => 'campus-context-' + material.name;
+      const contextKey =
+        `${previousKey ? previousKey + '+' : ''}campus-context-v2` +
+        `${isHuiColumn ? '+hui' : ''}` +
+        `${turfMode ? '+' + turfMode : ''}` +
+        `${washIndex >= 0 ? '+wash' + washIndex : ''}`;
+      material.customProgramCacheKey = () => contextKey;
       material.needsUpdate = true;
       applyRoadSurface(material);
       finishLanding(material, lobby);

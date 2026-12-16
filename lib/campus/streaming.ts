@@ -194,14 +194,31 @@ export async function fetchModel(
       if (!response.ok) throw new HttpError(response.status);
       if (!response.body) return await response.arrayBuffer();
       const reader = response.body.getReader();
+      const rawLen = Number(response.headers?.get('content-length'));
+      const expected = Number.isFinite(rawLen) && rawLen > 0 ? rawLen : 0;
+      let preallocated = expected > 0 ? new Uint8Array(expected) : null;
       const chunks: Uint8Array[] = [];
       let received = 0;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        chunks.push(value);
+        if (preallocated) {
+          if (received + value.byteLength <= preallocated.byteLength) {
+            preallocated.set(value, received);
+          } else {
+            chunks.push(preallocated.subarray(0, received), value);
+            preallocated = null;
+          }
+        } else {
+          chunks.push(value);
+        }
         received += value.byteLength;
         progress(Math.min(0.98, received / Math.max(1, bytes)));
+      }
+      if (preallocated) {
+        return received === preallocated.byteLength
+          ? preallocated.buffer
+          : preallocated.slice(0, received).buffer;
       }
       const buffer = new Uint8Array(received);
       let offset = 0;

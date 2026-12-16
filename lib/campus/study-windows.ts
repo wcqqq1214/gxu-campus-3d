@@ -83,6 +83,10 @@ export const studyColour = `
   }
 `;
 
+export function entranceWashProfileIndex(name: string) {
+  return entranceProfiles.findIndex((p) => p.materials.includes(name));
+}
+
 // Restrict the reflected glow to the lower storeys. Without a height
 // term a spot on the pavement washes all the way up both library towers.
 export function entranceWash(name: string) {
