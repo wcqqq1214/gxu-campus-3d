@@ -32,6 +32,7 @@ MAPPED_FINISHES = {
     'huicui/dropoff': 'asphalt',
     'college/student-walk': 'yucaiSidewalkAggregate',
     'college/library-red': 'yucaiSidewalkAggregate',
+    'approach/east-lake-red': 'yucaiSidewalkAggregate',
 }
 
 
@@ -284,6 +285,7 @@ def sync_fitments(scene):
     from construction_site import worksite
     from east_courts import east_courts
     from east_residence_details import residences
+    from east_lakeside_walk import walks as east_lakeside_walks
     from electrical_court import electrical
     from eleven_court import eleven
     from entrance_paving import approaches
@@ -621,6 +623,8 @@ def sync_fitments(scene):
     for key, name, walk in gate_walks(scene):
         add_object(collection, 'approach/' + key, name, walk, 'roads')
     for key, name, walk, guides in east_courts(scene, buildings, ground):
+    for key, name, walk in east_lakeside_walks(scene):
+        add_object(collection, 'approach/' + key, name, walk, 'roads')
         obj = add_object(collection, 'approach/' + key, name, walk, 'roads')
         if guides:
             obj['GXU_Parking'] = json.dumps(guides, separators=(',', ':'))

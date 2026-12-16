@@ -548,7 +548,9 @@ await visit(
     (o.name?.startsWith('site-civil-main-front-connection') &&
       name === 'path') ||
     (o.name?.startsWith('site-computer-north') && name === 'path') ||
-    (o.name?.startsWith('site-huixue-west-lawn') && name === 'green') ||
+    // The red Biyun walk rests on the raised lakeside lawn.
+    ((o.name === 'green.001' || o.name?.startsWith('site-huixue-west-lawn')) &&
+      name === 'green') ||
     (o.name?.startsWith('site-road-east-teaching') &&
       name === 'roadEastTeaching') ||
     ((o.name?.startsWith('site-mainwalk-') ||
@@ -599,7 +601,7 @@ for (const { ray, grass, paving } of lectureSeam) {
   );
 }
 westApron.geometry.dispose();
-assert.equal(stats.size, 63);
+assert.equal(stats.size, 65);
 for (const key of ['four-curb', 'four-steps', 'four-lines', 'five-shoulder'])
   assert(stats.has('college/' + key));
 for (const key of ['path', 'front', 'pavers', 'inlays'])
@@ -640,6 +642,8 @@ for (const key of [
   'west-wing',
   'north-promenade',
   'east-returns',
+  'east-lake-red',
+  'east-lake-stone',
   'hall-kerb',
   'huixue',
 ])
@@ -675,6 +679,16 @@ for (const [name, { points, paint }] of stats) {
         ? 1.22
         : 0.92;
   const miss = points.filter((q, i) => {
+    if (
+      name === 'approach/east-lake-red' &&
+      q.x > 579 &&
+      q.x < 586 &&
+      q.z > 131 &&
+      q.z < 152
+    ) {
+      // The 1.58 m retaining face must extend below the Biyun bank.
+      return offsets[i] < 0.007 || offsets[i] > 1.36;
+    }
     if (name === 'college/aula-walk') {
       // Only the raised east stair has a 2.16 m skirt. Keep the west
       // walkway above the local crest in the coarser campus terrain.

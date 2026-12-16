@@ -1539,7 +1539,7 @@ base['paving-lake-road-verge'] = verge_mesh
 road_verges = road_verge_meshes.build(C)
 base.update(road_verges)
 grade_lvrong_bank(base['terrain'], C['grass'])
-from lawn_drive import apply as finish_lawn_drive
+from east_lakeside import apply as fit_east_lakeside
 from rongjiang_clearance import apply as clear_rongjiang
 
 clear_rongjiang(base, C)
@@ -1549,6 +1549,7 @@ for k, m in base.items():
         m.object(
             k + ' · 可编辑',
             GROUND,
+fit_east_lakeside(base, C)
             {
                 'layer': 'sports' if k.endswith('sports') else 'roads',
                 'northCampus': True,
