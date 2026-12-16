@@ -161,6 +161,9 @@ def optimize_base(path, *, verges=None):
 
     changed = compact_ground(doc, binary)
     replace_terrain_tiles(doc, binary)
+    from library_ground_tiles import sink_tiles
+
+    sink_tiles(doc, binary)
     changed.add('terrain')
     if verges:
         from road_verge_meshes import replace_export

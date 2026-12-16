@@ -129,12 +129,23 @@ GRADE_D = (
 )
 
 
-def grade_apron(mesh, first, point, local, *, soil=False):
+def grade_apron(mesh, first, point, local, *, soil=False, apron_edges=False):
     # Lower the inherited road and bedding before setting the observed lawn grade.
     from materials_north_road import lower_north_street
 
     lower_north_street(mesh, first, point, local)
+    masks = apron_planes()
+    if apron_edges:
+        for face in mesh.f[first:]:
+            polygon = [local(mesh.v[j]) for j in face]
+            levels = skirt_levels(polygon, masks)
+            if levels:
+                for index, (w, d, _), h in zip(face, polygon, levels):
+                    mesh.v[index] = point(w, d, h)
+    _partition(mesh, first, point, local, masks, None, soil=soil)
 
+
+def apron_planes():
     masks = []
     for a, b in zip(GRADE_W, GRADE_W[1:]):
         for l, r in zip(GRADE_D, GRADE_D[1:]):
@@ -179,7 +190,45 @@ def grade_apron(mesh, first, point, local, *, soil=False):
                     return sx, sy, x[k] - sx * x[0] - sy * x[1]
 
                 masks.append((tri, (coefficients(2), coefficients(3))))
-    _partition(mesh, first, point, local, masks, None, soil=soil)
+    return masks
+
+
+def skirt_levels(polygon, masks, eps=1e-6):
+    """Reseat the two old vertical seams left by the cut at the east lawn.
+
+    The kerb at d=-20 and the riser inside the north wall have no plan area.
+    Project them onto the same grade as their tops. The retaining wall itself
+    and its cap are built separately, after this operation.
+    """
+    if all(abs(d + 20) <= eps and -22 <= w <= -16 + eps for w, d, _ in polygon):
+        if max(w for w, _, _ in polygon) - min(w for w, _, _ in polygon) < 0.1:
+            return None
+        stations = [(-16 if w >= -16 - eps else w, -20, h) for w, d, h in polygon]
+    elif all(
+        abs(w + 20.16) <= eps and -19.76 - eps <= d <= -18.21 + eps
+        for w, d, _ in polygon
+    ):
+        stations = [(-20.16, d, h) for w, d, h in polygon]
+    else:
+        return None
+    levels = []
+    for w, d, h in stations:
+        if d >= -18.21 - eps or w >= -16:
+            levels.append(h)
+            continue
+        for tri, (plane, weight) in masks:
+            if all(
+                (b[0] - a[0]) * (d - a[1]) - (b[1] - a[1]) * (w - a[0]) >= -1e-8
+                for a, b in zip(tri, tri[1:] + tri[:1])
+            ):
+                # Leave a narrow return where the two sides would coincide.
+                t = min(0.99, max(0, weight[0] * w + weight[1] * d + weight[2]))
+                target = plane[0] * w + plane[1] * d + plane[2]
+                levels.append(h + t * (target - h))
+                break
+        else:
+            raise ValueError(f'Missing apron grade at {w}, {d}')
+    return levels
 
 
 def _partition(mesh, first, point, local, masks, colors, *, soil=False):
