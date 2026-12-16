@@ -11,6 +11,7 @@ from shapely.geometry import Point, Polygon, box
 
 from vegetation_data import (
     apply_stage,
+    clear_background_conflicts,
     filter_zones,
     generate_background,
     load_background,
@@ -154,6 +155,20 @@ class BackgroundVegetationTests(unittest.TestCase):
             self.green if green is None else green,
             self.config,
         )
+
+    def test_clearance_corrections_preserve_species_and_require_fresh_grounding(self):
+        root = Path(__file__).resolve().parents[1]
+        moves = json.loads((root / 'data/tree-clearance-offsets.json').read_text())
+        rows = json.loads((root / 'public/data/vegetation.json').read_text())
+        published = {tuple(row[:2]): row for row in rows}
+        self.assertEqual(len(rows), len(published))
+        self.assertEqual(clear_background_conflicts(rows), rows)
+        for x, y, east, north in moves:
+            self.assertNotIn((x, y), published)
+            expected = published[east, north]
+            old = [x, y, *expected[2:4], -10]
+            self.assertEqual(clear_background_conflicts([old]), [expected[:4]])
+            self.assertEqual(len(expected), 5)
 
     def test_early_local_obstacle_cannot_reseed_distant_cells(self):
         patch = box(-120, -120, -65, -65)

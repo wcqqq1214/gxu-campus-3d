@@ -3098,17 +3098,78 @@
         }
       ]
     },
+    "way/759170266": {
+      "name": "第十一教学楼",
+      "footprintRevision": "e16d3cd35b3cfcec8edd5a847cb746ec3d70a729d094a26031302299adb4bd7e",
+      "height": 16.8,
+      "entrances": [
+        {
+          "id": "east",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 7,
+          "t": 0.475,
+          "width": 1.54,
+          "primary": true
+        },
+        {
+          "id": "north",
+          "polygon": 0,
+          "ring": 0,
+          "edge": 6,
+          "t": 0.078,
+          "width": 2.26,
+          "primary": false
+        }
+      ],
+      "evidence": {
+        "height": {
+          "status": "estimated",
+          "sourceRefs": [
+            "teachingElevenNorth",
+            "teachingElevenCorner",
+            "teachingElevenSE",
+            "teachingElevenNW"
+          ],
+          "note": "保留 OSM 四层。按北侧四排窗、东山墙三层高窗及室外台阶比例，门槛高出模型基准约 1.73 米，层间距约 3.6 米，加女儿墙后估算主体 16.8 米，未取得实测标高。"
+        },
+        "entrances": {
+          "status": "estimated",
+          "sourceRefs": [
+            "teachingElevenCorner",
+            "teachingElevenEast",
+            "teachingElevenSE",
+            "teachingElevenNW"
+          ],
+          "note": "东八栋西侧通道可见东端双向阶梯和方柱雨篷。北侧最西端另有折叠栅门，台阶中设推行斜面。门洞轴线、宽度和主次按外观估算。"
+        }
+      }
+    },
     "way/759132933": {
       "name": "第三教学楼",
       "footprintRevision": "cb6bcf2ec88b2f3d5032d41cb66b0a897022016ff50c3ada52451d3e26b771f5",
-      "levels": 8,
+      "levels": 7,
+      "floorHeight": 3.6,
       "evidence": {
         "levels": {
-          "status": "confirmed",
+          "status": "estimated",
           "sourceRefs": [
+            "thirdTeachingFlight",
+            "threeEastStair",
+            "threeWestWing",
+            "oldHighLayout",
             "gxuDonationProjects"
           ],
-          "note": "项目册PDF第34页（印刷第30页）西校园第三教学楼具名条目记载8层、1985年建成、面积4696平方米。采用历史楼栋层数，非2026年测绘；配图上缘裁切，不能逐层独立数全。"
+          "note": "以荟萃楼以南、二教以北且东端设室外折梯的长楼定位。东段可辨七排窗和六个外挑的半层休息平台，顶部另有雨篷。西翼按六排窗。捐赠项目册第34页记八层，规划图标六层，资料口径有出入，模型按可见楼层表达。"
+        },
+        "floorHeight": {
+          "status": "estimated",
+          "sourceRefs": [
+            "threeEastStair",
+            "threeWestWing",
+            "thirdTeachingFlight"
+          ],
+          "note": "用街景站位到外梯、墙角的平距和相邻平台或窗带的仰角差估算。不同立面约为3.3至3.8米，取统一层高3.6米。站位、挑出长度和透视有误差，未取得竣工尺寸。"
         },
         "facade": {
           "status": "estimated",
@@ -3124,12 +3185,12 @@
       },
       "review": {
         "levels": {
-          "status": "reviewed",
-          "note": "采用项目册文字8层；2022年校方考场表显示存在六楼，不把最高考场楼层当作总层数。"
+          "status": "partial",
+          "note": "连续航拍与东北角街景均能辨认东端折梯，结合北窗和西侧山墙复核。二教以南的育林楼不作为三教层数依据。"
         },
         "height": {
           "status": "partial",
-          "note": "8层乘3.3米估算层高得到26.4米；无实测总高度，非全部附楼高度已核实。"
+          "note": "按同一楼面间距估计东段屋面高约25.2米、西翼约21.6米，均从基准地坪起算，不含女儿墙。"
         },
         "roof": {
           "status": "partial",
@@ -3145,7 +3206,7 @@
         },
         "parts": {
           "status": "partial",
-          "note": "根据西北、西南站可见窗列区分较低西翼。主段沿用项目册八层；高差与分段端点为建模估值。"
+          "note": "西北、西南街景可见低翼，按与东段相差一层建模。分段端点沿用正射影像估值。"
         }
       }
     },
@@ -12210,6 +12271,55 @@
       },
       "displayName": "君武馆"
     },
+    "way/759079682": {
+      "name": "绿色能源与建筑节能研究开发中心",
+      "footprintRevision": "1fbb18d424904558891503264879368fb06994911baa3363d7b2f563d1534294",
+      "levels": 3,
+      "floorHeight": 3.55,
+      "evidence": {
+        "levels": {
+          "status": "estimated",
+          "sourceRefs": [
+            "junwuGallery",
+            "junwuEast"
+          ],
+          "note": "按一教南侧、机械工程学院北侧同一条形轮廓定位。西段红柱白栏外廊可见三层，东段粉黄墙面红瓦翼楼可见两层，采用最高可见楼层数。"
+        },
+        "floorHeight": {
+          "status": "estimated",
+          "sourceRefs": [
+            "junwuGallery"
+          ],
+          "note": "以门高、柱间距、栏杆和外廊可见的楼层为比例依据，取层高约3.55米。未取得施工图。"
+        }
+      },
+      "review": {
+        "levels": {
+          "status": "partial",
+          "note": "按一教南侧、机械工程学院北侧同一条形轮廓定位。西段红柱白栏外廊可见三层，东段粉黄墙面红瓦翼楼可见两层，采用最高可见楼层数。"
+        },
+        "height": {
+          "status": "partial",
+          "note": "西段三层按10.65米估算，低翼两层按7.1米估算，不含红瓦坡屋顶和台基。"
+        },
+        "roof": {
+          "status": "partial",
+          "note": "东翼瓦坡顶依街景估算，西段平屋面沿用原轮廓。"
+        },
+        "entrances": {
+          "status": "partial",
+          "note": "北面外廊、楼梯口和东翼转角门由街景定位。室内进深与背门未知。"
+        },
+        "facadeRules": {
+          "status": "partial",
+          "note": "红砖柱、花瓶栏杆、黄色腰线按旧街景表达。校方后续改造可能改变局部外观。"
+        },
+        "parts": {
+          "status": "partial",
+          "note": "西高东低的分段由实景确认，交接位置参照既有模型。"
+        }
+      }
+    },
     "way/759079685": {
       "name": "工程实践与训练中心",
       "footprintRevision": "bd9e5e9f192c0d08077f87830391f01b627df2508f716944bc538981e432b96d",
@@ -13714,7 +13824,8 @@
             "osm",
             "agriLabApproval2023",
             "agriFormwork2024",
-            "agriConstruction2025"
+            "agriConstruction2025",
+            "agriHallSouthPhoto2026"
           ],
           "note": "依俯拍在三翼转折处分割两处低连接，保留原三内院。七八层退台位置、桥净空与柱位据案例效果图估算，尚缺竣工屋面测绘。"
         }
@@ -14740,7 +14851,7 @@
       "name": "南侧学术中心（报告厅候选）",
       "footprintRevision": "e33f9c4ef3b1c1c7a7efe5ff10949c5068dab5be3215367e52e88b1a9a18076a",
       "levels": 1,
-      "height": 12.5,
+      "height": 31.5,
       "entrances": [
         {
           "id": "south-hall-entry",
@@ -14772,9 +14883,10 @@
         "height": {
           "status": "estimated",
           "sourceRefs": [
-            "agriFormwork2024"
+            "agriFormwork2024",
+            "agriHallSouthPhoto2026"
           ],
-          "note": "按设计透视估算大厅围护高度，作为独立大跨单层表达；尚无实测剖面。"
+          "note": "校庆正面照可见通高弧形幕墙、双向斜梯和悬挑圆盖。以门组及两侧楼层作尺度参照，估檐底 31.5 米，另有薄檐和浅拱；尚无实测剖面。"
         }
       }
     },

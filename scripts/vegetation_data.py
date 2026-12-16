@@ -211,6 +211,27 @@ def apply_west_dorm_canopy(root, candidates, existing):
     return kept + additions, additions
 
 
+def clear_background_conflicts(rows, root=ROOT):
+    """Move schematic trees off obstacles and unsupported terrain edges.
+
+    Rows are keyed by their original centre, never their order in the export.
+    A moved centre must be grounded again by Blender before publication.
+    """
+    moves = read_json(root / 'data/tree-clearance-offsets.json')
+    centers = {(x, y): (east, north) for x, y, east, north in moves}
+    if (
+        len(centers) != len(moves)
+        or len(set(centers.values())) != len(moves)
+        or set(centers).intersection(centers.values())
+    ):
+        raise ValueError('Tree clearance corrections must be unique and idempotent')
+    result = []
+    for row in rows:
+        corrected = centers.get(tuple(row[:2]))
+        result.append([*corrected, *row[2:4]] if corrected else row)
+    return result
+
+
 def prepare_vegetation(root=ROOT):
     from courtyard_data import apply_courtyards
     from vegetation_avenues import apply_avenues, derive_avenues
@@ -244,6 +265,7 @@ def prepare_vegetation(root=ROOT):
     }
     # Restore the avenue layout first if a previous canopy override was removed.
     background_rows = [t for t in trees if tuple(t[:2]) not in prior_canopy]
+    background_rows = clear_background_conflicts(background_rows, root)
     candidates, avenue_records = apply_avenues(background_rows, derive_avenues(root))
     candidates, courtyard_records = apply_courtyards(candidates, sites)
     candidates, canopy = apply_west_dorm_canopy(root, candidates, trees)
