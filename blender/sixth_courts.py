@@ -5,7 +5,13 @@ import math
 from geometry import Mesh
 from sixth_planting import court_beds
 
-LANDING = 0.76
+# Seven visible risers at the south portico. The surveyed-model tile
+# surface at the stair centre is 85 mm above the shell datum. Riser and
+# going are estimates from the 2017 oblique photograph, not a site survey.
+SOUTH_APRON = 0.085
+SOUTH_RISERS = 7
+LANDING = SOUTH_APRON + SOUTH_RISERS * 0.15
+APRON_LEVELS = {'south': SOUTH_APRON, 'north': 0.345, 'west': 0.35, 'east': 0.059}
 SOFFIT = 5.2
 
 
@@ -98,15 +104,17 @@ def _lobby_wall(wall, length, passage, C, detail):
         _panel(wall, 0, 0.08, 4.68, length, 0.52, C['gateStone'])
         for i in range(bays):
             x = (i + 0.5 - bays / 2) * span
-            _panel(wall, x, 0.16, 1.3, span - 0.94, 3.08, glass)
+            _panel(
+                wall, x, 0.16, LANDING + 0.54, span - 0.94, 4.38 - LANDING - 0.54, glass
+            )
         return
-    wall.box(0, 0.06, 1.02, length, 0.15, 0.54, granite)
+    wall.box(0, 0.06, LANDING + 0.26, length, 0.15, 0.54, granite)
     wall.box(0, 0.18, 4.96, length, 0.42, 0.52, stone)
     for i in range(bays + 1):
         x = (i - bays / 2) * span
-        wall.box(x, 0.16, 2.79, 0.52, 0.48, 4.12, granite)
+        wall.box(x, 0.16, (LANDING + 4.82) / 2, 0.52, 0.48, 4.88 - LANDING, granite)
         wall.box(x, 0.18, 4.63, 0.62, 0.55, 0.17, C['gateStone'])
-        wall.box(x, 0.18, 0.93, 0.61, 0.55, 0.4, frame)
+        wall.box(x, 0.18, LANDING + 0.17, 0.61, 0.55, 0.4, frame)
         for course in range(1, 5):
             _panel(wall, x, 0.409, 1.1 + course * 0.69, 0.52, 0.016, frame)
     for i in range(bays):
@@ -115,7 +123,7 @@ def _lobby_wall(wall, length, passage, C, detail):
             not passage and bays > 1 and i == (bays - 1) // 2
         )
         width = span - 1.04
-        sill = LANDING if door else 1.53
+        sill = LANDING if door else LANDING + 0.77
         top = 4.38
         wall.box(
             x, 0.096, (sill + top) / 2, width + 0.19, 0.14, top - sill + 0.15, frame
@@ -125,10 +133,12 @@ def _lobby_wall(wall, length, passage, C, detail):
         wall.box(x, 0.2, 3.37, width + 0.08, 0.085, 0.11, frame)
         wall.box(x, 0.2, (sill + top) / 2, 0.085, 0.08, top - sill, frame)
         if door:
-            _panel(wall, x, 0.196, 2.17, width, 0.085, C['metal'])
+            _panel(wall, x, 0.196, LANDING + 1.41, width, 0.085, C['metal'])
             for side in (-1, 1):
-                wall.box(x + side * 0.16, 0.25, 1.89, 0.048, 0.14, 0.71, C['metal'])
-            wall.box(x, 0.2, 0.94, width, 0.1, 0.28, granite)
+                wall.box(
+                    x + side * 0.16, 0.25, LANDING + 1.13, 0.048, 0.14, 0.71, C['metal']
+                )
+            wall.box(x, 0.2, LANDING + 0.18, width, 0.1, 0.28, granite)
         else:
             wall.box(x, 0.18, sill - 0.06, width + 0.29, 0.38, 0.12, C['gateStone'])
 
