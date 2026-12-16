@@ -8,6 +8,18 @@ import {
 import type { Building, Landmark } from './types';
 
 const LANDMARK_ALIASES: Record<string, string[]> = {
+  laboratory: [
+    '西综合实验大楼',
+    '西综合实验楼',
+    '西综',
+    'West Campus Laboratory',
+  ],
+  stadium: [
+    '西综合体育馆',
+    '西校园综合体育馆',
+    '西体',
+    'West Campus Gymnasium',
+  ],
   'east-campus-north-gate': [
     '东校园北门',
     '东校园北区北门',
@@ -38,7 +50,7 @@ const LANDMARK_ALIASES: Record<string, string[]> = {
   ],
   'south-gate': ['南门', '大学东路校门'],
   'south-side-gate': ['西南门', '南大门西侧门', 'Southwest Gate'],
-  library: ['校图书馆', '西大图书馆'],
+  library: ['校图书馆', '西大图书馆', '漓江书院', 'Lijiang Bookstore'],
   huixue: [
     '君武文化艺术教育中心',
     'Huixuetang Hall',
@@ -132,6 +144,11 @@ export function navigationFootprints(
       ...b,
       layer: 'buildings' as const,
     })),
+    ...getPlaceSearchIndex(buildings, landmarks).featuredBuildings.map((b) => ({
+      ...b,
+      landmark: b.id,
+      layer: 'buildings' as const,
+    })),
     ...landmarks
       .filter((l) =>
         ['gate', 'bridge', 'sculpture', 'garden'].includes(l.placeKind ?? ''),
@@ -147,7 +164,7 @@ export function navigationFootprints(
               ? ('roads' as const)
               : ('buildings' as const),
           height: l.height,
-          elevation: l.elevation,
+          elevation: l.islandElevation ?? l.elevation,
           polygons: [
             [
               l.pickPolygon ?? [
@@ -180,7 +197,23 @@ const EXCLUDED_BUILDINGS = new Set([
   'north-campus/lab-east',
 ]);
 
-/** Named campus buildings outside the curated catalogue: search-only destinations, not toured. */
+/** Building IDs retain their original footprints, model chunks and share links. */
+const featuredBuildingIds = new Set([
+  'way/759132933', // 第三教学楼
+  'relation/11970573', // 育林楼
+  'relation/12875606', // 土木建筑工程学院
+  'way/759337794', // 萃苑餐厅
+  'way/759170267', // 校医院
+  'relation/20369638', // 农林动教学科研实验中心
+  'way/759193120', // 东校园体育馆
+  'north-campus/teaching-north-middle', // 第十六教学楼
+]);
+
+export function isFeaturedBuilding(id: string) {
+  return featuredBuildingIds.has(id);
+}
+
+/** Named campus buildings without a standalone landmark model. */
 export function searchableBuildings(
   buildings: Building[],
   landmarks: Landmark[],
@@ -309,12 +342,12 @@ const venueTerms = new Map(
   ]),
 );
 
-/** Use the original landmark name on the explore tab and for its original purpose. */
+/** Tour stops keep their map names unless the search names a college at that site. */
 export function destinationName(place: Place, locale: Locale, query = '') {
   const venue = collegeVenues.get(place.id);
   const original = placeName(place.name, locale);
   if (!venue) return original;
-  if (place.id === venue.landmark) {
+  if (place.id === venue.landmark || isFeaturedBuilding(place.id)) {
     const term = normalizeName(query);
     if (
       !term ||
@@ -387,10 +420,17 @@ function buildSearchIndex(buildings: Building[], landmarks: Landmark[]) {
   const featured = landmarks.map((p) =>
     indexPlace(p, LANDMARK_ALIASES[p.id] ?? []),
   );
-  const ordinary = searchableBuildings(buildings, landmarks).map((b) =>
+  const named = searchableBuildings(buildings, landmarks);
+  const byId = new Map(named.map((b) => [b.id, b]));
+  const featuredBuildings = [...featuredBuildingIds]
+    .map((id) => byId.get(id))
+    .filter((b): b is Building => Boolean(b));
+  const ordinary = named.map((b) =>
     indexPlace(b, BUILDING_ALIASES[b.id] ?? []),
   );
   return {
+    featuredBuildings,
+    stops: [...landmarks, ...featuredBuildings],
     query(value: string, locale: Locale = 'zh') {
       const term = normalizeName(value);
       if (!term)

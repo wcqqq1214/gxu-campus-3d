@@ -105,6 +105,55 @@ test('西区三栋楼的选中轮廓与测得的主屋面、梯间和内院相�
   }
 });
 
+test('精选楼栋按真实分区拾取门廊、连廊、退台和采光井', () => {
+  const picks = navigationFootprints(runtimeBuildings(buildings), landmarks);
+  for (const [id, samples] of [
+    [
+      'way/759337794',
+      [
+        [-572.3, -579.5, 9.7],
+        [-573, -564, 24.4],
+      ],
+    ],
+    [
+      'relation/12875606',
+      [
+        [-512.7, -831.2, 26.4],
+        [-502.8, -800.8, 10.8],
+        [-522.3, -816.4, 13.2],
+        [-514.2, -855.3, 7.2],
+        [-500, -815, undefined],
+      ],
+    ],
+    [
+      'relation/20369638',
+      [
+        [182.2, 569.7, 29.7],
+        [122.7, 591.4, 35.1],
+        [159.5, 608, 42.3],
+        [123.7, 566.7, 7.2],
+        [161, 590.4, undefined],
+        [161, 536, undefined],
+      ],
+    ],
+  ]) {
+    const b = picks.find((p) => p.landmark === id);
+    const mesh = footprintMesh(b);
+    const lines = buildingSelectionEdges(b, null, []);
+    const attr = lines.getAttribute('position');
+    const heights = new Set(
+      Array.from(
+        { length: attr.count },
+        (_, i) => Math.round((attr.getY(i) - b.elevation) * 100) / 100,
+      ),
+    );
+    for (const [x, north, h] of samples) {
+      assert.equal(top(mesh, x, north, b.elevation), h, String([id, x, north]));
+      if (h !== undefined) assert.ok(heights.has(h), [id, h].join(' '));
+    }
+  }
+});
+
 test('低机位可穿过图书馆挑檐选中时光之门，也可点中东翼实体外墙', () => {
   const proxies = navigationFootprints(
     runtimeBuildings(buildings),
@@ -115,9 +164,9 @@ test('低机位可穿过图书馆挑檐选中时光之门，也可点中东翼�
     return mesh;
   });
   const eye = new Vector3(283.565, 7, 477.756);
-  // In the shipped GLBs these rays hit the sculpture at 154 m and the tile wall at 15 m.
+  // In the shipped GLBs these rays hit the sculpture at 156.3 m and the tile wall at 15 m.
   for (const [target, id] of [
-    [[193.17, 17.245, 345.738], 'time-gate'],
+    [[193.17, 11.95, 345.738], 'time-gate'],
     [[250, 7, 470], 'library'],
   ]) {
     const ray = new Raycaster(eye, new Vector3(...target).sub(eye).normalize());

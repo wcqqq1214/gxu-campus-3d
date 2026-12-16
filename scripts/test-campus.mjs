@@ -93,7 +93,9 @@ test('关系去重、要素 ID 与目录互相对应', async () => {
       sourceId = 'infillPlan';
     } else if (b.geometrySource === 'ortho-located-typology') {
       sourceId = 'oldHighLayout';
-    } else if (b.geometrySource === 'university-design-and-construction-photos') {
+    } else if (
+      b.geometrySource === 'university-design-and-construction-photos'
+    ) {
       sourceId = 'eastGraduateTopping';
     } else if (b.geometrySource === 'manual-imagery-trace') {
       sourceId = b.id.startsWith('north-campus/')
@@ -205,6 +207,7 @@ test('GLB 资源、压缩、自包含纹理和分区映射', async () => {
     manifest.base,
     manifest.trees,
     manifest.treesNear,
+    manifest.fitments,
     ...manifest.zones,
     ...manifest.landmarks,
     ...manifest.infrastructure,
@@ -289,7 +292,10 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
   assert.equal(parts.length, 5);
   const profile = library.architecture.courtyard;
   const galleries = profile.galleries;
-  assert.deepEqual(galleries.map((g) => g.level), [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(
+    galleries.map((g) => g.level),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10],
+  );
   for (const [index, g] of galleries.entries()) {
     assert.ok(g.floor > g.soffit);
     assert.ok(g.edgeY - g.glassY > 2.4 && g.edgeY - g.glassY < 3.2);
@@ -299,39 +305,56 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
   assert.ok(Math.max(...lips) - Math.min(...lips) < 0.6);
   const fifth = galleries.find((g) => g.level === 5);
   assert.ok(Math.abs(profile.northGlassY - fifth.edgeY - 19.37) < 0.65);
-  assert.ok(Math.abs(profile.northGlassY - profile.shellRing[2][1] - 9.145) < 0.05);
+  assert.ok(
+    Math.abs(profile.northGlassY - profile.shellRing[2][1] - 9.145) < 0.05,
+  );
   assert.ok(Math.abs(profile.northDoorY - profile.southDoorY - 22.0) < 1);
   const south = profile.floorSections[0];
   const north = profile.floorSections.at(-1);
   assert.ok(Math.abs(north.y - south.y - 17) < 0.01);
   for (const [i, h] of north.heights.entries()) {
     const gradeDrop = h - south.heights[i];
-    assert.ok(gradeDrop > 0.17 && gradeDrop < 0.30);
+    assert.ok(gradeDrop > 0.17 && gradeDrop < 0.3);
   }
   // Roof sections surround the scanned well. The published OSM geometry
   // separately retains the original mapped building and courtyard.
   const { origin, angle } = library.architecture;
   assert.equal(library.polygons[0].length, 2);
-  const court = profile.shellRing.slice(0, -1).map(([x, y]) => new Vector2(x, y));
-  const courtTriangles = ShapeUtils.triangulateShape(court, []).map((ids) => ids.map((i) => court[i]));
+  const court = profile.shellRing
+    .slice(0, -1)
+    .map(([x, y]) => new Vector2(x, y));
+  const courtTriangles = ShapeUtils.triangulateShape(court, []).map((ids) =>
+    ids.map((i) => court[i]),
+  );
   assert.ok(courtTriangles.length > 0);
   function disjoint(a, b) {
-    return [a, b].some((triangle) => triangle.some((p, i) => {
-      const q = triangle[(i + 1) % 3];
-      const axis = new Vector2(q.y - p.y, p.x - q.x).normalize();
-      const u = a.map((v) => v.dot(axis)), v = b.map((v) => v.dot(axis));
-      return Math.min(Math.max(...u), Math.max(...v)) -
-        Math.max(Math.min(...u), Math.min(...v)) <= 1e-5;
-    }));
+    return [a, b].some((triangle) =>
+      triangle.some((p, i) => {
+        const q = triangle[(i + 1) % 3];
+        const axis = new Vector2(q.y - p.y, p.x - q.x).normalize();
+        const u = a.map((v) => v.dot(axis)),
+          v = b.map((v) => v.dot(axis));
+        return (
+          Math.min(Math.max(...u), Math.max(...v)) -
+            Math.max(Math.min(...u), Math.min(...v)) <=
+          1e-5
+        );
+      }),
+    );
   }
   for (const part of parts) {
     part.polygons.forEach((rings, i) => {
-      const points = rings.flatMap((r) => r.slice(0, -1).map(([x, y]) => new Vector2(x, y)));
+      const points = rings.flatMap((r) =>
+        r.slice(0, -1).map(([x, y]) => new Vector2(x, y)),
+      );
       const indices = part.triangles[i];
       assert.ok(indices.length >= 3);
       for (let j = 0; j < indices.length; j += 3) {
         const triangle = indices.slice(j, j + 3).map((k) => points[k]);
-        assert.ok(courtTriangles.every((ct) => disjoint(ct, triangle)), part.name);
+        assert.ok(
+          courtTriangles.every((ct) => disjoint(ct, triangle)),
+          part.name,
+        );
       }
     });
   }
@@ -349,7 +372,10 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
       0,
     );
   const outer = library.polygons[0][0].map(([x, y]) => {
-    const v = new Vector2(x - origin[0], y - origin[1]).rotateAround(new Vector2(), -angle);
+    const v = new Vector2(x - origin[0], y - origin[1]).rotateAround(
+      new Vector2(),
+      -angle,
+    );
     return [v.x, v.y];
   });
   const shifted = outer.map((p) => [...p]);
@@ -357,7 +383,9 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
   for (const wing of profile.wingReturns) {
     const expected = wing.side === 'west' ? 3.55 : 2.65;
     for (const [i, point] of wing.oldEdge.entries()) {
-      const at = outer.findIndex((p) => Math.hypot(p[0]-point[0], p[1]-point[1]) < 0.001);
+      const at = outer.findIndex(
+        (p) => Math.hypot(p[0] - point[0], p[1] - point[1]) < 0.001,
+      );
       assert.ok(at >= 0);
       const next = wing.newEdge[i];
       assert.ok(Math.abs(point[0] - next[0]) < 1e-6);
@@ -367,10 +395,12 @@ test('新公寓绑定现有 24 层轮廓，图书馆局部裁剪保留内院', (
   }
   const released = Math.abs(ringArea(outer)) - Math.abs(ringArea(shifted));
   assert.ok(released > 80 && released < 96);
-  assert.ok(Math.abs(
-    parts.reduce((sum, part) => sum + area(part.polygons), 0)
-    - (Math.abs(ringArea(shifted)) - Math.abs(ringArea(profile.shellRing))),
-  ) < 0.001);
+  assert.ok(
+    Math.abs(
+      parts.reduce((sum, part) => sum + area(part.polygons), 0) -
+        (Math.abs(ringArea(shifted)) - Math.abs(ringArea(profile.shellRing))),
+    ) < 0.001,
+  );
 });
 test('图书馆与公寓入口的树冠避让台阶和柱廊', async () => {
   const trees = await json('vegetation');
@@ -494,10 +524,19 @@ test('时光之门绑定原雕塑节点、保留别名并纳入精选文体地�
           m.pbrMetallicRoughness.metallicFactor > 0.9,
       ),
     );
-    const positions = gltf.meshes[node[0].mesh].primitives.map(
-      (p) => gltf.accessors[p.attributes.POSITION],
-    );
-    assert.ok(Math.max(...positions.map((p) => p.max[1])) > l.elevation + 19);
+    // The GXU foundation guide, p. 10, gives approximately 12.8 m.
+    // Both LODs are seated on the raised lawn, above the bare DEM.
+    assert.equal(l.height, 12.8);
+    assert.ok(l.sourceRefs.includes('timeGateGuide'));
+    const top = (material) =>
+      Math.max(
+        ...gltf.meshes[node[0].mesh].primitives
+          .filter((p) => gltf.materials[p.material].name === material)
+          .map((p) => gltf.accessors[p.attributes.POSITION].max[1]),
+      );
+    const lawn = top('grass');
+    assert.ok(Math.abs(lawn - (l.islandElevation - 0.02)) < 0.005);
+    assert.ok(Math.abs(top('timeSilver') - lawn - l.height) < 0.005, name);
   }
   assert.ok(manifest.landmarks.some((m) => m.id === l.id));
 });

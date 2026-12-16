@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
+import { renderStill } from '../lib/campus/scene-export.ts';
 import {
   buildingPose,
   fitBox,
   fitPoints,
   campusOverviewPoints,
+  composeProjection,
+  frameSharedCamera,
   landmarkBox,
   landmarkPose,
   landmarkDirection,
@@ -24,6 +27,148 @@ function layout(width, height, left, top, frameWidth, frameHeight) {
 const desktop = layout(1280, 720, 368, 106, 816, 572);
 const portrait = layout(390, 844, 18, 94, 298, 310);
 const landscape = layout(844, 390, 328, 106, 446, 242);
+
+test('窄屏下载按 16:9 取景，发生编码错误时也恢复原镜头和像素比', () => {
+  const camera = new PerspectiveCamera(41, 1, 0.12, 14000);
+  composeProjection(camera, portrait.frame, 390, 844, true);
+  const matrix = camera.projectionMatrix.clone();
+  let size = [390, 844, 1.4];
+  const renderer = {
+    getSize: (v) => v.set(size[0], size[1]),
+    getPixelRatio: () => size[2],
+    setDrawingBufferSize: (...values) => {
+      size = values;
+    },
+  };
+  const visible = () => {
+    assert.deepEqual(size, [1920, 1080, 1]);
+    assert.equal(camera.aspect, 16 / 9);
+    assert.equal(camera.zoom, 1);
+    assert.equal(camera.view.enabled, false);
+    return 'ok';
+  };
+  const take = (fn) =>
+    renderStill(
+      renderer,
+      camera,
+      () => {},
+      () => {},
+      fn,
+    );
+  assert.equal(take(visible), 'ok');
+  assert.ok(camera.projectionMatrix.equals(matrix));
+  assert.throws(
+    () =>
+      take(() => {
+        visible();
+        throw Error('No canvas');
+      }),
+    /No canvas/,
+  );
+  assert.ok(camera.projectionMatrix.equals(matrix));
+  assert.deepEqual(size, [390, 844, 1.4]);
+});
+
+test('取景在横竖屏都保留画面中心区域，切回地图恢复焦距', () => {
+  const camera = new PerspectiveCamera(41, 1, 0.12, 14000);
+  const half = 10 * Math.tan((41 * Math.PI) / 360);
+  for (const {
+    viewport: { width, height },
+    frame,
+  } of [desktop, portrait, landscape, layout(1920, 1080, 0, 0, 1920, 1080)]) {
+    composeProjection(camera, frame, width, height, true);
+    const eye = camera.position.clone();
+    for (const x of [-1.5, 1.5])
+      for (const y of [-1, 1]) {
+        const ndc = new Vector3(x * half, y * half, -10).project(camera);
+        const u = ((1 + ndc.x) * width) / 2,
+          v = ((1 - ndc.y) * height) / 2;
+        assert.ok(
+          u >= frame.left - 0.001 && u <= frame.left + frame.width + 0.001,
+        );
+        assert.ok(
+          v >= frame.top - 0.001 && v <= frame.top + frame.height + 0.001,
+        );
+      }
+    composeProjection(camera, frame, width, height, false);
+    assert.equal(camera.zoom, 1);
+    assert.deepEqual(camera.position, eye);
+  }
+});
+
+test('跨屏分享保持原机位与取景范围，艺术学院门前不会退进六教', () => {
+  const camera = new PerspectiveCamera(41, 1, 1, 30000);
+  for (const [x, y, z, tx, ty, tz, span] of [
+    [333.5, 8.6, 136.4, 349.93, 6.97, 132.53, 6.24],
+    [-6, 21, 660, -53, 16.5, 694, 19.5],
+    [468.25, 14.92, 119.66, 417.1, 10.11, 118.32, 19.25],
+  ]) {
+    const eye = new Vector3(x, y, z),
+      target = new Vector3(tx, ty, tz);
+    for (const {
+      viewport: { width, height },
+      frame,
+    } of [desktop, portrait, landscape, portrait, desktop]) {
+      composeProjection(camera, frame, width, height, false);
+      frameSharedCamera(camera, frame, height, target, eye, span, 2, 18000);
+      assert.ok(camera.position.distanceTo(eye) < 1e-8);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+      const point = target.clone().project(camera);
+      assert.ok(
+        Math.abs(((point.x + 1) * width) / 2 - frame.left - frame.width / 2) <
+          1e-5,
+      );
+      assert.ok(
+        Math.abs(((1 - point.y) * height) / 2 - frame.top - frame.height / 2) <
+          1e-5,
+      );
+      const edge = new Vector3(
+        frame.width <= frame.height ? span : 0,
+        frame.width > frame.height ? span : 0,
+        0,
+      )
+        .applyQuaternion(camera.quaternion)
+        .add(target)
+        .project(camera);
+      const size = Math.hypot(
+        (edge.x - point.x) * width,
+        (edge.y - point.y) * height,
+      );
+      assert.ok(Math.abs(size - Math.min(frame.width, frame.height)) < 1e-5);
+    }
+  }
+});
+test('分享镜头仍遵守地图距离和焦距范围，再选地点恢复普通视野', () => {
+  const camera = new PerspectiveCamera(41, 1, 1, 30000);
+  const {
+    frame,
+    viewport: { width, height },
+  } = portrait;
+  const target = new Vector3();
+  for (const [d, span, actual] of [
+    [1.99, 10000, 2],
+    [25000, 0.01, 18000],
+  ]) {
+    frameSharedCamera(
+      camera,
+      frame,
+      height,
+      target,
+      new Vector3(0, 0, d),
+      span,
+      2,
+      18000,
+    );
+    assert.ok(Math.abs(camera.position.z - actual) < 1e-8);
+    assert.ok(
+      camera.zoom >= frame.width / (1.5 * height) - 1e-12 && camera.zoom <= 4,
+    );
+    assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
+  }
+  composeProjection(camera, frame, width, height, false);
+  assert.equal(camera.zoom, 1);
+});
 
 function boxCorners(box) {
   const points = [];
@@ -87,6 +232,47 @@ const landmarks = JSON.parse(
 const buildings = JSON.parse(
   await readFile(new URL('../public/data/buildings.json', import.meta.url)),
 );
+test('全校取景给南门、校界和屋顶留出空间，避开下载图片的署名条', async () => {
+  const boundary = JSON.parse(
+    await readFile(
+      new URL('../public/data/campus-boundary.json', import.meta.url),
+    ),
+  );
+  const views = JSON.parse(
+    await readFile(new URL('../data/campus-views.json', import.meta.url)),
+  );
+  const [, pose] = views.campus;
+  const points = campusOverviewPoints(
+    boundary.rings,
+    buildings.filter((b) => b.insideCampus),
+    landmarks,
+  );
+  const camera = new PerspectiveCamera(41, 1, 1, 14000);
+  camera.position.fromArray(pose);
+  camera.lookAt(new Vector3().fromArray(pose, 3));
+  camera.updateMatrixWorld();
+  for (const {
+    viewport: { width, height },
+    frame,
+  } of [
+    desktop,
+    portrait,
+    landscape,
+    layout(320, 640, 18, 84, 236, 223),
+    layout(1920, 1080, 0, 0, 1920, 1080),
+  ]) {
+    composeProjection(camera, frame, width, height, true);
+    const footer = width === 1920 ? 64 : 0;
+    for (const point of points) {
+      const ndc = point.clone().project(camera);
+      const x = ((1 + ndc.x) * width) / 2 - frame.left;
+      const y = ((1 - ndc.y) * height) / 2 - frame.top;
+      assert.ok(
+        x >= 0 && x <= frame.width && y >= 0 && y <= frame.height - footer,
+      );
+    }
+  }
+});
 test('全景按实际校界与屋顶构图，在手机、横屏和桌面完整显示且减少空白', async () => {
   const boundary = JSON.parse(
     await readFile(
@@ -389,5 +575,55 @@ test('校医院全貌从两处入口之间的西北方取景，桌面和手机�
     assert.ok(Math.abs(bearing - 301.4) < 1, `校医院取景方位 ${bearing}°`);
 
     assertFramed(points, pose, frame, viewport, 0);
+  }
+});
+
+test('校门与楼栋的入口实景机位在桌面及横竖屏内保持门洞可见', () => {
+  // Approximate centres of the visible door or opening, in viewer metres.
+  // An approach succeeds if it can see across the jambs on the street side.
+  for (const [id, x, height, z, bearing] of [
+    ['south-gate', -373, 1, 1246, 180],
+    ['west-gate', -815, 2, 234, 270],
+    ['donggao-gate', 598, 2, -756, 90],
+    ['north-campus-north-gate', 26, -2, -1150, 189],
+    ['north-public-gate', -215, 5, 190, 8],
+    ['south-side-gate', -577, 1, 1138, 180],
+    ['auditorium', -380.5, 6.5, 667, 180],
+    ['huixue', -178, 9, 511, 90],
+    ['computer', -221, 6, 749, 0],
+    ['teaching-two', -105, 5, 770, 180],
+    ['teaching-ten', 170, 7, 204, 164],
+    ['student-center', 281, 6, -23, 180],
+    ['international-residence', 443, 4, 365, 151],
+    ['veterinary-hospital', -875, 0, -735, 270],
+  ]) {
+    const place = landmarks.find((b) => b.id === id);
+    const a = (bearing * Math.PI) / 180;
+    const outward = new Vector3(Math.sin(a), 0, -Math.cos(a));
+    const across = new Vector3(Math.cos(a), 0, Math.sin(a));
+    if (id === 'computer') assert.equal(place.frontBearing, 0);
+    for (const { frame, viewport } of [desktop, portrait, landscape]) {
+      const anchor = new Vector3(x, height, z);
+      if (id === 'teaching-two' && viewport.height > viewport.width)
+        anchor.x = -108.5;
+      const pose = landmarkPose(place, 'entrance', { anchor }, frame, viewport);
+      const back = pose.position.clone().sub(anchor);
+      assert.ok(back.y > 0 && back.setY(0).normalize().dot(outward) > 0.87, id);
+      assertFramed(
+        [-1, 1].flatMap((s) =>
+          [-0.8, 0.8].map((dy) =>
+            anchor
+              .clone()
+              .addScaledVector(across, s * 0.71)
+              .add(new Vector3(0, dy, 0)),
+          ),
+        ),
+        pose,
+        frame,
+        viewport,
+        0,
+        id,
+      );
+    }
   }
 });

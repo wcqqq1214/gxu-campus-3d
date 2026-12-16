@@ -1,5 +1,58 @@
-import { Box3, Sphere, Vector3, type Object3D } from 'three';
+import {
+  Box3,
+  Sphere,
+  Vector3,
+  type Object3D,
+  type PerspectiveCamera,
+} from 'three';
 import type { Building, Landmark, LandmarkView, ViewportFrame } from './types';
+
+function photoZoom(frame: ViewportFrame, height: number) {
+  return Math.min(1, frame.height / height, frame.width / (1.5 * height));
+}
+
+/** Preserve the central 3:2 area of a saved 16:9 shot without moving the eye.
+ * The rest of the map retains its usual field of view and off-centre projection. */
+export function composeProjection(
+  camera: PerspectiveCamera,
+  frame: ViewportFrame,
+  width: number,
+  height: number,
+  fixedEye: boolean,
+) {
+  camera.zoom = fixedEye ? photoZoom(frame, height) : 1;
+  camera.setViewOffset(
+    width,
+    height,
+    width / 2 - (frame.left + frame.width / 2),
+    height / 2 - (frame.top + frame.height / 2),
+    width,
+    height,
+  );
+}
+
+/** Adapt a shared view to the usable part of the map. Moving the eye
+ * backwards to fit a narrow screen can cross a building on the opposite
+ * side of a street. Keep the saved perspective and change the lens only. */
+export function frameSharedCamera(
+  camera: PerspectiveCamera,
+  frame: ViewportFrame,
+  height: number,
+  target: Vector3,
+  eye: Vector3,
+  span: number,
+  minDistance: number,
+  maxDistance: number,
+) {
+  const offset = eye.clone().sub(target).clampLength(minDistance, maxDistance);
+  camera.position.copy(target).add(offset);
+  const usable = Math.min(frame.width, frame.height) / Math.max(1, height);
+  const tangent = Math.tan((camera.fov * Math.PI) / 360);
+  // Bound hand-edited spans to 1.5 times the nominal half-span or a 4x crop.
+  const zoom = (offset.length() * usable * tangent) / span;
+  camera.zoom = usable > 0 ? Math.max(usable / 1.5, Math.min(4, zoom)) : 1;
+  camera.updateProjectionMatrix();
+}
 
 /** Opt-in measurement mode: retain a shared pose when starting an orbit. */
 export function benchmarkOrbitEnabled(search: string) {
@@ -234,17 +287,11 @@ export function entranceBox(
     );
   }
   if (place.placeKind === 'sculpture') {
-    return new Box3(
-      new Vector3(
-        place.center[0] - 8,
-        place.elevation - 0.5,
-        -place.center[1] - 7,
-      ),
-      new Vector3(
-        place.center[0] + 8,
-        place.elevation + place.height + 3,
-        -place.center[1] + 7,
-      ),
+    // Include the measured height above the island, with margin around all three feet.
+    const base = place.islandElevation ?? place.elevation;
+    return new Box3().setFromCenterAndSize(
+      new Vector3(place.center[0], base + place.height * 0.5, -place.center[1]),
+      new Vector3(11.2, place.height + 1.1, 9.4),
     );
   }
   if (place.placeKind === 'bridge') {
@@ -301,6 +348,53 @@ type Pose = { target: Vector3; position: Vector3 };
 type Viewport = { width: number; height: number };
 export type MapView = 'top' | 'north';
 
+// Door (east, height, -north), eye on the clear approach, and maximum
+// travel as a multiple of that offset. Above each limit an intervening
+// wing or surveyed tree occludes the doorway. Aprons, paths and shelters
+// can extend well beyond the facade in either level of detail.
+type Approach = [number, number, number, number, number, number, number];
+const approaches: Partial<Record<string, Approach>> = {
+  'south-gate': [-373.29, 1.65, 1246, -373.29, 6.85, 1308, 2.7],
+  'west-gate': [-815, 2.65, 233.8, -844.6, 5.15, 232.6, 2.4],
+  'donggao-gate': [597.6, 2.7, -756, 606.7, 4.2, -754.5, 2.65],
+  'north-campus-north-gate': [25.8, -1.35, -1150, 21, 1.75, -1125, 1.96],
+  'north-public-gate': [-215.3, 5.2, 190, -214.1, 7.35, 169.25, 1.09],
+  'south-side-gate': [-577.35, 1.63, 1138, -577.4, 4.2, 1161, 1.95],
+  auditorium: [-380.51, 6.9, 666.6, -380.51, 12.2, 704, 2.25],
+  huixue: [-178, 10.5, 510.7, -126, 17.5, 493, 1.93],
+  computer: [-220.55, 6.1, 749.27, -221.75, 8.8, 725, 2.8],
+  'teaching-two': [-104.7, 5.1, 769.6, -104.7, 7.65, 785.75, 1.04],
+  'teaching-ten': [169.8, 7.12, 203.9, 167.3, 10.75, 226.3, 1.65],
+  'student-center': [281.2, 6.35, -22.6, 280.5, 8.5, -3, 1.85],
+  'international-residence': [443.3, 4.24, 364.5, 457.6, 7.4, 386, 1.65],
+  'veterinary-hospital': [-874.5, 0.44, -735, -889.8, 2.6, -739.25, 2.85],
+};
+
+function approachPose(id: string, frame: ViewportFrame, viewport: Viewport) {
+  const approach = approaches[id];
+  if (!approach) return null;
+  const [x, y, z, east, height, south, max] = approach;
+  const scale = Math.max(
+    1,
+    Math.min(max, viewport.height / Math.min(frame.width, frame.height)),
+  );
+  // The west door of Teaching 2 stays in view when the phone's sheet
+  // leaves space for only one of the two entrances in the recessed hall.
+  const dx =
+    id === 'teaching-two' && frame.width < 0.75 * viewport.height ? -3.8 : 0;
+  const target = new Vector3(x + dx, y, z);
+  const position = new Vector3(east + dx, height, south)
+    .sub(target)
+    .multiplyScalar(scale)
+    .add(target);
+  // A narrow view recedes beyond the roadside crowns. Follow the upper
+  // sight line, retaining the pedestrian angle closer to the building.
+  if (id === 'computer') position.y += Math.max(0, scale - 1.27) * 12;
+  if (id === 'veterinary-hospital')
+    position.y += Math.max(0, scale - 1.25) * 4.3;
+  return { target, position };
+}
+
 /** Padded box of an ordinary building, from its footprint and height. */
 function buildingBox(b: Building) {
   const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
@@ -310,19 +404,101 @@ function buildingBox(b: Building) {
   );
 }
 
-/** Ordinary buildings have a top and an oblique view only. */
+type Blocked = (eye: Vector3, point: Vector3, host: Building) => boolean;
+
+// Intersect five vertical map cuts with the actual street-facing wall. Using
+// the bounding rectangle here misses recessed wings and stepped facades.
+function facadeSamples(b: Building, side: number) {
+  const [west, , east] = b.bounds;
+  const samples: Vector3[] = [];
+  for (let i = 1; i <= 5; i++) {
+    const x = west + ((east - west) * i) / 6;
+    let nearest = -Infinity;
+    for (const [ring] of b.polygons) {
+      let a = ring[ring.length - 1];
+      for (const p of ring) {
+        if (a[0] > x !== p[0] > x) {
+          const north = a[1] + ((x - a[0]) * (p[1] - a[1])) / (p[0] - a[0]);
+          nearest = Math.max(nearest, -side * north);
+        }
+        a = p;
+      }
+    }
+    if (Number.isFinite(nearest))
+      samples.push(
+        new Vector3(x, b.elevation + 0.18 * b.height, side * nearest),
+      );
+  }
+  return samples;
+}
+
+function facadePose(
+  b: Building,
+  side: number,
+  frame: ViewportFrame,
+  viewport: Viewport,
+  fov: number | undefined,
+  blocked?: Blocked,
+) {
+  const box = buildingBox(b);
+  const samples = blocked ? facadeSamples(b, side) : [];
+  let best: ReturnType<typeof fitBox> | undefined;
+  let fewest = Infinity;
+  // Prefer a low view along the named axis. A small lateral offset can
+  // clear a tall neighbour without forcing a near-vertical view.
+  for (let pitch = 28; pitch <= 68; pitch += 5) {
+    const rise = Math.tan((pitch * Math.PI) / 180);
+    for (const offset of [0, -0.6, 0.6]) {
+      const pose = fitBox(
+        box,
+        new Vector3(offset, rise, side),
+        frame,
+        viewport,
+        fov,
+      );
+      const hidden = samples.filter((p) =>
+        blocked?.(pose.position, p, b),
+      ).length;
+      if (!hidden) return pose;
+      if (hidden < fewest) {
+        best = pose;
+        fewest = hidden;
+      }
+    }
+  }
+  // A physical link between buildings can cover part of a wall at every angle.
+  return best!;
+}
+
+/** Featured buildings also have geographic south and north views. */
 export function buildingPose(
   b: Building,
   view: LandmarkView,
   frame: ViewportFrame,
   viewport: Viewport,
   fov?: number,
+  blocked?: Blocked,
 ) {
   const direction = new Vector3(-0.5, 0.66, 1);
   if (view === 'top') direction.set(0, 1, 0.025);
+  else if (view === 'front' || view === 'back')
+    return facadePose(
+      b,
+      view === 'front' ? 1 : -1,
+      frame,
+      viewport,
+      fov,
+      blocked,
+    );
   else if (b.id === 'way/948683815') direction.set(-1, 0.72, 0.16);
   // Bihuyuan has a south dining entrance and an east specialty dining entrance.
   else if (b.id === 'way/759609659') direction.x = 1;
+  // The 48 m Materials building blocks the southwest approach. The Civil
+  // Engineering entrance and the lower wings face the southeast plaza.
+  else if (b.id === 'relation/12875606') direction.set(1, 0.76, 0.65);
+  // Show Teaching 16 in front of the parallel wing across the court.
+  else if (b.id === 'north-campus/teaching-north-middle')
+    direction.set(0.52, 0.79, -1);
   // 301.4° bisects the hospital's west outpatient entrance and north lobby.
   else if (b.id === 'way/759170267' && view === 'oblique')
     direction.set(-0.854, 0.59, -0.521);
@@ -349,6 +525,10 @@ export function landmarkPose(
   viewport: Viewport,
   fov?: number,
 ): Pose {
+  if (view === 'entrance') {
+    const approach = approachPose(place.id, frame, viewport);
+    if (approach) return approach;
+  }
   let box = model ? new Box3().setFromObject(model) : landmarkBox(place);
   if (view === 'oblique')
     box.expandByPoint(anchor.clone().add(new Vector3(0, 5, 0)));
@@ -366,19 +546,26 @@ export function landmarkPose(
 
 /** A sphere fits through a complete rotation, including the wider sides. */
 export function orbitPose(
-  place: Landmark,
+  place: Landmark | Building,
   model: Object3D | undefined,
   frame: ViewportFrame,
   viewport: Viewport,
 ) {
-  const box = model ? new Box3().setFromObject(model) : landmarkBox(place);
+  const box =
+    'polygons' in place
+      ? buildingBox(place)
+      : model
+        ? new Box3().setFromObject(model)
+        : landmarkBox(place);
   const sphere = box.getBoundingSphere(new Sphere());
   return fitBox(
     new Box3().setFromCenterAndSize(
       sphere.center,
       new Vector3().setScalar(sphere.radius * 2),
     ),
-    landmarkDirection(place, 'oblique'),
+    'polygons' in place
+      ? new Vector3(-0.5, 0.66, 1).normalize()
+      : landmarkDirection(place, 'oblique'),
     frame,
     viewport,
   );

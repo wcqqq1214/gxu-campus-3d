@@ -1,12 +1,7 @@
 import * as THREE from 'three';
-import {
-  placeName,
-  translate,
-  type Locale,
-  type MessageKey,
-} from './i18n';
-import { landmarkLabelAnchor } from './labels';
-import type { Landmark, Preset, ViewportFrame } from './types';
+import { placeName, translate, type Locale, type MessageKey } from './i18n';
+import { type labelOcclusion, landmarkLabelAnchor } from './labels';
+import type { Building, Landmark, Preset, ViewportFrame } from './types';
 
 /**
  * Landmark labels in a DOM layer over the canvas. Each frame they are
@@ -15,13 +10,15 @@ import type { Landmark, Preset, ViewportFrame } from './types';
  */
 export function createSceneLabels({
   host,
+  blocked,
   landmarks,
   invalidate,
   onHover,
   onChoose,
 }: {
   host: HTMLElement;
-  landmarks: Landmark[];
+  blocked: ReturnType<typeof labelOcclusion>;
+  landmarks: (Landmark | Building)[];
   /** Requests a redraw after label sizes or anchors change. */
   invalidate: () => void;
   onHover: (id: string | null) => void;
@@ -36,6 +33,7 @@ export function createSceneLabels({
   const nodes = landmarks.map((l) => {
     const el = document.createElement('button');
     el.className = 'map-label';
+    el.style.display = 'none'; // The first layout positions labels after the base and trees are ready.
     el.dataset.placeId = l.id;
     el.onpointerenter = () => onHover(l.id);
     el.onpointerleave = () => onHover(null);
@@ -145,13 +143,15 @@ export function createSceneLabels({
       {
         hovered,
         selected,
+        buildingsVisible,
         frame,
         hidden: layerHidden,
       }: {
         hovered: string | null;
         selected: string | null;
+        buildingsVisible: boolean;
         frame: ViewportFrame;
-        hidden: (landmark: Landmark) => boolean;
+        hidden: (landmark: Landmark | Building) => boolean;
       },
     ) {
       if (orderedHover !== hovered || orderedSelection !== selected) {
@@ -194,9 +194,20 @@ export function createSceneLabels({
           p.z > 1 ||
           Math.abs(p.x) > 1 ||
           Math.abs(p.y) > 1 ||
-          (selected && dist > 650) ||
+          // A wide building can require a distant eye in a phone viewport.
+          // Keep its own name while hiding the surrounding labels.
+          (selected && selected !== l.id && dist > 650) ||
+          // Keep the campus overview readable. Reveal finer-grained stops
+          // as the camera approaches or the user points at their list row.
+          ('polygons' in l &&
+            dist > 850 &&
+            hovered !== l.id &&
+            selected !== l.id) ||
           overlap ||
-          obscured;
+          obscured ||
+          (buildingsVisible &&
+            selected !== l.id &&
+            blocked(camera.position, point, l));
         el.style.display = hidden ? 'none' : '';
         if (!hidden) occupied.push(bounds);
         el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;

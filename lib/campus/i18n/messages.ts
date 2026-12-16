@@ -44,6 +44,14 @@ export const englishMessages = {
   地点: 'Places',
   图层: 'Layers',
   光影: 'Lighting',
+  校园取景: 'Campus views',
+  上一机位: 'Previous view',
+  下一机位: 'Next view',
+  退出取景: 'Exit campus views',
+  西校园: 'West Campus',
+  东校园: 'East Campus',
+  北校园: 'North Campus',
+  晨昏与夜景: 'Dawn, dusk and night',
   搜索校园地点: 'Search campus places',
   清除搜索: 'Clear search',
   '正在加载地点…': 'Loading places…',
@@ -89,6 +97,9 @@ export const englishMessages = {
   '广西大学主校区三维地图，支持地点与建筑搜索、多视角浏览、校园游览与昼夜切换。使用 Three.js 和 Blender 制作。':
     'Explore Guangxi University’s main campus in 3D. Search places and buildings, switch viewpoints, take a guided tour, and toggle day and night. Built with Three.js and Blender.',
   搜索地点或建筑: 'Search places or buildings',
+  筛选地点: 'Filter places',
+  全部地点: 'All places',
+  清除筛选: 'Clear filter',
   东: 'east',
   东北: 'northeast',
   北: 'north',
@@ -123,6 +134,8 @@ export const englishMessages = {
   地点数据加载失败: 'Places didn’t load',
   重新加载: 'Reload',
   没有找到相关地点或建筑: 'No matching places or buildings',
+  当前分类没有匹配结果: 'No matches in this category',
+  在全部地点中搜索: 'Search all places',
   '地图数据更新于 {date}': 'Map data updated {date}',
   朝向正北: 'Face north',
   触屏: 'Touch',
@@ -130,8 +143,8 @@ export const englishMessages = {
     'Drag with one finger to rotate, two fingers to pan, pinch to zoom',
   '拖动旋转，右键拖动贴地平移，滚轮沿视线缩放，按住缩放按钮连续推进':
     'Drag to rotate, right-drag to pan along the ground, scroll to move along the viewing direction, hold the zoom buttons to keep moving',
-  'Tab 切换控件，Enter 确认；选中地图后，方向键或 WASD 贴地平移，+ 和 − 缩放，Q 和 E 旋转，Home 回到全景':
-    'Press Tab to switch controls and Enter to activate. With the map focused, use the arrow keys or WASD to pan along the ground, + and − to zoom, Q and E to rotate, and Home to return to the overview.',
+  'Tab 切换控件，Enter 确认。点选地图后可按方向键或 WASD 移动，同时拖动鼠标转向。+ 和 − 缩放，Q 和 E 旋转，Home 回到全景。':
+    'Tab switches controls and Enter confirms. Click the map and hold the arrow keys or WASD to move while dragging to turn. Use + and − to zoom, Q and E to rotate, and Home for the overview.',
   搜索: 'Search',
   '支持中英文名称、简称与院系，如“六教”':
     'Search in Chinese or English by name, short name, or school, such as “No. 6”',
@@ -149,6 +162,7 @@ export const englishMessages = {
   '部分细节加载失败，可重试': 'Some details didn’t load. You can retry',
   正在加载校园: 'Loading campus',
   正在加载树木: 'Loading trees',
+  正在加载道路绿化: 'Loading roadside planting',
   正在加载周边细节: 'Loading nearby details',
   '校园加载失败，请检查网络后重试':
     'Campus didn’t load. Check your connection and try again',
@@ -160,6 +174,8 @@ export const englishMessages = {
   '风味餐厅入口在碧湖苑主楼东侧。':
     'The specialty dining entrance is on the east side of Bihuyuan Canteen.',
   '约 {levels} 层，高约 {height} 米': 'About {levels} floors, {height} m tall',
+  '东段 7 层，西段 6 层，最高约 {height} 米':
+    '7 floors in the east wing, 6 in the west. About {height} m at its highest point.',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof englishMessages;

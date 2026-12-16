@@ -134,6 +134,7 @@ try {
         return moving;
       };
       globalThis.__panelCameraProbe = () => ({
+        selected: getSnapshot().selected, preset: getSnapshot().preset,
         position: camera.position.toArray(), target: controls.target.toArray(),
         projection: camera.projectionMatrix.toArray(), span: getSnapshot().span,
         queuedDetails: details.queued, orbiting, tweenStart: tween?.start ?? null,
@@ -301,6 +302,26 @@ try {
       `${process.env.PANEL_TEST_URL || 'http://127.0.0.1:3000/'}?debug&restore#${hash}`,
     );
     await toggleCycle();
+    passed();
+    begin('同一页切换地标、光照和自由机位');
+    for (const [hash, selected, preset] of [
+      ['#place=library&light=morning', 'library', 'morning'],
+      ['#place=time-gate&light=day', 'time-gate', 'day'],
+      ['#camera=220,20,382,193,10,345&span=22&light=evening', null, 'evening'],
+    ]) {
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, hash);
+      await page.waitForFunction(
+        ({ selected, preset }) => {
+          const state = globalThis.__panelCameraProbe();
+          return state.selected === selected && state.preset === preset;
+        },
+        { selected, preset },
+      );
+    }
+    await settle();
+    assert.deepEqual((await snapshot()).target, [193, 10, 345]);
     passed();
     begin('窗口缩放后仍保持构图');
     await page

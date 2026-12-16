@@ -22,20 +22,20 @@ const b = searchBuildings(buildings, landmarks, '第三教学楼')[0];
 const manifest = await json('models');
 const zone = manifest.zones.find((z) => z.featureIds.includes(THIRD_TEACHING));
 
-async function publishedRoof(asset) {
+async function publishedSurfaces(asset, names = ['teaching23Roof']) {
   const raw = await read(asset.url);
   const end = 20 + raw.readUInt32LE(12);
   const doc = JSON.parse(raw.subarray(20, end));
   const node = doc.nodes.find((n) => n.name === zone.id);
-  const roofs = doc.meshes[node.mesh].primitives.filter(
-    (p) => doc.materials[p.material].name === 'teaching23Roof',
+  const surfaces = doc.meshes[node.mesh].primitives.filter((p) =>
+    names.includes(doc.materials[p.material].name),
   );
   const decode = await createPrimitiveDecoder(doc, raw.subarray(end + 8));
   const chunk = new THREE.Group();
   chunk.name = zone.id;
-  for (const primitive of roofs) {
+  for (const primitive of surfaces) {
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    material.name = 'teaching23Roof';
+    material.name = doc.materials[primitive.material].name;
     chunk.add(new THREE.Mesh(decode(primitive), material));
   }
   return chunk;
@@ -53,7 +53,7 @@ function checkRims(edges, chunk) {
   const pos = edges.getAttribute('position');
   const west = roofAt(chunk, -114.65, 696.72),
     east = roofAt(chunk, -65, 695);
-  assert.ok(Math.abs(east - west - 6.6) < 0.02);
+  assert.ok(Math.abs(east - west - 3.6) < 0.02);
   const rimLength = { west: 0, east: 0 };
   for (let i = 0; i < pos.count; i += 2) {
     const p = new THREE.Vector3().fromBufferAttribute(pos, i);
@@ -88,13 +88,47 @@ function checkRims(edges, chunk) {
   assert.ok(Math.abs(rimLength.east - 184.73) < 0.1, String(rimLength.east));
 }
 
+test('三教近远模型均为东段七层、西翼六层，东梯六处转向平台上方另设雨篷', async () => {
+  assert.equal(b.levels, 7);
+  assert.equal(b.height, 25.2);
+  for (const asset of [manifest.base, zone]) {
+    const roof = await publishedSurfaces(asset);
+    assert.ok(Math.abs(roofAt(roof, -65, 695) - b.elevation - 25.2) < 0.02);
+    assert.ok(
+      Math.abs(roofAt(roof, -114.65, 696.72) - b.elevation - 21.6) < 0.02,
+    );
+    const stairs = await publishedSurfaces(asset, [
+      'teaching23Ivory',
+      'teaching23Ceramic-ivory',
+    ]);
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(-32.58, 60, 693.08),
+      new THREE.Vector3(0, -1, 0),
+    );
+    const tops = ray
+      .intersectObjects(stairs.children)
+      .filter((hit) => hit.face.normal.y > 0.99)
+      .map((hit) => hit.point.y - b.elevation)
+      .sort((a, b) => a - b)
+      .filter((v, i, h) => !i || v - h[i - 1] > 0.01);
+    assert.equal(tops.length, 7, asset.url + ' ' + tops.join(', '));
+    for (let i = 0; i < 6; i++) {
+      assert.ok(Math.abs(tops[i] - (1.98 + 3.6 * i)) < 0.02);
+    }
+    assert.ok(Math.abs(tops[6] - 25.2) < 0.02);
+  }
+});
+
 test('搜索三教的轮廓逐边贴合近远实模，换起点或绕向仍相同', async () => {
   assert.equal(b.id, THIRD_TEACHING);
   const picks = navigationFootprints(buildings, landmarks);
-  assert.ok(!picks.some((place) => place.id === b.id));
+  const third = picks.filter((place) => place.id === b.id);
+  assert.equal(third.length, 1);
+  assert.equal(third[0].landmark, b.id);
+  assert.deepEqual(third[0].polygons, b.polygons);
   assert.ok(picks.some((place) => place.landmark === 'teaching-two'));
-  const base = await publishedRoof(manifest.base),
-    near = await publishedRoof(zone);
+  const base = await publishedSurfaces(manifest.base),
+    near = await publishedSurfaces(zone);
   const edges = buildingSelectionEdges(b, base, manifest.zones);
   checkRims(edges, base);
   checkRims(edges, near);
@@ -119,7 +153,7 @@ test('搜索三教的轮廓逐边贴合近远实模，换起点或绕向仍相�
 
 test('首载前等待三教屋面，旧清单、无专用屋面及其他建筑沿用已有足迹', async () => {
   assert.equal(buildingSelectionEdges(b, null, manifest.zones), null);
-  const base = await publishedRoof(manifest.base);
+  const base = await publishedSurfaces(manifest.base);
   const empty = new THREE.Group();
   empty.name = zone.id;
   for (const [building, root, zones] of [
