@@ -10,13 +10,16 @@ An interactive 3D map of Guangxi University's main campus on Daxue East Road. Ge
 
 ## Features
 
-- Search curated landmarks, college and office buildings, dining halls, and dormitories by Chinese or English name, abbreviation, or school; switch viewpoints or take a guided tour.
+- Filter places by category or search in Chinese or English by name, abbreviation, or school. Press Enter to open the first result.
+- Follow a 35-stop tour through campus, including No. 3 Teaching Building and Yulin Building. Select a building to switch between an overview, a top view, and views of its facades.
 - Switch between Morning, Day, Evening, and Night lighting, Chinese and English UI, map layers, and graphics quality.
+- Open **Lighting → Campus views** for 52 [camera positions shared with Blender](blender/CAMPUS_LOOK.md). Download a 1920 × 1080 still from the current viewpoint.
 - Share a link to your current view or export a PNG screenshot with OpenStreetMap attribution.
-- Works with mouse, touch, and keyboard navigation, and respects system reduced-motion settings.
+- Click the map, then hold WASD or an arrow key to move while dragging with the left mouse button to look around. Touch gestures and the system’s reduced-motion preference are supported.
+- Trees and the base campus load in parallel for the first view. More detailed foliage and buildings load as you approach.
 
 <details>
-<summary>More screenshots: lighting, close-ups, and mobile</summary>
+<summary>See lighting, close-ups, and mobile screenshots</summary>
 
 | Morning | Day |
 | --- | --- |
@@ -25,6 +28,8 @@ An interactive 3D map of Guangxi University's main campus on Daxue East Road. Ge
 | ![Library at dusk](docs/screenshots/readme/library-evening.jpg) | ![Library at night](docs/screenshots/readme/library-night.jpg) |
 | North side of the library | Road beneath Chongzuo Bridge |
 | ![North side and entrance of the library](docs/screenshots/readme/library-north.jpg) | ![Road beneath Chongzuo Bridge](docs/screenshots/readme/chongzuo-bridge.jpg) |
+| Teaching Building 3 | Comprehensive Laboratory and Yucai Plaza |
+| ![The two wings of Teaching Building 3 and its place details](docs/screenshots/readme/teaching-three.jpg) | ![The south facade and trees at the Comprehensive Laboratory](docs/screenshots/readme/laboratory.jpg) |
 | Mobile place details | Mobile tools |
 | ![Teaching Building 6 on mobile](docs/screenshots/readme/mobile-detail.jpg) | ![Mobile tools menu](docs/screenshots/readme/mobile-tools.jpg) |
 
@@ -32,7 +37,7 @@ An interactive 3D map of Guangxi University's main campus on Daxue East Road. Ge
 
 </details>
 
-> Screenshots were captured on 2026-11-28 from a local `dev` static build and may differ slightly from the live site. Mobile screenshots use a simulated browser viewport.
+> Screenshots show the local static build from 2026-12-16. The live site may differ. Mobile screenshots use a simulated 390 × 844 viewport.
 
 ## Run locally
 

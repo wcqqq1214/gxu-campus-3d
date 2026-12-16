@@ -10,13 +10,16 @@
 
 ## 功能
 
-- 按中英文名称、简称或院系搜索精选地标、学院楼、办公楼、食堂与宿舍，切换多角度视角，或开启自动游览按站浏览。
+- 按类别筛选地点，或用中英文名称、简称和院系搜索。按回车直达首条结果。
+- 自动游览串联 35 个地点，包括第三教学楼、育林楼和农林动教学科研实验中心。选中建筑后可切换全貌、俯视或立面视角。
 - 提供清晨、白天、黄昏、夜晚四种光照，支持中英文界面切换、地图图层开关与渲染画质调节。
+- 在「光影 → 校园取景」切换 52 个[网页与 Blender 共用的机位](blender/CAMPUS_LOOK.md)，可按 1920 × 1080 下载当前取景。
 - 复制当前视角链接分享给他人，或导出带有 OpenStreetMap 署名的 PNG 截图。
-- 适配鼠标、触屏与键盘导航，并响应系统的“减少动态效果”设置。
+- 点选地图后，按住 WASD 或方向键移动，同时用鼠标左键拖动视角。触屏支持手势操作，界面响应系统的“减少动态效果”设置。
+- 首屏并行加载基础校园和树木。靠近楼栋时，按需补充枝叶和建筑细节。
 
 <details>
-<summary>更多截图：光影、近景与手机界面</summary>
+<summary>查看光影、近景与手机界面截图</summary>
 
 | 清晨 | 白天 |
 | --- | --- |
@@ -25,6 +28,8 @@
 | ![黄昏的图书馆](docs/screenshots/readme/library-evening.jpg) | ![夜晚的图书馆](docs/screenshots/readme/library-night.jpg) |
 | 图书馆北侧 | 崇左桥下穿通道 |
 | ![图书馆北侧与入口](docs/screenshots/readme/library-north.jpg) | ![崇左桥桥下道路](docs/screenshots/readme/chongzuo-bridge.jpg) |
+| 第三教学楼 | 综合实验大楼与育才广场 |
+| ![三教两翼与地点详情](docs/screenshots/readme/teaching-three.jpg) | ![综合实验大楼南侧与树冠](docs/screenshots/readme/laboratory.jpg) |
 | 手机地点详情 | 手机工具菜单 |
 | ![手机上的六教详情](docs/screenshots/readme/mobile-detail.jpg) | ![手机上的工具菜单](docs/screenshots/readme/mobile-tools.jpg) |
 
@@ -32,7 +37,7 @@
 
 </details>
 
-> 截图摄于 2026-11-28，均来自本地 `dev` 静态构建，与在线站点可能略有不同。手机截图使用浏览器模拟视口。
+> 截图来自 2026-12-16 的本地静态构建，线上版本可能有所不同。手机截图使用浏览器模拟的 390 × 844 视口。
 
 ## 本地运行
 
