@@ -1,4 +1,63 @@
 import type { MeshStandardMaterial } from 'three';
+import { finishPaving } from './paving-finish.ts';
+
+export const lampReceivers = new Set([
+  'grass',
+  'green',
+  'road',
+  'asphalt',
+  'lawnConcrete',
+  'path',
+  'roadWhite',
+  'roadYellow',
+  'tactile',
+  'kerbTactile',
+  'libraryPavingJoint',
+  'libraryPavingKerb',
+  'libraryPavingIron',
+  'libraryPavingConcrete',
+  'libraryForecourtPaving',
+  'yucaiSidewalkAggregate',
+  'westWalkRedBond',
+  'pavingRed',
+  'gatePavingStone',
+  'auditoriumBase',
+  'campusPavement',
+  'labCourtGranite',
+  'timePlazaGranite',
+  'laboratory_granite',
+  'libraryLanding',
+  'libraryApproach',
+  'rongjiangConcrete',
+  'rongjiangFlags',
+  'rongjiangApron',
+  'libraryBocuiBrick',
+  'libraryBroomFinish',
+  'librarySideSlabs',
+  'libraryTread',
+  'gymTread',
+  'gymPavers',
+  'libraryAshlar',
+  'libraryColumn',
+  'libraryLimestone',
+  'yucai-plaza-rose-granite',
+  'campusMetalwork',
+  'entryGrassPaver',
+  'yulinGrassGrid',
+  'materialsGrassPaver',
+  'campusVehicle',
+  'computerLobbyPorcelain',
+  'drainStone',
+  'stone',
+  'huixueBronze',
+  'huiGranite',
+  'huiColumn',
+  'huiRiser',
+  'sixthGranite',
+  'sixthTilepale',
+  'sixthTileblue',
+  'curb',
+]);
 
 const styled = new WeakSet<MeshStandardMaterial>();
 
@@ -7,13 +66,13 @@ const styled = new WeakSet<MeshStandardMaterial>();
  * can call this directly on each GLTF material without a boundary mask.
  */
 export function applyRoadSurface(material: MeshStandardMaterial) {
-  const asphalt = material.name === 'asphalt';
-  if (
-    (!asphalt && material.name !== 'road') ||
-    !material.map ||
-    styled.has(material)
-  )
+  if (styled.has(material)) return;
+  if (finishPaving(material)) {
+    styled.add(material);
     return;
+  }
+  const asphalt = material.name === 'asphalt';
+  if ((!asphalt && material.name !== 'road') || !material.map) return;
 
   // Both 128px maps originally repeat every four metres. Project in metres
   // across LODs: the campus-wide Draco UVs are too coarse for aggregate.

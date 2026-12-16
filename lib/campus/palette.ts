@@ -6,6 +6,7 @@ import {
   type Object3D,
 } from 'three';
 import type { Building } from './types';
+import { finishMasonry } from './architecture-finish.ts';
 
 const FACADES = [
   [1.04, 0.99, 0.94], // living: warm limestone
@@ -14,11 +15,13 @@ const FACADES = [
   [1.03, 1.0, 0.97], // other: light sand
 ];
 const ROOFS = [
-  [1.02, 1.025, 1.03],
-  [1.055, 1.025, 0.97],
-  [0.97, 0.995, 1.01],
+  [0.86, 0.86, 0.86],
+  [0.78, 0.743, 0.687],
+  [0.649, 0.679, 0.691],
+  [0.956, 0.939, 0.887],
+  [0.565, 0.573, 0.558],
 ];
-const WALL_MATERIALS = new Set([
+export const WALL_MATERIALS = new Set([
   'stone',
   'stoneWarm',
   'stoneCool',
@@ -41,7 +44,9 @@ function facadePalette(building: Pick<Building, 'category' | 'name'>) {
 }
 
 interface BuildingTint {
+  axis: [number, number];
   bounds: Building['bounds'];
+  elevation: number;
   roofR: number;
   roofG: number;
   roofB: number;
@@ -52,23 +57,42 @@ interface BuildingTint {
 
 const cellKey = (x: number, y: number) => (x + 32768) * 65536 + (y + 32768);
 
+export function buildingTint(b: Building): BuildingTint {
+  const seed = hash(b.id);
+  const scale = 0.985 + (seed % 31) / 1000;
+  const roofRgb = ROOFS[seed % ROOFS.length];
+  const wallRgb = FACADES[facadePalette(b)];
+  let longest = 0;
+  let axis: [number, number] = [1, 0];
+  for (const [ring] of b.polygons ?? []) {
+    for (let i = 1; i < ring.length; i++) {
+      const dx = ring[i][0] - ring[i - 1][0],
+        dn = ring[i][1] - ring[i - 1][1];
+      const length = Math.hypot(dx, dn);
+      if (length > longest) {
+        longest = length;
+        axis = [dx / length, dn / length];
+      }
+    }
+  }
+  return {
+    axis,
+    bounds: b.bounds,
+    elevation: b.elevation,
+    roofR: roofRgb[0] * scale,
+    roofG: roofRgb[1] * scale,
+    roofB: roofRgb[2] * scale,
+    wallR: wallRgb[0] * scale,
+    wallG: wallRgb[1] * scale,
+    wallB: wallRgb[2] * scale,
+  };
+}
+
 export function createPalette(buildings: Building[]) {
   const cells = new Map<number, BuildingTint[]>();
   for (const b of buildings) {
     if (!b.insideCampus || b.landmark) continue;
-    const seed = hash(b.id);
-    const scale = 0.985 + (seed % 31) / 1000;
-    const roofRgb = ROOFS[seed % ROOFS.length];
-    const wallRgb = FACADES[facadePalette(b)];
-    const entry: BuildingTint = {
-      bounds: b.bounds,
-      roofR: roofRgb[0] * scale,
-      roofG: roofRgb[1] * scale,
-      roofB: roofRgb[2] * scale,
-      wallR: wallRgb[0] * scale,
-      wallG: wallRgb[1] * scale,
-      wallB: wallRgb[2] * scale,
-    };
+    const entry = buildingTint(b);
     const [x0, y0, x1, y1] = b.bounds;
     for (let x = Math.floor((x0 - 3) / 64); x <= Math.floor((x1 + 3) / 64); x++)
       for (
@@ -141,6 +165,7 @@ export function createPalette(buildings: Building[]) {
     surface(material: MeshStandardMaterial) {
       if (styled.has(material)) return;
       styled.add(material);
+      finishMasonry(material);
       if (material.name === 'grass') material.color.setRGB(1.02, 0.97, 0.83);
       if (material.name === 'path') material.color.setRGB(1.13, 1.13, 1.1);
       if (material.name === 'water') material.color.set('#397b83');
@@ -166,6 +191,7 @@ export function createPalette(buildings: Building[]) {
         if (!ordinary || (!roof && !WALL_MATERIALS.has(material.name))) return;
         const positions = object.geometry.getAttribute('position');
         const colors = new Float32Array(positions.count * 3);
+        const roofPoints = roof ? new Float32Array(positions.count * 2) : null;
         for (let i = 0; i < positions.count; i++) {
           point
             .fromBufferAttribute(positions, i)
@@ -188,15 +214,26 @@ export function createPalette(buildings: Building[]) {
             }
           }
           const base = i * 3;
+          if (roofPoints) {
+            const [u, v] = building?.axis ?? [1, 0];
+            roofPoints[2 * i] = x * u + y * v;
+            roofPoints[2 * i + 1] = y * u - x * v;
+          }
           if (building) {
             if (roof) {
               colors[base] = building.roofR;
               colors[base + 1] = building.roofG;
               colors[base + 2] = building.roofB;
             } else {
-              colors[base] = building.wallR;
-              colors[base + 1] = building.wallG;
-              colors[base + 2] = building.wallB;
+              // Cool the lower storeys where the sky is occluded. Work in
+              // metres above each foundation, including on sloping streets.
+              const lower = Math.max(
+                0,
+                1 - Math.max(0, point.y - building.elevation) / 7,
+              );
+              colors[base] = building.wallR * (1 - 0.31 * lower);
+              colors[base + 1] = building.wallG * (1 - 0.26 * lower);
+              colors[base + 2] = building.wallB * (1 - 0.17 * lower);
             }
           } else {
             colors[base] = 1;
@@ -204,11 +241,20 @@ export function createPalette(buildings: Building[]) {
             colors[base + 2] = 1;
           }
         }
+        if (roofPoints)
+          object.geometry.setAttribute(
+            'roofPoint',
+            new BufferAttribute(roofPoints, 2),
+          );
         object.geometry.setAttribute('color', new BufferAttribute(colors, 3));
         let clone = materials.get(material);
         if (!clone) {
           clone = material.clone();
           clone.vertexColors = true;
+          if (roof) {
+            styled.add(clone);
+            finishMasonry(clone, true);
+          }
           materials.set(material, clone);
         }
         object.material = clone;
