@@ -47,6 +47,8 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
   const level = { value: 0 };
   const strength = { value: 0 };
   const drift = { value: 0 };
+  let checkAt: number | null = 0;
+  let settled = false;
   let margin: ReturnType<typeof shoreMask> | undefined;
   const lakes: { triangle: THREE.Triangle; box: THREE.Box3 }[] = [];
   const water: typeof lakes = [];
@@ -101,19 +103,25 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
             '#include <opaque_fragment>',
             `
         outgoingLight *= mix(vec3(1.),vec3(1.48,1.12,.72),bank);
-        if (lakeStrength > 0.) {
-          float fresnel = pow(1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        float fresnel = pow(1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        float reflected = lakeStrength*(1.-smoothstep(.04,.12,abs(lakePosition.y-lakeLevel)));
+        // Keep wind streaks and a grazing sky tint when the planar pass is
+        // outside its range. Modulate the lit water so night stays dark.
+        vec3 wind = texture2D(lakeNoise,lakeUV*vec2(.00032,.0011)+swell*.002).rgb;
+        float variation = .12*(wind.g-.5) + .08*(wind.b-.5) + .10*(swell.x+ripple.y);
+        vec3 sheen = mix(vec3(.87,.94,.94),vec3(2.05,1.16,1.29),fresnel);
+        outgoingLight *= mix(sheen*(1.+variation),vec3(1.),reflected);
+        if (reflected > 0.) {
           vec2 uvLake = lakeClip.xy / lakeClip.w * vec2(.5,-.5) + .5;
           vec2 distortion = slope * vec2(.10,.26);
           vec3 shore = texture2D(lakeReflection,uvLake+distortion).rgb;
-          float reflected = lakeStrength*(1.-smoothstep(.04,.12,abs(lakePosition.y-lakeLevel)));
           outgoingLight = mix(outgoingLight,shore*vec3(.44,.57,.69),reflected*(.24+.52*fresnel));
         }
         outgoingLight *= 1. - .52*smoothstep(.54,.97,bank);
         #include <opaque_fragment>`,
           );
     };
-    material.customProgramCacheKey = () => 'campus-lake-v1';
+    material.customProgramCacheKey = () => 'campus-lake-v2';
     material.needsUpdate = true;
   }
   function attach(root: THREE.Object3D) {
@@ -150,8 +158,12 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
     });
     if (lakes.length) margin = shoreMask(lakes);
   }
-  function prepareMirror(camera: THREE.PerspectiveCamera) {
-    if (camera.position.y > 110 || !lakes.length) return;
+  // Oblique campus views still show a substantial stretch of shoreline.
+  // A distant overview should never pay for another campus render.
+  const ceiling = 178;
+  const range = 255;
+  function nearestLevel(camera: THREE.PerspectiveCamera) {
+    if (camera.position.y >= ceiling || !lakes.length) return;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       projection.multiplyMatrices(
@@ -161,7 +173,7 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
     );
     // All lakes share one mesh, but each may have a different elevation.
     // Reflect only the nearest visible level and fade out at aerial distances.
-    let distance = 170;
+    let distance = range;
     for (const { box, triangle } of lakes) {
       if (
         camera.position.y <= box.max.y ||
@@ -185,7 +197,11 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
         distance = d;
       }
     }
-    if (distance >= 170) return;
+    return distance < range ? distance : undefined;
+  }
+  function prepareMirror(camera: THREE.PerspectiveCamera) {
+    const distance = nearestLevel(camera);
+    if (distance === undefined) return;
     mirrorView(camera, mirror, level.value);
     if (
       !fitLakeReflection(
@@ -219,8 +235,8 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
       renderer.setRenderTarget(target);
       renderer.render(scene, mirror);
       strength.value =
-        (1 - THREE.MathUtils.smoothstep(distance, 110, 170)) *
-        (1 - THREE.MathUtils.smoothstep(camera.position.y, 72, 110));
+        (1 - THREE.MathUtils.smoothstep(distance, 145, range)) *
+        (1 - THREE.MathUtils.smoothstep(camera.position.y, 100, ceiling));
     } finally {
       renderer.setRenderTarget(previous);
       for (const m of visible) m.visible = true;
@@ -229,6 +245,35 @@ export function createLake(noise: THREE.Texture, detailRoot?: THREE.Object3D) {
   return {
     attach,
     render,
+    get settled() {
+      return settled;
+    },
+    get strength() {
+      return strength.value;
+    },
+    get pending() {
+      return checkAt !== null && checkAt > 0;
+    },
+    // One redraw per pause, only for nearby visible water. Model arrivals
+    // then refresh the reflection through their normal dirty frames.
+    updateRest(
+      time: number,
+      camera: THREE.PerspectiveCamera,
+      moving: boolean,
+      enabled: boolean,
+    ) {
+      if (!enabled || moving) {
+        const changed = settled;
+        checkAt = 0;
+        settled = false;
+        return changed;
+      }
+      if (checkAt === 0) checkAt = time + 480;
+      if (checkAt === null || time < checkAt) return false;
+      checkAt = null;
+      settled = nearestLevel(camera) !== undefined;
+      return settled;
+    },
     // Only advance while the map already has a moving frame. The integer
     // texture offsets wrap continuously, even across long tours.
     advance(elapsedMs: number) {

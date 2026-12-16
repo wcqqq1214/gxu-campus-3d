@@ -99,6 +99,23 @@ test('自动档从均衡启动且昂贵后处理只用于手动精细', () => {
   assert.equal(a.level, 2);
 });
 
+test('自动档的停稳倒影独立于后处理和视口大小，尊重流畅和省流量', () => {
+  for (const compact of [false, true]) {
+    for (const level of [0, 1, 2]) {
+      for (const still of [false, true]) {
+        const options = (choice, save = false) =>
+          qualityProfile(choice, compact, save, level, still);
+        assert.equal(options('auto').idleReflections, true);
+        assert.equal(options('auto').postprocessing, false);
+        assert.equal(options('auto', true).idleReflections, false);
+        assert.equal(options('smooth').idleReflections, false);
+        assert.equal(options('fine').idleReflections, false);
+        assert.equal(options('fine').postprocessing, true);
+      }
+    }
+  }
+});
+
 test('持续渲染不足1fps也能降档，零帧与稀疏静态操作不误降', () => {
   const a = new AdaptiveQuality();
   assert.equal(a.sample(0.5, 1), false);

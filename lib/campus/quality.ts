@@ -106,6 +106,7 @@ export function qualityProfile(
     resolutionScale: level === 2 ? 0.9 : 1,
     shadows: level === 0,
     postprocessing: quality === 'fine',
+    idleReflections: quality === 'auto' && !saveData,
     nearTrees: level === 0,
     treeDensity: [1, 0.75, 0.55][level],
     detailBudgetMiB: Math.min(

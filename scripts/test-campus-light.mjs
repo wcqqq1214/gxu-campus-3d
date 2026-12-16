@@ -295,6 +295,73 @@ test('精细画质只在近水时多画一次，异常后还原水材质和渲�
   surface.geometry.dispose();
 });
 
+test('自动档的近水停留只刷新一次，移动、高空、背对水面或禁用水层时跳过倒影', () => {
+  const tile = foliageTile();
+  const lake = createLake(tile);
+  const scene = new THREE.Scene();
+  const water = new THREE.MeshStandardMaterial({ name: 'water' });
+  const sheet = new THREE.Mesh(
+    new THREE.PlaneGeometry(60, 48).rotateX(-Math.PI / 2),
+    water,
+  );
+  scene.add(sheet);
+  scene.updateMatrixWorld();
+  lake.attach(scene);
+  const eye = new THREE.PerspectiveCamera(41, 1, 1, 30000);
+  eye.position.set(0, 108, 56);
+  eye.lookAt(0, 0, 0);
+  const rest = (t, moving = false, enabled = true) =>
+    lake.updateRest(t, eye, moving, enabled);
+  let count = 0;
+  const renderer = {
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    render() {
+      count++;
+    },
+  };
+  const draw = () => lake.render(renderer, scene, eye, lake.settled);
+  assert.equal(rest(0), false);
+  assert.equal(lake.pending, true);
+  assert.equal(rest(460, true), false);
+  draw();
+  assert.equal(count, 0);
+  assert.equal(rest(480), false);
+  assert.equal(rest(950), false);
+  assert.equal(rest(960), true);
+  assert.equal(lake.pending, false);
+  draw();
+  assert.ok(lake.strength > 0.9);
+  assert.equal(count, 1);
+  assert.equal(rest(5000), false);
+  assert.equal(rest(5001, true), true);
+  draw();
+  assert.equal(lake.strength, 0);
+  assert.equal(count, 1);
+  eye.position.y = 500;
+  eye.lookAt(0, 0, 0);
+  assert.equal(rest(5010), false);
+  assert.equal(rest(5510), false);
+  assert.equal(lake.pending, false);
+  eye.position.y = 5;
+  eye.lookAt(0, 0, 150);
+  rest(5550, true);
+  rest(5600);
+  assert.equal(rest(6400), false);
+  eye.lookAt(0, 0, 0);
+  rest(6500, true);
+  rest(6550);
+  assert.equal(rest(7100), true);
+  assert.equal(rest(7150, false, false), true);
+  assert.equal(rest(9800, false, false), false);
+  assert.equal(lake.settled, false);
+  assert.equal(lake.pending, false);
+  lake.dispose();
+  sheet.geometry.dispose();
+  water.dispose();
+  tile.dispose();
+});
+
 test('水面拼接内边不生成岸线，离岸后浅水过渡连续减弱', () => {
   const corners = [
     [-20, -20],

@@ -210,7 +210,7 @@ export function createScene(
       )
     )
       renderer.shadowMap.needsUpdate = true;
-    const cull = modeSmooth && !renderer.shadowMap.enabled;
+    const cull = modeSmooth && !renderer.shadowMap.enabled && !lake.settled;
     streets.current?.prepare(camera, profile.level);
     streets.fittings?.prepare(camera, profile.level, details.loaded);
     if (!convexCulling) return drawScene();
@@ -235,7 +235,7 @@ export function createScene(
       renderer,
       scene,
       camera,
-      profile.postprocessing && layers.water,
+      layers.water && (qualityControl.quality === 'fine' || lake.settled),
       (mirror) => trees.prepare(camera, lighting.casterFrustum(), mirror),
     );
     if (!effects.render()) renderer.render(scene, camera);
@@ -981,10 +981,12 @@ export function createScene(
         !details.hasFailures() &&
         !trees.failed(details.isWanted('trees-near')) &&
         !pendingRequest &&
+        !lake.pending &&
         !details.queued &&
         !tween &&
         effects.status !== 'loading',
       postprocessing: effects.status,
+      lakeReflection: lake.strength,
       ...(benchmarkOrbit
         ? {
             benchmark: {
@@ -1064,6 +1066,16 @@ export function createScene(
     )
       applyQuality();
     if (!inMotion) stats.pause();
+    if (
+      initialReady &&
+      lake.updateRest(
+        time,
+        camera,
+        inMotion,
+        profile.idleReflections && layers.water,
+      )
+    )
+      dirty = true;
     if (initialReady && (dirty || moving || tween)) {
       cameraChanged = true;
       // Campus meshes reach 105 m. A third of the clearance above 120 m

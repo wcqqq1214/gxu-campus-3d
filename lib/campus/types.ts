@@ -95,6 +95,7 @@ export interface Overview {
 }
 export interface Metrics {
   postprocessing?: 'ready' | 'failed' | 'loading' | 'off';
+  lakeReflection?: number;
   benchmark?: {
     orbiting: boolean;
     elapsedMs: number;

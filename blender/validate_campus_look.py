@@ -342,6 +342,15 @@ def source(scene, look):
         'libraryBroomFinish',
         'librarySideSlabs',
         'libraryTread',
+    water = bpy.data.materials['water'].node_tree
+    water_shader = water.get_output_node('CYCLES').inputs['Surface'].links[0].from_node
+    bump = water_shader.inputs['Normal'].links[0].from_node
+    waves = bump.inputs['Height'].links[0].from_node
+    assert waves.name == 'GXU · 风纹与细浪'
+    for i, scale in ((1, 2.5), (2, 0.37)):
+        noise = waves.inputs[i].links[0].from_node
+        assert math.isclose(noise.inputs['Scale'].default_value, scale, abs_tol=1e-5)
+        assert noise.inputs['Vector'].links[0].from_node.name == 'GXU · 湖面风向'
         'libraryLanding',
         'libraryAshlar',
         'timePlazaGranite',

@@ -297,11 +297,32 @@ def render_material(mat, look):
         noise = node('TexNoise', '波纹' if water else '叶面明暗', -810)
         noise.inputs['Scale'].default_value = 2.5 if water else (5 if leaf else 0.35)
         noise.inputs['Detail'].default_value = 4
-        link(position.outputs['Position'], noise.inputs['Vector'])
+        coords = position.outputs['Position']
+        if water:
+            wind = node('VectorMath', '湖面风向', -1080, -990)
+            wind.operation = 'MULTIPLY'
+            wind.inputs[1].default_value = (0.43, 1.32, 1)
+            link(coords, wind.inputs[0])
+            coords = wind.outputs[0]
+        link(coords, noise.inputs['Vector'])
         bump = node('Bump', '细微起伏', 285, -995)
         bump.inputs['Strength'].default_value = 0.34 if water else 0.21
         bump.inputs['Distance'].default_value = 0.036 if water else 0.065
-        link(noise.outputs['Fac'], bump.inputs['Height'])
+        height = noise.outputs['Fac']
+        if water:
+            # Low-frequency undulations survive the distance to the overview
+            # camera. Keep the much shorter ripples on the same wind axis.
+            swell = node('TexNoise', '湖面长波', -810, -1320)
+            swell.inputs['Scale'].default_value = 0.37
+            swell.inputs['Detail'].default_value = 2
+            link(coords, swell.inputs['Vector'])
+            waves = node('MixRGB', '风纹与细浪', -315, -1055)
+            waves.inputs[0].default_value = 0.38
+            link(height, waves.inputs[1])
+            link(swell.outputs['Fac'], waves.inputs[2])
+            height = waves.outputs[0]
+            bump.inputs['Distance'].default_value = 0.049
+        link(height, bump.inputs['Height'])
         link(bump.outputs['Normal'], shader.inputs['Normal'])
         if leaf:
             crown_alpha(
