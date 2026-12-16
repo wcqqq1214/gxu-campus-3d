@@ -1539,6 +1539,11 @@ base['paving-lake-road-verge'] = verge_mesh
 road_verges = road_verge_meshes.build(C)
 base.update(road_verges)
 grade_lvrong_bank(base['terrain'], C['grass'])
+from lawn_drive import apply as finish_lawn_drive
+from rongjiang_clearance import apply as clear_rongjiang
+
+finish_lawn_drive(base['roads'], C)
+clear_rongjiang(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
@@ -1578,6 +1583,10 @@ for k, m in base.items():
         if layer := walk_layer(k):
             props['layer'] = layer
         obj = m.object(k, GROUND, props)
+        if k == 'terrain':
+            from library_excavation import sink_ground
+
+            sink_ground(obj, buildings_by_id['relation/11564702']['architecture'])
         hide_native_navigation(obj)
         if k == 'roads':
             compact_source(obj)
@@ -1705,6 +1714,7 @@ def export(name, groups, *, lossless_walks=()):
         in {
             'east-gate.glb',
             'new-east-gate.glb',
+            'library.glb',
             'south-side-gate.glb',
             'south-gate.glb',
             'west-gate.glb',
@@ -1987,6 +1997,12 @@ for entry in (
         entry['geometryBytes'] = geometry_bytes(raw)
 (DATA / 'models.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 bpy.data.collections.remove(EXPORT)
+# Apply native render details after GLB export so the browser never draws them twice.
+from campus_fitments import publish as publish_fitments
+from campus_look import sync as sync_campus_look
+
+sync_campus_look(bpy.context.scene)
+publish_fitments(bpy.context.scene)
 bpy.ops.wm.save_as_mainfile(
     filepath=str(ROOT / 'blender/gxu-campus.blend'), compress=True
 )
