@@ -2,6 +2,7 @@
 
 from mathutils.bvhtree import BVHTree
 
+from gym_approach import WEST_TREE
 from site_geometry import mesh_triangles
 
 
@@ -20,7 +21,7 @@ def apply_tree_heights(rows, previous_surface, final_surface):
     for i, (row, previous, current) in enumerate(
         zip(rows, previous_surface, final_surface, strict=True)
     ):
-        if previous is None:
+        if previous is None or tuple(row[:2]) == WEST_TREE:
             continue
         if current is None:
             # Deliberate cuts (bridge approaches, junction slabs) replace the

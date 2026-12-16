@@ -342,14 +342,6 @@ def source(scene, look):
         nodes = bpy.data.materials[name].node_tree
         assert nodes.get_output_node('CYCLES').target == 'CYCLES', name
         assert nodes.get_output_node('ALL').target == 'ALL', name
-    for name in (
-        'libraryApproach',
-        'rongjiangFlags',
-        'rongjiangApron',
-        'libraryBocuiBrick',
-        'libraryBroomFinish',
-        'librarySideSlabs',
-        'libraryTread',
     water = bpy.data.materials['water'].node_tree
     water_shader = water.get_output_node('CYCLES').inputs['Surface'].links[0].from_node
     bump = water_shader.inputs['Normal'].links[0].from_node
@@ -359,6 +351,14 @@ def source(scene, look):
         noise = waves.inputs[i].links[0].from_node
         assert math.isclose(noise.inputs['Scale'].default_value, scale, abs_tol=1e-5)
         assert noise.inputs['Vector'].links[0].from_node.name == 'GXU · 湖面风向'
+    for name in (
+        'libraryApproach',
+        'rongjiangFlags',
+        'rongjiangApron',
+        'libraryBocuiBrick',
+        'libraryBroomFinish',
+        'librarySideSlabs',
+        'libraryTread',
         'libraryLanding',
         'libraryAshlar',
         'timePlazaGranite',
@@ -451,9 +451,11 @@ def source(scene, look):
         'college/sports-plants': 'campusHedge',
         'college/sports-entry': 'campusMetalwork',
         'college/gym-plaza': 'campusPavement',
+        'college/gym-bikes': 'campusPavement',
         'college/gym-stone': 'campusPavement',
         'college/gym-west': 'campusPavement',
         'college/gym-cars': 'campusVehicle',
+        'college/gym-south-cars': 'campusVehicle',
         'college/gym-lights': 'campusGardenLamp',
         'college/gym-plants': 'campusHedge',
         'college/gym-entry': 'campusMetalwork',

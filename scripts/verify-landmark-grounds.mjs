@@ -196,7 +196,7 @@ const rootsBySite = new Map([
   ['college/library-south-lawn', 3],
   ['college/yulin-trees', 10],
   ['college/sports-stone', 6],
-  ['college/gym-stone', 15],
+  ['college/gym-stone', 26],
   ['college/forestry-stone', 2],
   ['college/animal-stone', 5],
   ['college/agriculture-stone', 25],
@@ -460,6 +460,9 @@ verifyTyres('college/sports-cars', 1, [
   new MeshBVH(geometry('college/sports-walk')),
 ]);
 verifyTyres('college/gym-cars', 2, [new MeshBVH(geometry('college/gym-west'))]);
+verifyTyres('college/gym-south-cars', 3, [
+  new MeshBVH(geometry('college/gym-plaza')),
+]);
 verifyTyres('college/animal-cars', 4, [
   new MeshBVH(geometry('college/animal-walk')),
 ]);
@@ -1888,19 +1891,63 @@ function checkStadium(surfaces) {
   const stage = new MeshBVH(geometry('college/gym-plaza'));
   const stone = new MeshBVH(geometry('college/gym-stone'));
   const lamp = new MeshBVH(geometry('college/gym-lights'));
-  const { path, gymTread, gymPavers } = surfaces;
+  const { path, gymTread, gymPavers, paleRoof, stone: backing } = surfaces;
   const center = -85.46;
   const hit = (deck, x, n, ceiling = 12) => {
     ray.origin.set(x, ceiling, -n);
     return deck.raycastFirst(ray, DoubleSide, 0, ceiling)?.point.y ?? -Infinity;
   };
-  for (const x of [-93.446, -85.43]) {
+  // Vertical faces can coincide even if the top surfaces pass every height
+  // check. Probe the finished stone and the coarse wall independently.
+  const facingMM = [];
+  function facing(shell, x, n, y, direction) {
+    const probe = new Ray(new Vector3(x, y, -n), direction);
+    const distance = (bvh) =>
+      bvh.raycastFirst(probe, DoubleSide, 0, 0.16)?.distance;
+    const gap = distance(shell) - distance(stone);
+    assert(
+      gap > 0.012 && gap < 0.024,
+      'Stadium vertical facing clearance ' + [x, n, y, gap],
+    );
+    facingMM.push(gap * 1000);
+  }
+  const north = new Vector3(0, 0, -1);
+  for (const [left, right] of [
+    [-40, -26.22],
+    [-15.31, -12.57],
+    [-1.38, 1.38],
+    [12.26, 15],
+    [26.22, 38.6],
+  ]) {
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? left : right;
+      facing(
+        paleRoof,
+        center + edge + side * 0.1,
+        -434.21 + 0.022 * edge,
+        2.9 + 0.00542 * edge,
+        new Vector3(-side, 0, 0),
+      );
+    }
+  }
+  facing(backing, center, -438.105, 2.54, north);
+  for (const dx of [-20.6, -6.6, 6.65, 20.6]) {
+    const x = center + dx;
+    for (let j = 0; j < 3; j++)
+      facing(
+        backing,
+        x,
+        -433.88 + 0.022 * dx + 0.396 * j,
+        2.74 + 0.00542 * dx + 0.147 * j,
+        north,
+      );
+    const start = -437.49 + 0.0295 * dx;
     let last;
     let count = 0;
     for (let i = 0; i <= 510; i++) {
-      const n = -437.49 + i * 0.051;
+      const n = start + ((-411.48 - start) * i) / 510;
       const y = Math.max(...[path, stone, stage].map((m) => hit(m, x, n)));
-      assert(y > 2.5 && y < 3.19, 'Gap in stadium paving ' + [x, n, y]);
+      assert(y > 2.47 && y < 3.26, 'Gap in stadium paving ' + [x, n, y]);
       const dh = y - last;
       if (dh > 0.07) count++;
       if (i)
@@ -1934,6 +1981,46 @@ function checkStadium(surfaces) {
   const guides = JSON.parse(
     objects.get('college/gym-stone').extras.GXU_CourtTrees,
   );
+  const lawn = guides.filter(([, n]) => n < -450);
+  assert.equal(lawn.length, 10);
+  const planted = guides.filter(([, n]) => n >= -435 && n < -430);
+  assert.equal(planted.length, 6);
+  const original = read('vegetation').find(
+    ([x, n]) => x === -99.4 && n === -432.9,
+  );
+  assert(original);
+  for (const [x, n, , kind, y] of [original, ...planted]) {
+    assert.equal(kind, 0, 'South entrance broadleaf');
+    assert(!Number.isFinite(hit(stage, x, n)), 'Uncut tree pit ' + [x, n]);
+    assert(Math.abs(hit(stone, x, n) - y) < 0.004, 'Tree above soil ' + [x, n]);
+  }
+  for (const dx of [-13.94, 0, 13.63]) {
+    const x = center + dx;
+    assert.equal(
+      [original, ...planted].filter(([e]) => Math.abs(e - x) < 0.2).length,
+      1,
+    );
+    const soil = hit(stone, x, -432.8);
+    for (const sign of [-1, 1]) {
+      const rim = hit(stone, x + sign * 1.29, -432.8);
+      assert(
+        rim - soil > 0.104 && rim - soil < 0.147,
+        'Missing coping ' + [x, sign],
+      );
+    }
+  }
+  for (let x = -124; x < -60; x += 0.37) {
+    const n = -442 + 0.0295 * (x - center);
+    const line = hit(stage, x, n);
+    assert(
+      Number.isFinite(line) && Math.abs(line - hit(stage, x, n + 0.14)) < 0.04,
+      'Tonghe centreline ' + x,
+    );
+    assert(
+      Number.isFinite(hit(stage, x, n + 5.45)),
+      'Pavement along Tonghe ' + x,
+    );
+  }
   const wells = guides.filter(([e]) => e < -131);
   assert.equal(wells.length, 10);
   for (const [x, n, , , h] of wells) {
@@ -1952,10 +2039,23 @@ function checkStadium(surfaces) {
         );
       }
   }
-  for (const deck of [stage, stone, lamp, path, gymTread, gymPavers])
+  for (const deck of [
+    stage,
+    stone,
+    lamp,
+    path,
+    gymTread,
+    gymPavers,
+    paleRoof,
+    backing,
+  ])
     deck.geometry.dispose();
   console.log(
-    'Stadium 1022 approach samples, 84 treads, 2 opal standards, 10 west wells',
+    'Stadium 2044 approach samples, 3 stair pits, 10 lawn trees, 84 treads, 2 opal standards, 10 west wells,',
+    facingMM.length,
+    'facing checks (mm)',
+    Math.min(...facingMM).toFixed(2),
+    Math.max(...facingMM).toFixed(2),
   );
 }
 
@@ -2254,7 +2354,7 @@ async function pavers(path) {
       const { name } = gltf.materials[p.material];
       if (
         node.name === 'landmark-stadium' &&
-        ['gymTread', 'gymPavers', 'path'].includes(name)
+        ['gymTread', 'gymPavers', 'path', 'paleRoof', 'stone'].includes(name)
       )
         stadium[name] = new MeshBVH(dec(p));
       if (node.name === 'chunk-p0-n1' && name === 'stone')
@@ -2463,8 +2563,8 @@ for (const [name, model] of [
     name,
   );
 }
-assert.equal(checkedCars.size, 103);
-assert.equal(masks.size, 22);
+assert.equal(checkedCars.size, 106);
+assert.equal(masks.size, 23);
 console.log(
   'Car contacts',
   checkedCars.size,

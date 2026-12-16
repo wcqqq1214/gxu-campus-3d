@@ -11,162 +11,15 @@ import json
 import math
 
 from campus_parking import parked_car
-from court_garden import hedge, shrub, solid_step
+from court_garden import hedge, shrub
 from court_surfaces import Deck, Frame, existing_deck, panel, stations
 from geometry import Mesh
+from gym_south import east_walk, islands, posts, shade, stonework, tonghe
 from second_lane import stone_ball
 from west_gym_apron import PROFILE
 
 WORLD = Frame(0, 0, 0)
 BAYS = (-14.15, -4.72, 4.72, 14.15)
-STONE = ('c1bcae', 'c3bfb1', 'bdbbad', 'c1bcb2', 'c0bcb0', 'c4bfb3')
-BORDER = ('a7a69d', 'aaa7a0', 'a5a39b')
-
-
-def plaza(c, paving, stone):
-    """Two shallow flights split around the central street tree. The 28
-    existing risers at the top of the court remain in the original shell.
-    """
-
-    def slab(u, n):
-        return c + u, n, 3.126 + 0.00246 * (n + 431.61)
-
-    def finish(i, j, a, b):
-        edge = min(abs(abs(a[0] - c) - u) for u in (4.72, 14.15, 26.46))
-        group = BORDER if edge < 0.19 or j in (5, 23) else STONE
-        return group[(31 * i + j * j + 17 * i * j + 3 * j) % len(group)]
-
-    # One continuous stone mat. The shorter tongue meets the upper nosings.
-    split = (-27.024, -12.026, 4.026, 27.024)
-    for i, (a, b) in enumerate(zip(split, split[1:])):
-        us = stations(a, b, 0.986)
-        ns = stations(-431.018, -411.283, 0.718)
-        if i == 1:
-            ns.insert(0, -431.61)
-        panel(
-            paving,
-            stone,
-            us,
-            ns,
-            slab,
-            lambda col, row, a, b: finish(col, row - int(i == 1), a, b),
-            depth=0.599,
-        )
-
-    # Tooling joints in the square are independent from its structural
-    # panels. Keep even courses all the way across the central approach.
-    def grout(x0, x1, y0, y1, tint):
-        paving.face(
-            [
-                (x + c, n, slab(x, n)[2] + 0.009)
-                for x, n in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
-            ],
-            tint,
-        )
-
-    for j, n in enumerate(stations(-431.018, -411.283, 0.718)[1:-1], 1):
-        grout(-27, 27, n - 0.006, n + 0.006, '999689' if j % 4 else '8b887d')
-    for i, u in enumerate(stations(-27, 27, 1.006)[1:-1], 1):
-        grout(u - 0.006, u + 0.006, -431.014, -411.292, '969386' if i % 3 else '898679')
-
-    for a, b in [(-12.01, -5.18), (-2.82, 4.01)]:
-        mid = c + (a + b) / 2
-        datum = 2.641 + 0.0059 * (mid - c + 12) + 0.025
-        for j in range(3):
-            z = datum + (3.126 - datum) * (j + 1) / 3
-            solid_step(
-                stone,
-                mid,
-                -432.594 + 0.396 * j,
-                z,
-                b - a,
-                0.398,
-                0.292,
-                '9d9990',
-                math.pi,
-            )
-        for x in (c + a + 0.115, c + b - 0.115):
-            for j in range(3):
-                h = 3.213 - (2 - j) * 0.103
-                stone.box(
-                    x, -432.594 + 0.396 * j, h - 0.291, 0.225, 0.395, 0.58, 'afa997'
-                )
-                stone.box(x, -432.594 + 0.396 * j, h, 0.244, 0.393, 0.049, 'cdc6b7')
-
-    # Seal the short returns against the turf below the original throat.
-    for side in (-1, 1):
-        edge = c - 4 + side * 8.138
-        stone.box(edge, -431.705, 2.579, 0.214, 1.376, 1.055, 'b8ae9f')
-        stone.box(edge, -431.705, 3.123, 0.253, 1.376, 0.061, 'c7c0b1')
-    return Deck.on_walk(paving)
-
-
-def street_trees(c, stone, plants, roots):
-    # The shell already supplies the long bases and their green beds.
-    # Set a coping and a fine cap of soil above that material. The island
-    # between the flights is deeper and has a new plinth of its own.
-    for x, y, w, d, stems in [
-        (c - 19.25, -429.3, 13.5, 2.10, [(-1.25, 9.19, 0)]),
-        (c - 4.0, -430.55, 2.371, 4.613, [(0, 11.87, 1)]),
-        (
-            c + 15.25,
-            -429.3,
-            21.5,
-            2.10,
-            [(-7.7, 9.76, 1), (2.84, 8.64, 0), (8.86, 7.79, 1)],
-        ),
-    ]:
-        if d > 3:
-            stone.box(x, y, 2.998, w, d, 0.96, 'aea695')
-        top = 3.515
-        stone.box(x, y, top - 0.042, w - 0.28, d - 0.28, 0.08, '736548')
-        for s in (-1, 1):
-            u = x + s * (w - 0.177) * 0.5
-            v = y + s * (d - 0.177) * 0.5
-            stone.box(u, y, 3.419, 0.173, d - 0.352, 0.273, 'afa998')
-            stone.box(u, y, 3.567, 0.209, d - 0.377, 0.071, 'c9c4b5')
-            stone.box(x, v, 3.419, w, 0.177, 0.283, 'a9a18f')
-            xs = stations(x - w / 2 - 0.02, x + w / 2 + 0.02, 1.43)
-            for a, b in zip(xs, xs[1:]):
-                stone.box((a + b) / 2, v, 3.567, b - a - 0.009, 0.203, 0.071, 'c9c4b5')
-
-        for dx, h, kind in stems:
-            roots.append(WORLD.tree(x + dx, y, h, kind, top - 0.002))
-        if d > 3:
-            for sign in (-1, 1):
-                shrub(
-                    plants,
-                    x + sign * 0.278,
-                    y + sign * 1.414,
-                    top,
-                    0.61,
-                    0.558,
-                    lime=sign == 1,
-                )
-                shrub(plants, x - sign * 0.593, y + sign * 0.907, top, 0.401, 0.416)
-            continue
-        for s in (-1, 1):
-            hedge(
-                plants,
-                [
-                    (x - w / 2 + 0.323, y + s * 0.446, top),
-                    (x + w / 2 - 0.323, y + s * 0.446, top),
-                ],
-                0.761,
-                0.428 + s * 0.059,
-                lime=s < 0,
-            )
-        for i in range(round(w / 1.36)):
-            dx = -w / 2 + 0.839 + i * 1.347
-            if all(abs(dx - p[0]) > 0.724 for p in stems) and dx < w / 2 - 0.602:
-                shrub(
-                    plants,
-                    x + dx,
-                    y + 0.038,
-                    top + 0.023,
-                    0.605,
-                    0.558 + 0.133 * (i % 2),
-                )
 
 
 def globe_standard(m, lights, x, n, h):
@@ -409,14 +262,26 @@ def gym_court(scene, b, ground):
     paving, stone, metal, plants, lights = Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
     parking, cars = Mesh(), Mesh()
     roots, tires = [], []
-    deck = plaza(c, paving, stone)
-    street_trees(c, stone, plants, roots)
+    deck = stonework(c, paving, stone)
+    islands(c, stone, plants, roots)
+    shade(scene, stone, roots)
+    tonghe(scene, paving)
+    posts(c, deck, metal, lights)
+    yield east_walk(c, deck)
     flights(c, deck, metal, plants, lights)
+    # Keep the middle clear between the stairs and the lower terrace.
+    parked_car(
+        cars, tires, deck.height, c - 32.45, -416.68, 0.022, 'silver', hatch=True
+    )
+    parked_car(cars, tires, deck.height, c + 30.42, -417.77, 3.153, 'ink')
+    parked_car(cars, tires, deck.height, c + 34.13, -417.53, 0.032, 'pearl')
+    yield 'gym-south-cars', '南广场两侧停放车辆', cars, 'roads', {'GXU_CarSeats': tires}
+    cars, tires = Mesh(), []
     west(gym, stone, plants, roots, parking, cars, tires, metal, lights)
     yield 'gym-plaza', '南向主入口石铺广场', paving, 'roads', {}
     yield (
         'gym-stone',
-        '临街短梯、西廊石球与两侧树池',
+        '四段短梯、三个独立树池与西廊石球',
         stone,
         'roads',
         {'GXU_CourtTrees': roots},

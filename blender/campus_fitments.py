@@ -32,8 +32,8 @@ MAPPED_FINISHES = {
     'college/arts-rose': 'biRoseTile',
     'huicui/dropoff': 'asphalt',
     'college/student-walk': 'yucaiSidewalkAggregate',
-    'college/library-red': 'yucaiSidewalkAggregate',
     'approach/east-lake-red': 'yucaiSidewalkAggregate',
+    'college/library-red': 'yucaiSidewalkAggregate',
 }
 
 
@@ -285,8 +285,8 @@ def sync_fitments(scene):
     from computing_courts import computing
     from construction_site import worksite
     from east_courts import east_courts
-    from east_residence_details import residences
     from east_lakeside_walk import walks as east_lakeside_walks
+    from east_residence_details import residences
     from electrical_court import electrical
     from eleven_court import eleven
     from entrance_paving import approaches
@@ -552,7 +552,7 @@ def sync_fitments(scene):
         (
             'way/699156920',
             gym_court,
-            '学校宣传片（1294/28211）、体育学院场馆实景（1166/2372）及2019年西侧和南侧街景。保留原树池位置、台阶和道路标高，石阶分组、树冠、球灯及停放车辆为推定。',
+            '学校宣传片（1294/28211）、体育学院场馆实景（1166/2372）及2019年西侧和南侧街景。通和路一侧依照实景分为四段短梯、三个独立树池和两端长绿带，对街草坪增补成排乔木。地面尺寸、标高、树冠、灯具和停放车辆为估算。',
         ),
         (
             'relation/11970573',
@@ -623,9 +623,9 @@ def sync_fitments(scene):
         add_object(collection, 'approach/' + key, name, surface, 'roads')
     for key, name, walk in gate_walks(scene):
         add_object(collection, 'approach/' + key, name, walk, 'roads')
-    for key, name, walk, guides in east_courts(scene, buildings, ground):
     for key, name, walk in east_lakeside_walks(scene):
         add_object(collection, 'approach/' + key, name, walk, 'roads')
+    for key, name, walk, guides in east_courts(scene, buildings, ground):
         obj = add_object(collection, 'approach/' + key, name, walk, 'roads')
         if guides:
             obj['GXU_Parking'] = json.dumps(guides, separators=(',', ':'))

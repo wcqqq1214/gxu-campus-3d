@@ -17,38 +17,9 @@ def _profile(m, left, right, outline, material):
 
 
 def _forecourt(m, x, z, C):
-    # The asphalt/curb mesh sits about 0.41 m above terrain. The south
-    # seam follows the exported curb on its uninterrupted western section.
-    # Rectangular forecourt with beds along the street and a short paved neck.
-    # Split the wide rows at the neck endpoints so the curb return has no T seam.
-    offsets = (-27, -12, 4, 27)
-    rows = [
-        [(x + u, -431, z - 0.39 + 0.0059 * (u + 12)) for u in offsets],
-        [(x + u, -418, z - 0.10) for u in offsets],
-        [(x + u, -412, z + 0.06) for u in offsets],
-        [(x + u, -394, z + 0.06) for u in offsets],
-    ]
-    curb = [(x - 12, -438.332, z - 0.516), (x + 4, -437.852, z - 0.422)]
-    sections = [(curb, rows[0][1:3])]
-    sections.extend(zip(rows, rows[1:]))
-    for a, b in sections:
-        for i in range(len(a) - 1):
-            m.face([a[i], a[i + 1], b[i + 1]], C['path'])
-            m.face([a[i], b[i + 1], b[i]], C['path'])
-    border = (
-        [row[0] for row in rows[::-1]]
-        + [rows[0][1]]
-        + curb
-        + [rows[0][2]]
-        + [row[-1] for row in rows]
-        + rows[-1][-2:0:-1]
-    )
-    for a, b in zip(border, border[1:] + border[:1]):
-        m.face([(a[0], a[1], z - 1.15), (b[0], b[1], z - 1.15), b, a], C['stone'])
-    for left, right in ((-26, -12.5), (4.5, 26)):
-        cx, width = x + (left + right) / 2, right - left
-        m.box(cx, -429.3, z - 0.16, width, 2.1, 0.70, C['paleRoof'])
-        m.box(cx, -429.3, z + 0.25, width - 0.46, 1.63, 0.22, C['green'])
+    from gym_approach import foundation
+
+    foundation(m, x, z, C)
 
 
 def add_entrances(m, l, b, z, C, detail):
@@ -87,14 +58,16 @@ def add_entrances(m, l, b, z, C, detail):
             top - 0.6 - (z - 0.55),
             stone,
         )
+    # The front parapet already occupies the first 28 cm of the return.
+    turn = landing + 0.28
     for sign in (-1, 1):
         m.box(x + sign * 20.75, landing + 0.14, top + 0.44, 12.5, 0.28, 0.88, stone)
         m.box(
             x + sign * 26.86,
-            (wall + landing) / 2,
+            (wall + turn) / 2,
             top + 0.44,
             0.28,
-            wall - landing,
+            wall - turn,
             0.88,
             stone,
         )
