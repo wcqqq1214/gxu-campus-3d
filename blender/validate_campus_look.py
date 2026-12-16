@@ -33,6 +33,7 @@ from campus_daylight import COORDS, LETTERS, array
 from campus_look import LOTUS
 from pavement_light import IMAGE, PARKING_FINISHES
 from perimeter import HORIZON, outer_edge
+from rongjiang_clearance import centre as rongjiang_centre
 
 
 def close(a, b, atol=1e-5):
@@ -289,6 +290,14 @@ def source(scene, look):
                 campus[ident]['GXU_' + field.title()],
                 [tint[field + c] - 1 for c in 'RGB'],
             )
+    roads = scene.objects['roads']
+    asphalt = roads.data.materials.find('asphalt')
+    assert asphalt >= 0
+    for north in (-610, -657, -698, -751, -793, -818):
+        for offset in (-1.6, 1.6):
+            origin = (rongjiang_centre(north) + offset, north, 10)
+            hit, _, _, index = roads.ray_cast(origin, (0, 0, -1))
+            assert hit and roads.data.polygons[index].material_index == asphalt, origin
     for name in [
         'agriFoyerGlass',
         'agriTeachingGlass',
@@ -307,7 +316,7 @@ def source(scene, look):
         'libraryTread',
         'libraryLanding',
         'libraryApproach',
-        'rongjiangConcrete',
+        'asphalt',
         'rongjiangFlags',
         'rongjiangApron',
         'libraryBocuiBrick',
@@ -335,7 +344,6 @@ def source(scene, look):
         assert nodes.get_output_node('ALL').target == 'ALL', name
     for name in (
         'libraryApproach',
-        'rongjiangConcrete',
         'rongjiangFlags',
         'rongjiangApron',
         'libraryBocuiBrick',

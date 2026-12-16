@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'GXU · '
 LOTUS = '镜湖荷花 · 网页同源'
 COLLECTION = '校园景观 · 可编辑细节'
+HUIXUE_LAWN = ((1.28, 1.02, 0.78, 1), (1.94, 1.125, 0.61, 1))
 
 
 def groups(seq, size):
@@ -348,6 +349,47 @@ def render_material(mat, look):
             hi.color = (1.42, 1.36, 1.12, 1) if leaf else (1.13, 1.08, 0.98, 1)
             link(noise.outputs['Fac'], ramp.inputs[0])
             multiply(ramp.outputs[0], -215)
+            if name == 'green':
+                # Fade Huixue's lighter green into the shaded margins.
+                # Match the local survey axes and tints in context-style.ts.
+                centre = node('VectorMath', '体育馆南草坪中心', -1720, -1240)
+                centre.operation = 'SUBTRACT'
+                link(position.outputs['Position'], centre.inputs[0])
+                centre.inputs[1].default_value = (-86.46, -515.2, 0)
+                distances = []
+                for i, (axis, span) in enumerate(
+                    [((1, 0.00493, 0), 47.62), ((-0.00493, 1, 0), 66.49)]
+                ):
+                    y = -1210 - 260 * i
+                    dot = node('VectorMath', f'球场边线投影 {i}', -1490, y)
+                    dot.operation = 'DOT_PRODUCT'
+                    link(centre.outputs[0], dot.inputs[0])
+                    dot.inputs[1].default_value = axis
+                    absolute = node('Math', f'草坪中心距 {i}', -1270, y)
+                    absolute.operation = 'ABSOLUTE'
+                    link(dot.outputs['Value'], absolute.inputs[0])
+                    margin = node('Math', f'距球场沿 {i}', -1080, y)
+                    margin.operation = 'SUBTRACT'
+                    margin.inputs[0].default_value = span
+                    link(absolute.outputs[0], margin.inputs[1])
+                    distances.append(margin.outputs[0])
+                nearest = node('Math', '草坪边线距离', -870, -1290)
+                nearest.operation = 'MINIMUM'
+                for i, distance in enumerate(distances):
+                    link(distance, nearest.inputs[i])
+                fade = node('MapRange', '树荫过渡', -660, -1290)
+                fade.interpolation_type = 'SMOOTHSTEP'
+                fade.inputs['From Max'].default_value = 6.2
+                link(nearest.outputs[0], fade.inputs['Value'])
+                tint = node('MixRGB', '草色深浅', -440, -1450)
+                link(noise.outputs['Fac'], tint.inputs[0])
+                tint.inputs[1].default_value = HUIXUE_LAWN[0]
+                tint.inputs[2].default_value = HUIXUE_LAWN[1]
+                amount = node('MixRGB', '通和路南草地', -208, -1270)
+                amount.inputs[1].default_value = (1, 1, 1, 1)
+                link(fade.outputs[0], amount.inputs[0])
+                link(tint.outputs[0], amount.inputs[2])
+                multiply(amount.outputs[0], 24)
     if name == 'white':
         from campus_presets import linear, night_switch
 

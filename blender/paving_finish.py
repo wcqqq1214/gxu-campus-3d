@@ -1,4 +1,4 @@
-"""Metric joints on red walks, laboratory granite and Huixue's concrete road.
+"""Metric joints on red walks, laboratory granite and concrete aprons.
 
 These nodes belong to the separate Cycles output. Keep the original
 aggregate image, UVs and the glTF material input intact.

@@ -42,8 +42,7 @@ function classify(node, name) {
   // The legacy arms on Nongyuan Rd. stand 8 m up, unlike a low kerb.
   if (name === 'lampMetal' || name === 'lampGlass') return solid;
   if (name === 'grass' || name === 'green') return turf;
-  if (['asphalt', 'lawnConcrete', 'rongjiangConcrete'].includes(name))
-    return street;
+  if (name === 'asphalt') return street;
   if (name === 'road') return pavement;
   if (
     ['path', 'yucaiSidewalkAggregate', 'pavingRed', 'westWalkRedBond'].includes(

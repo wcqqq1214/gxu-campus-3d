@@ -84,7 +84,7 @@ def borders(scene):
         if not ok:
             raise ValueError(('Missing lawn road', x, n))
         key = road.data.materials[road.data.polygons[i].material_index].name
-        if key not in {'curb', 'asphalt', 'roadYellow', 'lawnConcrete'}:
+        if key not in {'curb', 'asphalt', 'roadYellow'}:
             raise ValueError(('Lawn road edge', x, n, key))
         return v.z
 

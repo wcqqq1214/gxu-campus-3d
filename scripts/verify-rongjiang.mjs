@@ -1,5 +1,4 @@
-// Validate the delivered street surfaces at Huicui's entrance and along
-// Rongjiang Road, including the bend towards Liangfeng Bridge.
+// Follow the road from Huixue's lawn past Huicui to Liangfeng Bridge.
 import assert from 'node:assert/strict';
 import { Box3, Triangle, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -11,11 +10,13 @@ import {
 
 const red = 'yucaiSidewalkAggregate';
 const tiles = {
-  'roads.001': ['asphalt', 'rongjiangConcrete', 'road', 'curb', 'roadYellow'],
+  'roads.001': ['asphalt', 'road', 'curb', 'roadYellow'],
   'site-west-walk-grid-1-1': [red, 'curb'],
   'site-west-walk-grid-2-1': [red, 'curb'],
   'site-west-walk-grid-2-2': [red, 'curb'],
   'site-road-west-bocui-press.001': ['westWalkRedBond', 'curb'],
+  'site-west-walk-rongjiang-lawn': [red, 'curb'],
+  'site-mainwalk--1--1.001': [red, 'curb'],
   'site-mainwalk--1--2.001': [red, 'curb'],
   'paving-campus-verge-sides': ['curb'],
   'paving-campus-verge-m1-m2': ['grass'],
@@ -59,11 +60,22 @@ function asphaltFinish(id, doc, primitive, g) {
   );
   // The original road UVs span campus-wide coordinates, with much coarser
   // Draco quantization than the driveway. Both repeat every four metres.
-  let samples = 0;
+  let huixue = 0,
+    hotel = 0,
+    lane = 0;
   for (let i = 0; i < position.count; i++) {
     const e = position.getX(i),
       z = position.getZ(i);
-    if (!driveway && (e < -128 || e > -56 || z < 585 || z > 596)) continue;
+    if (driveway || (e >= -128 && e <= -56 && z >= 585 && z <= 596)) hotel++;
+    // Sample the near-horizontal lane, excluding bevels and paint returns.
+    else if (
+      Math.abs(e - axis(z)) < 3.8 &&
+      g.attributes.normal.getY(i) > 0.995
+    ) {
+      if (z >= 464 && z <= 568) huixue++;
+      else if (z >= 606 && z <= 818) lane++;
+      else continue;
+    } else continue;
     const error = Math.max(
       Math.abs(uv.getX(i) - e / 4),
       Math.abs(uv.getY(i) - 1 - z / 4),
@@ -72,9 +84,9 @@ function asphaltFinish(id, doc, primitive, g) {
       error < (driveway ? 0.015 : 0.09),
       id + ' asphalt UV projection ' + [e, -z, error],
     );
-    samples++;
   }
-  assert(samples > 0, id + ' no asphalt vertices near Huicui');
+  if (driveway) assert(hotel > 0, id + ' no driveway vertices');
+  return { huixue, hotel, lane };
 }
 
 function clearance(parts, top) {
@@ -138,16 +150,19 @@ function clearance(parts, top) {
   }
 }
 
-// Only the north-south carriageway changes finish. At either junction the
-// adjacent street may share the last complete section of the old asphalt.
 function roadHeight(top, z, d) {
-  const p = at(z, d);
-  return Math.max(top('asphalt', p), top('rongjiangConcrete', p));
+  return top('asphalt', at(z, d));
 }
 
 function lanePaint(top) {
-  for (let i = 0; i < 24; i++) {
-    const z = i === 23 ? 818.14 : 601.3 + 9 * i;
+  // The twelve dashes facing Huixue share the inlaid road surface south
+  // of the junction. The last stripe follows the turn at Liangfeng Bridge.
+  const dashes = [
+    ...Array.from({ length: 12 }, (_, i) => 466.3 + 9 * i),
+    ...Array.from({ length: 23 }, (_, i) => 601.3 + 9 * i),
+    818.14,
+  ];
+  for (const z of dashes) {
     const y = top('roadYellow', at(z));
     const west = roadHeight(top, z, -0.2),
       east = roadHeight(top, z, 0.2);
@@ -160,20 +175,25 @@ function lanePaint(top) {
       'Lost centre stripe at ' + at(z),
     );
   }
+  // Check both former transverse cuts at 464 and 568 m and the surfaces
+  // on either side, including the red walks bordering Huixue's lawn.
+  for (let z = 450.03; z < 583; z += 0.25) {
+    for (const d of [-3.6, -1.8, 1.8, 3.6]) {
+      const p = at(z, d),
+        y = top('asphalt', p);
+      assert(
+        Number.isFinite(y) && y > Math.max(top('grass', p), top(red, p)),
+        'Interrupted Huixue carriageway ' + p,
+      );
+    }
+  }
   for (let z = 599; z < 824; z += 0.5) {
     for (const d of [-3.3, -1.55, 1.55, 3.3]) {
       const p = at(z, d),
         y = roadHeight(top, z, d);
-      if (z >= 606 && z <= 818) {
-        assert(
-          Number.isFinite(top('rongjiangConcrete', p)) &&
-            !Number.isFinite(top('asphalt', p)),
-          'Rongjiang requires a single concrete surface ' + p,
-        );
-      }
       assert(
         Number.isFinite(y) && y > top('grass', p),
-        'Uncovered roadway ' + p,
+        'Missing Rongjiang asphalt ' + p,
       );
     }
   }
@@ -411,13 +431,9 @@ function lakeside(objects, read, top, trees) {
       const paved = top('lakeside', at(end - 0.09 * sign, -d));
       const p = at(end + 0.09 * sign, -d);
       const road = Math.max(
-        ...[
-          'bridgeEdge',
-          'drainStone',
-          'asphalt',
-          'rongjiangConcrete',
-          'curb',
-        ].map((k) => top(k, p)),
+        ...['bridgeEdge', 'drainStone', 'asphalt', 'curb'].map((k) =>
+          top(k, p),
+        ),
       );
       assert(
         Math.abs(paved - road) < 0.052,
@@ -438,15 +454,32 @@ function lakeside(objects, read, top, trees) {
 }
 
 export async function verifyRongjiang({ objects, read, geometry, doc }) {
+  let asphalt,
+    huixueSamples = 0,
+    hotelSamples = 0,
+    laneSamples = 0;
   const parts = await streetSurfaces(
     read('models').base.url,
     tiles,
-    [-155, -40, -833, -574],
-    asphaltFinish,
+    [-155, -40, -833, -448],
+    (id, base, primitive, g) => {
+      const samples = asphaltFinish(id, base, primitive, g);
+      if (!samples || !(samples.huixue || samples.hotel || samples.lane))
+        return;
+      asphalt ??= primitive.material;
+      assert.equal(
+        primitive.material,
+        asphalt,
+        'Huixue, Huicui and Rongjiang asphalt',
+      );
+      huixueSamples += samples.huixue;
+      hotelSamples += samples.hotel;
+      laneSamples += samples.lane;
+    },
   );
   assert(
-    parts.rongjiangConcrete?.length,
-    'Missing Rongjiang concrete road surface',
+    huixueSamples && hotelSamples && laneSamples,
+    'Missing Huixue, Huicui or Rongjiang asphalt UVs',
   );
   const top = surfaceProbe(parts);
   clearance(parts, top);

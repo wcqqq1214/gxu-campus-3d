@@ -251,7 +251,21 @@ export function createContextStyle(buildings: Building[]) {
              field *= 1.+.27*(grassPatch-.5)+.34*(grain-.5);
              float margin=texture2D(turf,campusPosition*.000149).g;
              vec3 verge=mix(vec3(.58,.68,.59),vec3(.92,.99,.94),margin);
-             diffuseColor.rgb *= mix(verge*field,field,campusInside);`,
+             diffuseColor.rgb *= mix(verge*field,field,campusInside);
+             ${
+               material.name === 'green'
+                 ? `
+             // Huixue Hall's open lawn is a lighter green than the shaded
+             // verge. Keep the same local bounds and tones in campus_look.py.
+             vec2 south = campusPosition - vec2(-86.46,-515.2);
+             south += .00493 * vec2(south.y,-south.x);
+             vec2 edge = vec2(47.62,66.49) - abs(south);
+             float turfMix = smoothstep(0.,6.2,min(edge.x,edge.y));
+             float sunlit = smoothstep(.17,.84,.55*lawn+.33*grassPatch+.12*grain);
+             vec3 grassTone = mix(vec3(1.28,1.02,.78),vec3(1.94,1.125,.61),sunlit);
+             diffuseColor.rgb *= mix(vec3(1.),grassTone,turfMix);`
+                 : ''
+             }`,
             );
         }
         // The tile glaze acts on the map first. The room and tree masks then

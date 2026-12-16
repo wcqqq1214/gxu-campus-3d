@@ -1542,7 +1542,6 @@ grade_lvrong_bank(base['terrain'], C['grass'])
 from lawn_drive import apply as finish_lawn_drive
 from rongjiang_clearance import apply as clear_rongjiang
 
-finish_lawn_drive(base['roads'], C)
 clear_rongjiang(base, C)
 
 for k, m in base.items():

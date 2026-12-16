@@ -544,14 +544,7 @@ await visit(
     pole(o, name) ||
     ((['terrain.001', 'roads.001'].includes(o.name) ||
       o.name.startsWith('paving-campus-verge')) &&
-      [
-        'grass',
-        'asphalt',
-        'lawnConcrete',
-        'rongjiangConcrete',
-        'road',
-        'roadYellow',
-      ].includes(name)) ||
+      ['grass', 'asphalt', 'road', 'roadYellow'].includes(name)) ||
     (o.name?.startsWith('site-civil-main-front-connection') &&
       name === 'path') ||
     (o.name?.startsWith('site-computer-north') && name === 'path') ||

@@ -2,8 +2,7 @@ import type { MeshStandardMaterial } from 'three';
 import { finishHall, hallReflection } from './laboratory-stone.ts';
 
 // Dimensions in metres, also read by the Blender side of the project.
-// The red sidewalk strips already have UVs in 0.8 metre units. The concrete
-// follows the road heading instead, so the two former paint edges disappear.
+// The red sidewalk strips already have UVs in 0.8 metre units.
 export const pavingCourses = {
   yucaiSidewalkAggregate: { size: [0.236, 0.118], joint: 0.0037, bond: 0.5 },
   laboratory_granite: {
@@ -48,12 +47,6 @@ export const pavingCourses = {
   },
   // Rongjiang Road. Square blocks west of the drain. Wider poured
   // panels run right up to the classroom forecourts across the road.
-  rongjiangConcrete: {
-    size: [3.72, 4.91],
-    joint: 0.007,
-    bond: 0,
-    axis: { x: -139.48865, north: -512, slope: -0.020518 },
-  },
   rongjiangFlags: {
     size: [0.478, 0.478],
     joint: 0.0054,
@@ -92,7 +85,6 @@ export const pavingCourses = {
     bond: 0,
     axis: { x: 207.46436, north: -488.064107, slope: -0.205542246 },
   },
-  lawnConcrete: { size: [3.72, 5.2], joint: 0.009, bond: 0 },
 };
 export const lawnAxis = { x: -139.48865, north: -512, slope: -0.020518 };
 
@@ -115,14 +107,12 @@ const noise = `
 export function finishPaving(material: MeshStandardMaterial) {
   const name = material.name;
   if (
-    name !== 'lawnConcrete' &&
     name !== 'yucaiSidewalkAggregate' &&
     name !== 'labCourtGranite' &&
     name !== 'timePlazaGranite' &&
     name !== 'libraryTread' &&
     name !== 'libraryLanding' &&
     name !== 'libraryApproach' &&
-    name !== 'rongjiangConcrete' &&
     name !== 'rongjiangFlags' &&
     name !== 'rongjiangApron' &&
     name !== 'libraryBocuiBrick' &&
