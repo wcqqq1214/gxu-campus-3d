@@ -11,17 +11,17 @@ export async function browserCheck(name, engine = 'chromium') {
   const playwright = await import(
     process.env.PLAYWRIGHT_MODULE || 'playwright'
   );
+  const software = engine === 'chromium' && process.env.SWIFTSHADER === '1';
   const browser = await playwright[engine].launch({
     channel: engine === 'chromium' ? 'chromium' : undefined,
     executablePath: process.env.BROWSER_PATH || process.env.CHROMIUM_PATH,
-    args:
-      engine === 'chromium' && process.env.SWIFTSHADER === '1'
-        ? [
-            '--use-gl=angle',
-            '--use-angle=swiftshader',
-            '--enable-unsafe-swiftshader',
-          ]
-        : [],
+    args: software
+      ? [
+          '--use-gl=angle',
+          '--use-angle=swiftshader',
+          '--enable-unsafe-swiftshader',
+        ]
+      : [],
   });
   const pages = new Map();
   const messages = [];
@@ -40,8 +40,21 @@ export async function browserCheck(name, engine = 'chromium') {
   }
   return {
     output,
+    software,
     async newPage(options = {}) {
-      const context = await browser.newContext(options);
+      // Reduce the WebGL drawing buffer in software CI only. Keep the CSS
+      // viewport, device layout, camera and streaming policy unchanged.
+      const context = await browser.newContext(
+        software
+          ? {
+              ...options,
+              deviceScaleFactor: Math.min(
+                options.deviceScaleFactor ?? 1,
+                options.viewport?.width >= 1000 ? 0.375 : 0.5,
+              ),
+            }
+          : options,
+      );
       if (traceEnabled) {
         // Continuous screencast readbacks can stall this WebGL scene on software GPUs.
         // Keep DOM/network traces when BROWSER_TRACE=1 and capture a screenshot on failure.

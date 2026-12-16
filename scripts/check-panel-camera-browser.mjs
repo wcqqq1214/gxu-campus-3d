@@ -63,15 +63,7 @@ try {
       );
     }
     begin('全景保持相机与投影');
-    // Quarter the SwiftShader pixel count across both navigations without
-    // changing the CSS viewport, camera framing or detail streaming policy.
-    const page = await browser.newPage({
-      viewport,
-      deviceScaleFactor:
-        process.env.SWIFTSHADER === '1' && viewport === viewports.get('desktop')
-          ? 0.5
-          : 1,
-    });
+    const page = await browser.newPage({ viewport });
     page.on('console', (message) => {
       const text = message.text();
       if (text.startsWith('[camera]'))
@@ -127,7 +119,8 @@ try {
         if (now >= nextPanelReport) {
           console.debug('[camera]', JSON.stringify({
             queuedDetails: details.queued, tweenActive: Boolean(tween),
-            settledUpdates: panelSettledUpdates
+            settledUpdates: panelSettledUpdates,
+            pixelRatio: renderer.getPixelRatio(), triangles: renderer.info.render.triangles
           }));
           nextPanelReport = now + 15000;
         }
@@ -152,6 +145,8 @@ try {
     await page.goto(
       `${process.env.PANEL_TEST_URL || 'http://127.0.0.1:3000/'}?debug`,
     );
+    // Each full navigation has to decode the campus and fit its boundary.
+    let firstFrame = true;
     const settle = async () => {
       action('等待场景稳定');
       await page.evaluate(
@@ -174,8 +169,9 @@ try {
           );
         },
         undefined,
-        { timeout: 90000 },
+        { timeout: browser.software && firstFrame ? 180000 : 90000 },
       );
+      firstFrame = false;
       await page.evaluate(
         () =>
           new Promise((resolve) =>
@@ -298,6 +294,7 @@ try {
       camera: [...saved.position, ...saved.target].join(','),
       span: String(saved.span),
     });
+    firstFrame = true;
     await page.goto(
       `${process.env.PANEL_TEST_URL || 'http://127.0.0.1:3000/'}?debug&restore#${hash}`,
     );

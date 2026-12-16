@@ -149,8 +149,11 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - name: menu-i18n
-            only: menu,i18n
+          - name: menu
+            only: menu
+            needs_build: false
+          - name: i18n
+            only: i18n
             needs_build: true
           - name: camera-desktop
             only: camera-desktop
@@ -191,7 +194,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx --no-install playwright install-deps chromium
       - name: 菜单、相机与中英文浏览器回归（${{ matrix.suite.name }}）
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           if [[ "${{ matrix.suite.needs_build }}" == "true" ]]; then
             npm run test:browser -- --skip-build --only=${{ matrix.suite.only }}
