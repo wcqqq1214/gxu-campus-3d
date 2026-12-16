@@ -2,46 +2,23 @@
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 
-An interactive 3D map of Guangxi University's main campus on Daxue East Road. Geographic footprints come from OpenStreetMap, key buildings and landmarks are modeled in Blender from public sources, and the web app runs on Three.js and React.
+A 3D map of Guangxi University's main campus on Daxue East Road. Footprints, roads, and waterways come from OpenStreetMap, key landmarks are detailed in Blender from public sources, and the web app is built with Three.js and React.
 
-**[Explore online](https://wcqqq1214.github.io/gxu-campus-3d/)**
+**[Open live map](https://wcqqq1214.github.io/gxu-campus-3d/)**
 
-![Campus overview and place list](docs/screenshots/readme/overview.jpg)
+![Aerial view of Guangxi University and the campus place list](docs/screenshots/readme/overview.jpg)
 
-## Features
+## What's inside
 
-- Filter places by category or search in Chinese or English by name, abbreviation, or school. Press Enter to open the first result.
-- Follow a 35-stop tour through campus, including No. 3 Teaching Building and Yulin Building. Select a building to switch between an overview, a top view, and views of its facades.
-- Switch between Morning, Day, Evening, and Night lighting, Chinese and English UI, map layers, and graphics quality.
-- Open **Lighting → Campus views** for 52 [camera positions shared with Blender](blender/CAMPUS_LOOK.md). Download a 1920 × 1080 still from the current viewpoint.
-- Share a link to your current view or export a PNG screenshot with OpenStreetMap attribution.
-- Click the map, then hold WASD or an arrow key to move while dragging with the left mouse button to look around. Touch gestures and the system’s reduced-motion preference are supported.
-- Trees and the base campus load in parallel for the first view. More detailed foliage and buildings load as you approach.
-
-<details>
-<summary>See lighting, close-ups, and mobile screenshots</summary>
-
-| Morning | Day |
-| --- | --- |
-| ![Library in morning light](docs/screenshots/readme/library-morning.jpg) | ![Library in daylight](docs/screenshots/readme/library-day.jpg) |
-| Evening | Night |
-| ![Library at dusk](docs/screenshots/readme/library-evening.jpg) | ![Library at night](docs/screenshots/readme/library-night.jpg) |
-| North side of the library | Road beneath Chongzuo Bridge |
-| ![North side and entrance of the library](docs/screenshots/readme/library-north.jpg) | ![Road beneath Chongzuo Bridge](docs/screenshots/readme/chongzuo-bridge.jpg) |
-| Teaching Building 3 | Comprehensive Laboratory and Yucai Plaza |
-| ![The two wings of Teaching Building 3 and its place details](docs/screenshots/readme/teaching-three.jpg) | ![The south facade and trees at the Comprehensive Laboratory](docs/screenshots/readme/laboratory.jpg) |
-| Mobile place details | Mobile tools |
-| ![Teaching Building 6 on mobile](docs/screenshots/readme/mobile-detail.jpg) | ![Mobile tools menu](docs/screenshots/readme/mobile-tools.jpg) |
-
-![Basketball courts west of the east athletics field](docs/screenshots/readme/basketball-east.jpg)
-
-</details>
-
-> Screenshots show the local static build from 2026-12-16. The live site may differ. Mobile screenshots use a simulated 390 × 844 viewport.
+- Browse places by category or search in Chinese or English by name, abbreviation, or school. Hit Enter to jump to the first match.
+- Take a 35-stop guided tour, or select any building to switch between overview, top-down, and facade views. **Lighting → Campus views** includes 52 [preset viewpoints](data/campus-views.json).
+- Switch between Morning, Day, Evening, and Night lighting, toggle map layers, adjust graphics quality, and swap between Chinese and English UI.
+- Copy a link to the current camera view, export a PNG screenshot with OpenStreetMap attribution, or download a 1920 × 1080 still from Campus views.
+- Click the map to roam with WASD or arrow keys while dragging with the left mouse button to look around. Touch gestures and the system reduced-motion setting are also supported.
 
 ## Run locally
 
-This project uses Node.js 24 (pinned in [.nvmrc](.nvmrc) and matched in CI; with nvm, run `nvm install && nvm use`). No map API key or backend service is needed:
+This is a static frontend with no backend or map API key required. Requires Node.js 24 (see [.nvmrc](.nvmrc)):
 
 ```sh
 git clone --branch dev https://github.com/wcqqq1214/gxu-campus-3d.git
@@ -50,27 +27,29 @@ npm ci
 npm run dev
 ```
 
-Open the Local URL printed in your terminal. To generate and preview a static build locally:
+Open the local URL printed in your terminal. To build and preview the static output:
 
 ```sh
-npm run build:pages   # Build static assets into out/
-npm run preview       # Serve at http://127.0.0.1:4300/gxu-campus-3d/
+npm run build:pages   # Build into out/
+npm run preview       # Preview at http://127.0.0.1:4300/gxu-campus-3d/
 ```
 
 ### Checks and tests
 
-- **Frontend checks**: `npm run check` runs TypeScript type checking, oxlint, and JS/TS unit tests. You can also run `npm run typecheck:fast` for fast type checking with tsrs.
-- **Python checks and tests**: Python is pinned to 3.12 in [.python-version](.python-version). After installing dev dependencies, run `npm run lint:python`, `npm run format:python`, and `npm run test:data` (data and contract tests).
-- **Browser regressions**: Install Chromium with `npx playwright install chromium`, then run `npm run test:browser` to verify menus, camera controls, and the bilingual interface (supports `-- --only=...` to run individual suites).
+```sh
+npm run check          # TypeScript check, oxlint, and JS/TS unit tests (use npm run typecheck:fast for tsrs)
+npm run test:data      # Python data tests (Python 3.12 in .python-version; also lint:python / format:python)
+npm run test:browser   # Playwright browser tests (run npx playwright install chromium first)
+npm run test:geometry  # Blender geometry tests
+```
 
-Pushes to `dev` trigger CI jobs in parallel by changed paths across frontend, Python, Blender geometry regressions (`npm run test:geometry`), and browser regressions; pushes or PRs to `main` run the full suite, and only pushes to `main` deploy. See [package.json](package.json) and [pages.yml](.github/workflows/pages.yml) for scripts and CI configuration.
+See [package.json](package.json) and [pages.yml](.github/workflows/pages.yml) for all scripts and CI steps.
 
-## Data and provenance
+## Data and license
 
-The model covers the east, west, and north campus areas. It is not based on an on-site survey; some heights, facades, and layouts are estimated from public sources.
+The map covers the east, west, and north campus areas. Without an on-site survey, some heights, facades, and grounds are estimated from public sources. The full campus Blender source file is not distributed; the web app runs without it.
 
-- Summary statistics: [public/data/overview.json](public/data/overview.json)
-- Public source references: [public/data/sources.json](public/data/sources.json) (supplemental archival URLs in [data/provenance-archive.json](data/provenance-archive.json))
-- The full campus Blender source file is not distributed; the website runs without it
+- Summary stats: [public/data/overview.json](public/data/overview.json)
+- Public sources: [public/data/sources.json](public/data/sources.json) (extra archival links in [data/provenance-archive.json](data/provenance-archive.json))
 
-Original code, documentation, models, materials, and renders are [MIT-licensed](LICENSE). OpenStreetMap geographic databases and derived databases are licensed under ODbL with attribution to **© OpenStreetMap contributors**. See [third-party notices](licenses/THIRD_PARTY.md) for other assets. Reference photos and videos are not distributed.
+Original code, docs, models, materials, and renders are under the [MIT License](LICENSE). OpenStreetMap geographic databases and derived data are licensed under ODbL (**© OpenStreetMap contributors**). Other third-party assets are listed in [THIRD_PARTY.md](licenses/THIRD_PARTY.md). Reference photos and videos are not distributed.
