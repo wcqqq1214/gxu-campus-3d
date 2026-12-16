@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>校园光照预览图导出</title>
+    <style>
+      body {
+        margin: 24px;
+        background: #f5f8f4;
+        color: #1a3931;
+        font: 15px system-ui;
+      }
+      main {
+        max-width: 768px;
+        margin: auto;
+      }
+      #scene {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 768px;
+        height: 432px;
+        z-index: -1;
+        visibility: hidden;
+      }
+      #sheet {
+        display: block;
+        width: 100%;
+        margin: 24px 0;
+      }
+      button,
+      a {
+        display: inline-block;
+        padding: 10px 16px;
+        margin-right: 12px;
+        border-radius: 8px;
+        border: 0;
+        background: #146448;
+        color: white;
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>校园光照预览图</h1>
+      <p>
+        每个角度按清晨、白天、黄昏、夜晚的顺序出图。全部完成后下载压缩包，核对后解压到
+        public/images/views/。
+      </p>
+      <button id="run">开始渲染</button>
+      <a id="save" download="campus-lighting.zip" hidden>下载预览图</a>
+      <output id="status"></output>
+      <canvas id="sheet" width="768" height="432"></canvas>
+    </main>
+    <div id="scene"></div>
+    <script type="module" src="./lighting-previews.mjs"></script>
+  </body>
+</html>

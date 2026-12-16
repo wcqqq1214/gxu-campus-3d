@@ -2,12 +2,17 @@ import { useEffect, useRef } from 'react';
 import { Orbit, Pause } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import type { MessageKey } from '@/lib/campus/i18n';
-import type { Landmark, LandmarkView } from '@/lib/campus/types';
+import type { Building, Landmark, LandmarkView } from '@/lib/campus/types';
 
 function landmarkViewOptions(
-  landmark: Landmark,
+  landmark: Landmark | Building,
   t: (key: MessageKey) => string,
 ) {
+  if ('polygons' in landmark)
+    return [
+      ['front', t('南侧')],
+      ['back', t('北侧')],
+    ] as const;
   const northSouth = ['library', 'teaching-six'].includes(landmark.id);
   const options: [LandmarkView, string][] = [
     ['front', t(northSouth ? '南侧' : '正面')],
@@ -31,6 +36,7 @@ function landmarkViewOptions(
 
 export function CampusViewControls({
   landmark,
+  featuredBuilding,
   view,
   orbit,
   reducedMotion,
@@ -38,6 +44,7 @@ export function CampusViewControls({
   onOrbitChange,
 }: {
   landmark?: Landmark;
+  featuredBuilding?: Building;
   view: LandmarkView | null;
   orbit: boolean;
   reducedMotion: boolean;
@@ -46,7 +53,8 @@ export function CampusViewControls({
 }) {
   const { t, locale } = useCampusLocale();
   const directions = useRef<HTMLFieldSetElement>(null);
-  const landmarkId = landmark?.id;
+  const subject = landmark ?? featuredBuilding;
+  const landmarkId = subject?.id;
 
   useEffect(() => {
     const row = directions.current;
@@ -104,7 +112,7 @@ export function CampusViewControls({
             </button>
           ))}
         </fieldset>
-        {landmark && (
+        {subject && (
           <button
             className="orbit-toggle"
             aria-pressed={orbit}
@@ -121,13 +129,13 @@ export function CampusViewControls({
           </button>
         )}
       </div>
-      {landmark && (
+      {subject && (
         <fieldset
           className="segmented view-directions"
           ref={directions}
           aria-label={t('方位与近景')}
         >
-          {landmarkViewOptions(landmark, t).map(([value, label]) => (
+          {landmarkViewOptions(subject, t).map(([value, label]) => (
             <button
               key={value}
               aria-pressed={!orbit && view === value}

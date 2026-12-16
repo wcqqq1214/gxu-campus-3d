@@ -51,6 +51,7 @@ for (const a of [
   manifest.base,
   manifest.trees,
   manifest.treesNear,
+  manifest.fitments,
   ...manifest.zones,
   ...manifest.landmarks,
   ...manifest.infrastructure,
@@ -59,6 +60,7 @@ for (const a of [
   await access(path.join(out, a.url));
 for (const a of [
   'data/buildings.json',
+  'data/streetscape.json',
   'data/sources.json',
   'draco/draco_decoder.wasm',
   'draco/draco_wasm_wrapper.js',

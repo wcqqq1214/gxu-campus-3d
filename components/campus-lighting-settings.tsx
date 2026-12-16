@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Check, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import { asset } from '@/lib/campus/boot';
 import type { MessageKey } from '@/lib/campus/i18n';
 import type { Preset, Quality } from '@/lib/campus/types';
+import { lightingSlots, previewKey } from '@/lib/campus/viewpoints';
 
 const PRESETS: [Preset, MessageKey, typeof Sun][] = [
   ['morning', '清晨', Sunrise],
@@ -18,17 +20,22 @@ const QUALITY_OPTIONS: [Quality, MessageKey][] = [
 
 /** Time-of-day presets and rendering quality. */
 export function CampusLightingSettings({
+  viewpoint,
   preset,
   quality,
   onPresetChange,
   onQualityChange,
 }: {
+  viewpoint: string | null;
   preset: Preset;
   quality: Quality;
   onPresetChange: (preset: Preset) => void;
   onQualityChange: (quality: Quality) => void;
 }) {
   const { t } = useCampusLocale();
+  const [missing, setMissing] = useState<string | null>(null);
+  const key = previewKey(viewpoint);
+  const preview = key === missing ? null : asset(`images/views/${key}.webp`);
   return (
     <>
       <div className="preset-grid">
@@ -40,14 +47,26 @@ export function CampusLightingSettings({
             aria-pressed={preset === p}
             aria-label={t(label)}
           >
-            <img
-              src={asset(`images/presets/${p}.jpg`)}
-              alt=""
-              width={640}
-              height={360}
-              loading="lazy"
-              decoding="async"
-            />
+            <span className="preset-preview">
+              {preview ? (
+                <img
+                  src={preview}
+                  className="preset-sheet"
+                  data-slot={lightingSlots.indexOf(p)}
+                  width={768}
+                  height={432}
+                  alt=""
+                  onError={() => setMissing(key)}
+                />
+              ) : (
+                <img
+                  src={asset(`images/presets/${p}.jpg`)}
+                  width={640}
+                  height={360}
+                  alt=""
+                />
+              )}
+            </span>
             <span className="preset-caption">
               <Icon size={16} />
               {t(label)}

@@ -11,7 +11,7 @@ export type CampusTour = ReturnType<typeof useCampusTour>;
  * camera to a stop without counting as a manual selection.
  */
 export function useCampusTour(
-  landmarks: Landmark[],
+  landmarks: Pick<Landmark, 'id'>[],
   visit: (id: string) => void,
 ) {
   const [playing, setPlaying] = useState(false);

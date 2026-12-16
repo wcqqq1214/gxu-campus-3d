@@ -500,11 +500,52 @@ kbd {
   flex-direction: column;
   min-height: 0;
 }
+.place-finder {
+  position: sticky;
+  top: 44px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 8px;
+  background: var(--panel);
+}
+.place-filter,
+.filter-reset {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  border: var(--hairline) solid var(--control-line);
+  border-radius: var(--radius-control);
+  background: var(--sage-2);
+  color: var(--text-2);
+}
+.place-filter:is([data-filtered='true'], [data-popup-open]),
+.filter-reset {
+  background: var(--accent-bg);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+.filter-reset {
+  align-self: flex-start;
+  padding: 0 12px;
+  font-size: var(--size-meta);
+}
+.place-filter-menu {
+  max-height: min(70dvh, var(--available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .search-wrap {
+  flex: 1;
+  min-width: 0;
   position: relative;
   display: flex;
   align-items: center;
-  margin: 12px 0 8px;
 }
 .search-wrap > svg {
   position: absolute;
@@ -571,14 +612,28 @@ kbd {
   margin-top: 12px;
 }
 .place-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 8px 0 2px;
-  padding: 0 12px;
+  padding: 6px 10px;
   font-size: var(--size-meta);
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.place-group h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.place-group h3 > span {
+  order: 1;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 .place-row {
-  scroll-margin-top: 48px;
+  scroll-margin-top: 112px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -596,8 +651,12 @@ kbd {
   background: var(--hover);
 }
 @media (hover: hover) {
-  .place-row:hover {
+  .place-row:hover,
+  .place-filter:hover {
     background: var(--hover);
+  }
+  .filter-reset:hover {
+    background: var(--accent-bg-hover);
   }
 }
 .place-row.selected,
@@ -709,6 +768,77 @@ kbd {
   width: 32px;
   flex: 0 0 32px;
 }
+.viewpoints {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  margin-top: 8px;
+  gap: 4px;
+}
+.viewpoint-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  gap: 8px;
+  padding: 6px 26px 6px 10px;
+  color: var(--accent-text);
+  background: var(--panel);
+  border: var(--hairline) solid var(--control-line);
+  border-radius: var(--radius-control);
+}
+.viewpoint-picker:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.viewpoint-picker span {
+  min-width: 0;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  color: var(--text-1);
+}
+/* A native picker supports touch and keyboard. Its visible label can wrap. */
+.viewpoint-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+.viewpoint-picker svg:first-child {
+  flex: none;
+}
+.viewpoint-picker svg:last-child {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  right: 8px;
+  color: var(--text-2);
+}
+.viewpoints button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  color: var(--text-1);
+}
+@media (hover: hover) {
+  .viewpoints button:hover {
+    background: var(--hover);
+  }
+  .viewpoint-picker:hover {
+    border-color: var(--control-line-hover);
+  }
+}
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -726,12 +856,34 @@ kbd {
   background: var(--panel);
   color: var(--text-1);
 }
-.preset-grid img {
+.preset-preview {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--hover);
+}
+.preset-preview img {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
+  height: 100%;
   object-fit: cover;
+}
+.preset-preview .preset-sheet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 200%;
+  max-width: none;
+  height: auto;
+  transform: translate(var(--offset-x, -25%), var(--offset-y, -25%));
+}
+.preset-sheet:is([data-slot='1'], [data-slot='3']) {
+  --offset-x: -75%;
+}
+.preset-sheet:is([data-slot='2'], [data-slot='3']) {
+  --offset-y: -75%;
 }
 .preset-caption {
   display: flex;
@@ -925,6 +1077,9 @@ kbd {
 .campus-minimap {
   margin: 0 18px 8px;
   border-top: var(--hairline) solid var(--line);
+}
+.campus-minimap.open {
+  margin-bottom: 0;
 }
 .minimap-toggle {
   display: flex;
@@ -1309,6 +1464,9 @@ kbd {
   pointer-events: auto;
   will-change: transform;
 }
+.scene-host canvas[data-panning] ~ .scene-labels .map-label {
+  pointer-events: none;
+}
 .map-label::after {
   content: '';
   position: absolute;
@@ -1643,6 +1801,13 @@ kbd {
 
 /* ---------- Mobile: header bar and bottom sheet ---------- */
 @media (max-width: 759px) {
+  .viewpoint-picker {
+    min-height: 44px;
+  }
+  .viewpoints button {
+    height: 44px;
+    width: 44px;
+  }
   .masthead {
     top: 0;
     left: 0;
@@ -1696,10 +1861,18 @@ kbd {
     left: 0;
     right: 0;
     width: 100%;
-    max-height: min(48dvh, calc(var(--app-height, 100dvh) - 150px));
+    max-height: min(
+      max(48dvh, var(--minimap-space, 0px)),
+      calc(var(--app-height, 100dvh) - 150px)
+    );
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-width: var(--hairline) 0 0;
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+  /* On short phones, fit the toggle, map and two legend rows between
+     the heading and the tour bar. Keep the map view visible above them. */
+  .panel-dock:has(.campus-minimap.open) {
+    --minimap-space: calc(352px + env(safe-area-inset-bottom, 0px));
   }
   .panel-dock.expanded {
     max-height: min(76dvh, calc(var(--app-height, 100dvh) - 150px));
@@ -1720,8 +1893,11 @@ kbd {
     gap: 4px;
     padding-inline: 4px;
   }
-  .search-wrap {
-    margin: 8px 0 4px;
+  .place-finder {
+    padding: 8px 0 4px;
+  }
+  .search-wrap input {
+    font-size: 16px;
   }
   .panel-foot {
     display: none;
@@ -1766,8 +1942,40 @@ kbd {
   .minimap-body svg {
     height: 140px;
   }
-  .preset-grid img {
+  .preset-preview {
     max-height: 110px;
+  }
+  /* Fit all four times of day in the half-height sheet. Expand for larger previews. */
+  .panel-dock:not(.expanded) .preset-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .panel-dock:not(.expanded) .preset-grid button {
+    position: relative;
+  }
+  .panel-dock:not(.expanded) .preset-caption {
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 2px;
+    font-size: clamp(var(--size-meta), 3.6vw, var(--size-body));
+  }
+  .panel-dock:not(.expanded) .preset-caption svg:first-child {
+    display: none;
+  }
+  .panel-dock:not(.expanded) .preset-caption svg:last-child:not(:first-child) {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    width: 18px;
+    height: 18px;
+    padding: 2px;
+    border-radius: 50%;
+    background: var(--panel);
+    stroke-width: 3;
+  }
+  .panel-dock:not(.expanded) .setting-row {
+    margin-top: 10px;
   }
 
   .tour-bar {
@@ -1782,10 +1990,15 @@ kbd {
   .map-tools {
     top: 88px;
     right: 14px;
+    bottom: calc(var(--dock-height, 48dvh) + 8px);
+    width: 46px;
     gap: 8px;
+    container: map-tools / size;
+    pointer-events: none;
   }
   .map-tools > * {
     flex-shrink: 0;
+    pointer-events: auto;
   }
   .map-tools .north-button {
     height: 52px;
@@ -1803,6 +2016,26 @@ kbd {
   }
   .more-tools-button span {
     font-size: var(--size-meta);
+  }
+  /* Fit the actual gap above the sheet, including safe area insets.
+     Overview and north are also available in More. */
+  @container map-tools (height < 252px) {
+    .map-tools .mobile-reset {
+      display: none;
+    }
+    .map-tools .more-tools-button {
+      border-top: 0;
+    }
+  }
+  @container map-tools (height < 208px) {
+    .map-tools .north-button {
+      display: none;
+    }
+  }
+  @container map-tools (height < 148px) {
+    .map-tools .zoom-tools {
+      display: none;
+    }
   }
   .campus-app:has(.panel-dock.expanded) .map-tools .north-button,
   .campus-app:has(.panel-dock.expanded) .map-tools .zoom-tools,
@@ -1868,7 +2101,36 @@ kbd {
   }
 }
 
+@media (min-width: 480px) and (max-width: 759px) and (max-height: 510px) {
+  /* In landscape the map and legend fit beside the toggle. */
+  .campus-minimap.open {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 16px;
+  }
+  .minimap-body {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+  }
+  .minimap-body svg {
+    height: clamp(60px, 100dvh - 262px, 140px);
+  }
+  .minimap-legend {
+    margin: 0;
+    gap: 2px 10px;
+    line-height: 1.25;
+  }
+}
+
 @media (max-width: 359px) {
+  /* The English legend wraps onto a third line on narrow phones. */
+  .minimap-body svg {
+    height: 118px;
+  }
   .explorer-toolbar .panel-tabs [data-slot='tabs-trigger'] > svg {
     display: none;
   }
