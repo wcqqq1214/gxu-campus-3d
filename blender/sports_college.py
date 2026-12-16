@@ -86,21 +86,21 @@ def _entry(m, half, c, detail):
             m.box(sign * 0.12, 1.39, 1.15, 0.045, 0.20, 0.65, tile)
     _panel(m, -2.32, 2.32, 2.94, 3.74, 0, tile)
     m.box(0, -0.038, 3.34, 4.82, 0.14, 0.80, tile)
-    if detail:
-        m.extend(
-            inscription(
-                '体育学院',
-                0,
-                -0.14,
-                3.34,
-                3.50,
-                0.62,
-                c['ink'],
-                False,
-                flat=True,
-                curve_resolution=2,
-            )
+    # The compact web view uses the same four glyphs as the editable facade.
+    m.extend(
+        inscription(
+            '体育学院',
+            0,
+            -0.14,
+            3.34,
+            3.50,
+            0.62,
+            c['ink'],
+            False,
+            flat=True,
+            curve_resolution=2,
         )
+    )
 
     # The upper light is a single stepped outline, with no wall between the lights.
     outline = [
