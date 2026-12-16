@@ -3,13 +3,20 @@
 import math
 
 from geometry import MATERIALS, Mesh, material
+from library_north_steps import BACK_ROW, FRONT_ROW, INNER_LIFT
 from library_side_gallery import side_gallery
+from library_south_entry import BASE, CENTRE, DOOR_HALF, HEAD, hall_floor
 
 
 def finishes(colors):
     # The side wings carry small pink-beige tiles. The entrance piers are
     # clad in larger, lighter panels. Neither uses a photograph as texture.
     for name, color, roughness, metallic in (
+        ('libraryAshlar', (0.661, 0.565, 0.466), 0.72, 0.025),
+        ('libraryColumn', (0.784, 0.700, 0.570), 0.46, 0.03),
+        ('libraryRail', (0.041, 0.128, 0.087), 0.57, 0.28),
+        ('libraryTread', (0.501, 0.473, 0.426), 0.74, 0.03),
+        ('libraryLanding', (0.378, 0.385, 0.383), 0.52, 0.05),
         ('libraryLimestone', (0.655, 0.555, 0.426), 0.63, 0.02),
         ('libraryTile', (0.56, 0.407, 0.361), 0.82, 0.02),
         ('libraryNorthGlazing', (0.235, 0.525, 0.545), 0.28, 0.15),
@@ -26,16 +33,19 @@ def finishes(colors):
         ('libraryRibbon', (0.105, 0.225, 0.236), 0.28, 0.30),
         ('libraryLobbyGlass', (0.019, 0.049, 0.051), 0.21, 0.25),
         ('libraryInlay', (0.40, 0.374, 0.418), 0.8, 0.04),
+        ('libraryReadingLamp', (0.84, 0.78, 0.63), 0.39, 0.06),
+        ('libraryDoorPane', (0.047, 0.166, 0.175), 0.19, 0.21),
         ('librarySkylight', (0.48, 0.72, 0.73), 0.23, 0.10),
     ):
         if name not in colors:
             colors[name] = material(name, color, roughness, metallic)
-            if name == 'librarySkylight':
+            if name in {'librarySkylight', 'libraryDoorPane'}:
+                alpha = 0.43 if name == 'librarySkylight' else 0.36
                 mat = MATERIALS[colors[name]]
-                mat.diffuse_color = (*color, 0.43)
+                mat.diffuse_color = (*color, alpha)
                 mat.node_tree.nodes.get('Principled BSDF').inputs[
                     'Alpha'
-                ].default_value = 0.43
+                ].default_value = alpha
     return colors
 
 
@@ -120,7 +130,7 @@ def north_screen(windows, frames, cx, z, C, detail):
 
 def tapered_piers(cx, face, z, C, north, detail):
     mesh = Mesh()
-    stone, trim = C['libraryStone'], C['libraryTrim']
+    stone, trim = C['libraryAshlar'], C['libraryTrim']
     inner, foot, head, depth, top = (
         (12.15, 22.65, 19.50, 4.6, 22.25) if north else (9.5, 19.75, 17.6, 3.52, 24.35)
     )
@@ -161,7 +171,7 @@ def tapered_piers(cx, face, z, C, north, detail):
             _north_lights(
                 mesh, cx + side * 13.96, front + 0.035, z + 25.0, 2.70, 2.47, C, detail
             )
-            for level in (2.95, 7.35):
+            for level in (3.75, 7.35):
                 for offset in (15.45, 20.30):
                     _north_panel(
                         mesh,
@@ -320,8 +330,8 @@ def north_crowns(cx, z, C, detail):
 
 def _north_hall(m, cx, z, C, detail):
     """Wrap the two projecting reading rooms around the recessed glazed doors."""
-    stone, frame = C['libraryStone'], C['libraryMullion']
-    dark, glass = C['libraryLobbyGlass'], C['libraryRibbon']
+    stone, frame = C['libraryAshlar'], C['libraryMullion']
+    dark, glass = C['libraryMullion'], C['libraryRibbon']
 
     def bars(x, y, width, bottom, top, count, side=0):
         # The opaque glazing provides the backing. Only the exposed faces of
@@ -345,22 +355,19 @@ def _north_hall(m, cx, z, C, detail):
 
     # Back wall. The dark sidelights and fanlight surround the 6.60 m door
     # specified separately; stop the clerestory bars at the stone spandrel.
-    m.box(cx, 27.08, z + 3.5, 25.5, 0.28, 7.0, stone)
-    m.box(cx, 27.245, z + 2.84, 11.45, 0.06, 3.28, dark)
-    m.box(cx, 27.29, z + 4.30, 7.32, 0.06, 0.38, glass)
     m.box(cx, 27.06, z + 8.31, 24.75, 0.32, 2.62, glass)
     bars(cx, 27.22, 11.45, 7, 9.62, 12)
     for side in (-1, 1):
         x = cx + side * 8.8
         # Stone sill, continuous lintel and ceiling return. Recess both
         # panes behind the outer faces, leaving a solid corner downstairs.
-        for low, high in ((1.20, 2.06), (5.12, 7.0)):
+        for low, high in ((1.20, 2.80), (5.54, 7.0)):
             m.box(x, 28.64, z + (low + high) / 2, 6.15, 2.84, high - low, stone)
         # The clerestory returns into the lightwell without a solid lid.
         m.box(x, 29.91, z + 9.50, 6.15, 0.30, 0.30, stone)
         for offset in (-2.8, 2.8):
-            m.box(x + offset, 29.79, z + 3.59, 0.55, 0.54, 3.06, stone)
-        for low, high, width, panes in ((2.06, 5.12, 5.05, 5), (7.0, 9.35, 5.85, 6)):
+            m.box(x + offset, 29.79, z + 4.17, 0.55, 0.54, 2.74, stone)
+        for low, high, width, panes in ((2.80, 5.54, 5.05, 5), (7.0, 9.35, 5.85, 6)):
             mid = z + (low + high) / 2
             m.box(x, 29.85, mid, 5.85, 0.12, high - low, glass)
             m.box(x - side * 2.90, 28.505, mid, 0.05, 2.57, high - low, glass)
@@ -372,28 +379,32 @@ def _north_hall(m, cx, z, C, detail):
         m.box(cx + side * 5.52, 27.68, z + 5.41, 0.71, 0.92, 8.42, stone)
     if detail:
         # Keep the thin joints in the spandrel in the shadow of the lintel.
-        for row in range(4):
+        for row in range(3):
             joints = [-5.18, *(i * 0.74 for i in range(-6 + row % 2, 7, 2)), 5.18]
             for left, right in zip(joints, joints[1:]):
                 m.box(
                     cx + (left + right) / 2,
                     27.22,
-                    z + 4.80 + 0.63 * row,
+                    z + 5.65 + 0.54 * row,
                     right - left - 0.014,
                     0.042,
-                    0.616,
+                    0.526,
                     stone,
                 )
 
 
-def _north_column(m, x, y, z, C, detail, rear=False):
+def _north_column(m, x, y, z, C, detail, foot):
     # Revolve a continuous stone profile. The mouldings share rings with
     # the shaft instead of closing every short drum with two hidden caps.
-    foot = 1.20 if rear else 0.35
-    profile = [(foot, 0.79), (1.23, 0.79), (1.23, 0.73)]
+    profile = [(foot, 0.79), (foot + 0.115, 0.79), (foot + 0.16, 0.73)]
     if detail:
-        profile += [(1.31, 0.68), (1.39, 0.68), (1.42, 0.74), (1.47, 0.74)]
-    profile.append((1.47, 0.57))
+        profile += [
+            (foot + 0.20, 0.68),
+            (foot + 0.28, 0.68),
+            (foot + 0.32, 0.74),
+            (foot + 0.38, 0.74),
+        ]
+    profile.append((foot + 0.38, 0.57))
     shaft = len(profile)
     profile.append((9.38, 0.49))
     if detail:
@@ -408,7 +419,7 @@ def _north_column(m, x, y, z, C, detail, rear=False):
     for index, (h, r) in enumerate(profile):
         ring = [(x + u * r, y + v * r, z + h) for u, v in circle]
         if previous:
-            finish = C['libraryTrim'] if index == shaft else C['libraryLimestone']
+            finish = C['libraryColumn'] if index == shaft else C['libraryLimestone']
             for i in range(count):
                 m.face(
                     [previous[i - 1], previous[i], ring[i], ring[i - 1]],
@@ -419,10 +430,13 @@ def _north_column(m, x, y, z, C, detail, rear=False):
         previous = ring
 
 
-def north_portico(cx, z, C, detail):
+def north_portico(spec, z, C, detail):
     """North entrance, as seen from the plaza and under the 2022 skylight."""
     m = Mesh()
-    stone, trim = C['libraryStone'], C['libraryTrim']
+    stone, trim = C['libraryAshlar'], C['libraryTrim']
+    cx = spec['centerX']
+    ground = spec['landingHeight']
+    upper = ground + INNER_LIFT
     _north_hall(m, cx, z, C, detail)
     m.box(cx, 37.80, z + 10.04, 44.4, 2.45, 0.85, stone)
     m.box(cx, 27.61, z + 10.04, 25.4, 1.15, 0.85, trim)
@@ -434,12 +448,42 @@ def north_portico(cx, z, C, detail):
         m.box(x, 37.94, z + 10.67, 4.42, 2.38, 0.56, C['libraryCourtStone'])
         for j in range(3):
             m.box(x, 37.95, z + 9.995 + j * 0.411, 4.66, 2.76, 0.35, stone)
-        m.box(cx + side * 16.90, 35.49, z + 0.60, 8.60, 6.12, 1.20, stone)
         for i in range(1, 5):
-            _north_column(m, cx + side * i * 4.48, 37.65, z, C, detail)
-        # The second pair visible through the main bay bears on the landing.
-        _north_column(m, cx + side * 4.48, 35.48, z, C, detail, rear=True)
-    m.box(cx, 35.48, z + 9.95, 19.7, 1.40, 0.68, trim)
+            _north_column(
+                m,
+                cx + side * i * 4.48,
+                FRONT_ROW,
+                z,
+                C,
+                detail,
+                ground if i < 3 else upper,
+            )
+        _north_column(m, cx + side * 4.48, BACK_ROW, z, C, detail, upper)
+    m.box(cx, BACK_ROW, z + 9.95, 19.7, 1.40, 0.68, trim)
+    # Downlights are spaced within the clear bays, below the two beams.
+    for y, seat in ((37.8, 9.615), (BACK_ROW, 9.61)):
+        for offset in (-11.2, -6.72, -2.24, 2.24, 6.72, 11.2):
+            if abs(offset) > 9 and y == BACK_ROW:
+                continue
+            if detail:
+                m.cylinder(
+                    cx + offset,
+                    y,
+                    z + seat - 0.018,
+                    0.162,
+                    0.048,
+                    C['libraryMullion'],
+                    12,
+                )
+            m.cylinder(
+                cx + offset,
+                y,
+                z + seat - 0.046,
+                0.121,
+                0.017,
+                C['libraryReadingLamp'],
+                10 if detail else 6,
+            )
     for j in range(13):
         x = cx - 9.6 + j * 1.6
         m.box(x, 32.45, z + 10.17, 0.11, 8.45, 0.23, C['libraryMullion'])
@@ -850,13 +894,26 @@ def south_shell(part, z, colors):
                     if main
                     else (0.07, 0.93)
                 )
-                sill, lintel, depth = (1.44, 10.4, 3.6) if main else (0.72, 8.73, 3.05)
+                sill, lintel, depth = (BASE, 10.4, 3.6) if main else (0.72, 8.73, 3.05)
                 quad(0, lo, 0, h, 0, tile)
                 quad(hi, 1, 0, h, 0, tile)
                 quad(lo, hi, 0, sill, 0, stone)
                 quad(lo, hi, lintel, h, 0, tile)
-                quad(lo, hi, sill, lintel, depth, glass)
-                for level, mat in ((sill, stone), (lintel, soffit)):
+                if main:
+                    left, right = sorted(
+                        (CENTRE + s * DOOR_HALF - x0) / (x1 - x0) for s in (-1, 1)
+                    )
+                    pane = colors['libraryDoorPane']
+                    quad(lo, left, sill, lintel, depth, pane)
+                    quad(right, hi, sill, lintel, depth, pane)
+                    quad(left, right, HEAD, lintel, depth, pane)
+                    hall_floor(m, plane, lo, hi, depth, z, colors)
+                else:
+                    quad(lo, hi, sill, lintel, depth, glass)
+                for level, mat in (
+                    (sill, colors['libraryTread'] if main else stone),
+                    (lintel, soffit),
+                ):
                     face = [
                         plane(lo, 0, level),
                         plane(hi, 0, level),
@@ -876,16 +933,17 @@ def south_shell(part, z, colors):
                 for i in range(1, max(2, round(width / 1.65))):
                     t = lo + (hi - lo) * i / max(2, round(width / 1.65))
                     x, y, _ = plane(t, depth - 0.07, sill)
+                    low = HEAD if main and abs(x - CENTRE) < DOOR_HALF else sill
                     m.box(
                         x,
                         y,
-                        z + (sill + lintel) / 2,
+                        z + (low + lintel) / 2,
                         0.07,
                         0.08,
-                        lintel - sill,
+                        lintel - low,
                         colors['libraryMullion'],
                     )
-                for f in (0.15, 0.64, 0.85):
+                for f in (0.335, 0.64, 0.85) if main else (0.15, 0.64, 0.85):
                     x, y, _ = plane((lo + hi) / 2, depth - 0.06, sill)
                     m.box(
                         x,
