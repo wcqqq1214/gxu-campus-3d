@@ -464,6 +464,25 @@ def beds_on_ground(g, beds, masks):
     return [r for r, valid in zip(beds, usable, strict=True) if valid]
 
 
+def east_lakeside_clearance(rows, lights, beds):
+    """Keep the road and the brick walk past East 1B–3 free of infill."""
+
+    def blocked(item, margin):
+        x, n = item[:2]
+        # Outer kerb of the parallel run in blender/east_lakeside.py.
+        return -153 < n < -7 and 579.16 - 0.03136 * n - margin < x < 587.6 - 0.03136 * n
+
+    def on_biyun_walk(item):
+        x, n = item[:2]
+        return 590 < x < 749 and -8.5 < n - 0.0825 * (x - 590) < -3.4
+
+    return (
+        [p for p in rows if not blocked(p, 0.45)],
+        [p for p in lights if not blocked(p, 0.54)],
+        [p for p in beds if not blocked(p, 3.45) and not on_biyun_walk(p)],
+    )
+
+
 def generate(path):
     g = Grid(path)
     data = {name: read(name) for name in set(ground.INPUT_NAMES + crowns.INPUT_NAMES)}
@@ -578,6 +597,30 @@ def generate(path):
             )
         )
     ]
+
+    # The stadium forecourt has its own surveyed tree pits and light standards.
+    # Filter after placement so the seed and spacing elsewhere stay identical.
+    def off_stadium(p):
+        return not (-125.94 < p[0] < -45.8 and -439.65 < p[1] < -393.0)
+
+    # The south steps of the laboratory have a broad crown inside the
+    # editable Yucai Plaza model. Keep its original infill clearance after
+    # the canopy height adjustment changed the rasterized planting mask.
+    rows = [
+        p
+        for p in rows
+        if off_stadium(p) and math.hypot(p[0] + 348.59, p[1] + 940.74) > 12.6
+    ]
+    lights = [p for p in lights if off_stadium(p)]
+    beds = [p for p in beds if off_stadium(p)]
+    rows, lights, beds = east_lakeside_clearance(rows, lights, beds)
+    # The materials forecourt carries its own tree grilles. Leave the stair
+    # axis and the northern parking strip clear of generated lawn planting.
+    def off_plaza(p):
+        return not (-490.25 < p[0] < -462.25 and -925.85 < p[1] < -874.10)
+
+    rows = [p for p in rows if off_plaza(p)]
+    beds = [p for p in beds if off_plaza(p)]
     frontage = gate_frontages(g, old + rows + avenue) + planted
     for name, items in [
         ('base', old),

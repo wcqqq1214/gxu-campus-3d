@@ -21,7 +21,11 @@ import { createRoadLights } from './night.ts';
 import { shuttle } from './shuttles.ts';
 import { bicycle } from './bicycles.ts';
 import { createFacadeFittings, type FacadePlan } from './facade-fittings.ts';
-import { treeAppearance, treeRotation } from './vegetation.ts';
+import {
+  treeAppearance,
+  treeCrownWidthFactor,
+  treeRotation,
+} from './vegetation.ts';
 
 export interface StreetPlan {
   trees: number[][];
@@ -79,7 +83,10 @@ export function streetTemplates(plan: StreetPlan) {
     ...details,
   ]) {
     const tint = new THREE.Color(...treeAppearance(e, n).tint);
-    trees[kind].push(place(e, n, z, treeRotation(e, n), h / 9, 0, tint));
+    const tree = place(e, n, z, treeRotation(e, n), h / 9, 0, tint);
+    const width = treeCrownWidthFactor(e, n);
+    if (width !== 1) tree.matrix.scale(new THREE.Vector3(width, 1, width));
+    trees[kind].push(tree);
   }
   for (const [e, n, z, angle, slope, kind] of plan.beds) {
     const tint = new THREE.Color(...treeAppearance(e, n).tint);

@@ -12,8 +12,12 @@ from pathlib import Path
 
 @cache
 def _crown_widths():
-    path = Path(__file__).resolve().parents[1] / 'data/west-dorm-crown-widths.json'
-    return {(x, y): width for x, y, width in json.loads(path.read_text())}
+    data = Path(__file__).resolve().parents[1] / 'data'
+    return {
+        (x, y): width
+        for file in ('west-dorm-crown-widths.json', 'stadium-crown-widths.json')
+        for x, y, width in json.loads((data / file).read_bytes())
+    }
 
 
 def tree_scale(x, y, height):
