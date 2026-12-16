@@ -30,11 +30,22 @@ export class ShadowFrustum {
     distance: number,
     preset: Preset,
   ) {
-    const size = Math.min(1700, Math.max(100, distance * 0.8));
+    const size = Math.min(1700, Math.max(76, distance * 0.8));
     const t = target;
     if (!this.changed(t.x, t.y, t.z, size, preset)) return false;
-    sun.shadow.normalBias = preset === 'evening' ? 1.2 : size < 350 ? 0.3 : 0.8;
-    sun.shadow.bias = preset === 'evening' ? -0.00025 : -0.00012;
+    // Depth bias is a fraction of the light camera's range. A fixed 0.00012
+    // detached contacts by 60 cm at ground level even with a 7 cm texel.
+    // Use world-space texel footprints, allowing extra depth for low light.
+    const texel = (size * 2) / sun.shadow.mapSize.x;
+    const low = preset === 'evening';
+    const near = 1,
+      far = 5000;
+    const depth = Math.min(low ? 1.25 : 0.6, texel * (low ? 1.29 : 0.395));
+    sun.shadow.normalBias = Math.min(
+      low ? 1.2 : 0.8,
+      texel * (low ? 1.89 : 1.37),
+    );
+    sun.shadow.bias = -depth / (far - near);
     sun.target.position.copy(t);
     const dir = LIGHTING[preset].direction;
     sun.position.set(t.x + dir[0], t.y + dir[1], t.z + dir[2]);
@@ -43,8 +54,8 @@ export class ShadowFrustum {
       right: size,
       top: size,
       bottom: -size,
-      near: 1,
-      far: 5000,
+      near,
+      far,
     });
     sun.shadow.camera.updateProjectionMatrix();
     return true;

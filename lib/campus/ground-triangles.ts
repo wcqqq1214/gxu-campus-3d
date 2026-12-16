@@ -1,18 +1,30 @@
 import * as THREE from 'three';
 
-/** Pack baked normals before the first upload. Road verges share the flag. */
-function packTerrainNormals(geometry: THREE.BufferGeometry) {
-  const normal = geometry.getAttribute('normal');
+/** Pack static data before its first upload. Skip non-unit colour ranges
+ * (e.g. HDR) and leave interleaved or previously packed buffers intact. */
+export function packUnitAttribute(
+  geometry: THREE.BufferGeometry,
+  key: 'normal' | 'color',
+) {
+  const attr = geometry.getAttribute(key);
   if (
-    !(normal instanceof THREE.BufferAttribute) ||
-    !(normal.array instanceof Float32Array)
+    !(attr instanceof THREE.BufferAttribute) ||
+    !(attr.array instanceof Float32Array) ||
+    attr.normalized
   )
     return;
-  const source = normal.array;
-  const packed = new THREE.Int16BufferAttribute(source.length, 3, true);
-  for (let i = 0; i < source.length; i++)
-    packed.array[i] = Math.round(source[i] * 32767);
-  geometry.setAttribute('normal', packed);
+  const source = attr.array;
+  const signed = key === 'normal';
+  const limit = signed ? 32767 : 65535;
+  const packed = signed
+    ? new THREE.Int16BufferAttribute(source.length, attr.itemSize, true)
+    : new THREE.Uint16BufferAttribute(source.length, attr.itemSize, true);
+  for (let i = 0; i < source.length; i++) {
+    const value = source[i];
+    if (!(value >= (signed ? -1 : 0) && value <= 1)) return;
+    packed.array[i] = Math.round(value * limit);
+  }
+  geometry.setAttribute(key, packed);
 }
 
 /** Drop exactly collapsed ground faces and narrow eligible ground indices before upload. */
@@ -47,7 +59,7 @@ export function pruneGroundTriangles(root: THREE.Object3D) {
       owner?.userData.layer === 'terrain' &&
       owner.userData.campusTerrainNormals === true
     )
-      packTerrainNormals(geometry);
+      packUnitAttribute(geometry, 'normal');
     const indices = index.array;
     let collapsed: Uint8Array | undefined;
     let dropped = 0;

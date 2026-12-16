@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { branchDetail } from './crown-detail.ts';
+import { sprayMaterial } from './sprays.ts';
+import { shapeCrown, styleCanopy, canopyDepth } from './foliage.ts';
 import { asset, type ModelManifest } from './boot.ts';
 import type { createNightStyle } from './night';
 import { disposeObject, freezeStaticTransforms } from './resources.ts';
-import type { StreamAsset } from './streaming';
+import { fetchJson, type StreamAsset } from './streaming.ts';
 import {
   orderTreeGroup,
   treeAppearance,
@@ -14,10 +17,18 @@ import {
   type TreeTerrain,
 } from './vegetation.ts';
 
-// Far sectors remain authoritative for density and priority. The smooth pass
-// copies a stable subsequence of those slots, never editing the shadow casters.
-function smoothBatch(sectors: THREE.InstancedMesh[]) {
-  const { geometry, material } = sectors[0];
+// Camera-specific layers reserve separate instance lists for the main
+// view and the visible part of the lake. The sun stays on layer zero.
+const mainCrowns = 1,
+  waterCrowns = 2;
+const sectorBounds = new WeakMap<THREE.InstancedMesh, THREE.Sphere[]>();
+type InView = (sphere: THREE.Sphere) => boolean;
+function visibleBatch(
+  sectors: THREE.InstancedMesh[],
+  geometry = sectors[0].geometry,
+  material = sectors[0].material,
+  castersOnly = false,
+) {
   const capacity = sectors.reduce(
     (sum, sector) => sum + sector.instanceMatrix.count,
     0,
@@ -29,31 +40,46 @@ function smoothBatch(sectors: THREE.InstancedMesh[]) {
     3,
   );
   mesh.instanceColor = colors.setUsage(THREE.DynamicDrawUsage);
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
+  mesh.receiveShadow = !castersOnly;
+  mesh.castShadow = castersOnly;
+  let casterCount = 0;
+  if (castersOnly) {
+    mesh.customDepthMaterial = sectors[0].customDepthMaterial;
+    // Submit these matrices only to the sun. The regular render path
+    // skips zero-instance meshes, including subsequent postprocessing.
+    mesh.onBeforeShadow = () => {
+      mesh.count = casterCount;
+    };
+    mesh.onAfterShadow = () => {
+      mesh.count = 0;
+    };
+  }
+  mesh.visible = false;
   mesh.boundingSphere = new THREE.Sphere();
   const matrix = new THREE.Matrix4();
   const sources = sectors.map((sector) => {
     mesh.boundingSphere!.union(sector.boundingSphere!);
-    const bounds = Array.from(
-      { length: sector.instanceMatrix.count },
-      (_, i) => {
+    const bounds =
+      sectorBounds.get(sector) ??
+      Array.from({ length: sector.instanceMatrix.count }, (_, i) => {
         sector.getMatrixAt(i, matrix);
-        return geometry.boundingSphere!.clone().applyMatrix4(matrix);
-      },
-    );
+        return sector.geometry.boundingSphere!.clone().applyMatrix4(matrix);
+      });
+    sectorBounds.set(sector, bounds);
     return { sector, bounds };
   });
   const attributes = [mesh.instanceMatrix, colors];
   const slots: THREE.Sphere[] = [];
-  function update(frustum: THREE.Frustum) {
+  function update(inView: InView, eye?: THREE.Vector3) {
     let count = 0;
     let changed = false;
     for (const { sector, bounds } of sources) {
-      if (!frustum.intersectsSphere(sector.boundingSphere!)) continue;
+      if (!sector.visible) continue;
+      if (!inView(sector.boundingSphere!)) continue;
       for (let i = 0; i < sector.count; i++) {
         const bound = bounds[i];
-        if (!frustum.intersectsSphere(bound)) continue;
+        if (eye && eye.distanceToSquared(bound.center) > 112 ** 2) continue;
+        if (!inView(bound)) continue;
         if (slots[count] !== bound) {
           mesh.instanceMatrix.copyAt(count, sector.instanceMatrix, i);
           colors.copyAt(count, sector.instanceColor!, i);
@@ -64,7 +90,8 @@ function smoothBatch(sectors: THREE.InstancedMesh[]) {
       }
     }
     mesh.visible = count > 0;
-    mesh.count = count;
+    casterCount = count;
+    mesh.count = castersOnly ? 0 : count;
     if (!changed) return;
     for (const attribute of attributes) {
       attribute.clearUpdateRanges();
@@ -76,13 +103,15 @@ function smoothBatch(sectors: THREE.InstancedMesh[]) {
 }
 
 /**
- * Instanced campus trees. The far set loads after the base model; the near
+ * Instanced campus trees. The far set loads with the base model. The near
  * set replaces nearby sectors when quality allows. Templates are merged per
  * type and instanced per 450 m sector so each sector can be culled.
  */
 export function createSceneTrees({
   scene,
   lifetime,
+  foliage,
+  onDensity,
   nightStyle,
   night,
   load,
@@ -90,6 +119,8 @@ export function createSceneTrees({
   onSettled,
 }: {
   scene: THREE.Scene;
+  foliage?: THREE.Texture;
+  onDensity?: (sectors: THREE.InstancedMesh[]) => void;
   /** Aborted when the scene is disposed. */
   lifetime: AbortSignal;
   nightStyle: ReturnType<typeof createNightStyle>;
@@ -105,23 +136,54 @@ export function createSceneTrees({
 }) {
   let root: THREE.Group | null = null;
   const layer = new THREE.Group();
-  const smooth = new THREE.Group();
-  smooth.name = 'vegetation-smooth';
-  smooth.userData.layer = 'vegetation';
-  smooth.visible = false;
-  const batches: ReturnType<typeof smoothBatch>[] = [];
+  const batches: ReturnType<typeof visibleBatch>[][] = [[], []];
+  const visible = new THREE.Group();
+  visible.name = 'vegetation-visible';
+  visible.userData.layer = 'vegetation';
+  const twigs = new THREE.Group();
+  twigs.name = 'vegetation-branches';
+  twigs.userData.layer = 'vegetation';
+  const details: ReturnType<typeof visibleBatch>[] = [];
+  function addBranches(sectors: THREE.InstancedMesh[], type: number) {
+    const { body, shoots } = branchDetail(type);
+    const wood = new THREE.MeshStandardMaterial({
+      name: 'treeCanopy',
+      vertexColors: true,
+      roughness: 0.96,
+    });
+    const batch = visibleBatch(sectors, body, wood);
+    const stems = batch.mesh;
+    stems.name = 'canopy-wood-' + type;
+    const leaves = new THREE.InstancedMesh(shoots, sprayMaterial(), 0);
+    leaves.name = 'canopy-shoots-' + type;
+    leaves.instanceColor = stems.instanceColor;
+    leaves.instanceMatrix = stems.instanceMatrix;
+    leaves.boundingSphere = stems.boundingSphere;
+    leaves.receiveShadow = true;
+    stems.visible = leaves.visible = false;
+    nightStyle.apply(stems, night());
+    nightStyle.apply(leaves, night());
+    twigs.add(stems, leaves);
+    details.push({
+      mesh: stems,
+      update(inView, eye) {
+        batch.update(inView, eye);
+        leaves.count = stems.count;
+        leaves.visible = stems.visible;
+      },
+    });
+  }
   const frustum = new THREE.Frustum();
+  const reflection = new THREE.Frustum();
+  const inView: InView = (sphere) => frustum.intersectsSphere(sphere);
+  const reflected: InView = (sphere) => reflection.intersectsSphere(sphere);
   const projection = new THREE.Matrix4();
+  let shadedDensity = -1;
   let nearReady = false;
   let nearFailed = false;
   let farFailed = false;
   let loading = false;
   let data: { rows: number[][]; terrain: TreeTerrain | null } | null = null;
-  async function json<T>(path: string, name: string) {
-    const response = await fetch(asset(path), { signal: lifetime });
-    if (!response.ok) throw new Error(name);
-    return response.json() as Promise<T>;
-  }
   async function loadTrees(
     manifest: ModelManifest,
     near = false,
@@ -132,12 +194,12 @@ export function createSceneTrees({
     try {
       const all = data
         ? data.rows
-        : await json<number[][]>('data/vegetation.json', 'vegetation');
+        : await fetchJson<number[][]>(asset('data/vegetation.json'), signal);
       if (lifetime.aborted) return;
       const terrain = data
         ? data.terrain
         : all.some((row) => !Number.isFinite(row[4]))
-          ? await json<TreeTerrain>('data/terrain.json', 'terrain')
+          ? await fetchJson<TreeTerrain>(asset('data/terrain.json'), signal)
           : null;
       if (lifetime.aborted) return;
       data = { rows: all, terrain };
@@ -150,7 +212,8 @@ export function createSceneTrees({
         root = new THREE.Group();
         root.name = 'vegetation';
         root.userData.layer = 'vegetation';
-        layer.add(root, smooth);
+        root.visible = false;
+        layer.add(root, visible, twigs);
         scene.add(layer);
       }
       const parts: THREE.Mesh[] = [];
@@ -195,6 +258,7 @@ export function createSceneTrees({
             colors[i + 2] = color.b;
           }
           geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          if (typ < 2 && material.name.startsWith('leaf')) shapeCrown(geometry);
           geometry.deleteAttribute('uv');
           return geometry;
         });
@@ -206,6 +270,8 @@ export function createSceneTrees({
           roughness: 0.94,
           side: THREE.DoubleSide,
         });
+        if (foliage) styleCanopy(material, foliage);
+        const depth = foliage && typ < 2 ? canopyDepth(foliage) : undefined;
         const sectors = new Map<string, number[][]>();
         for (const row of all) {
           if (row[3] !== typ) continue;
@@ -239,6 +305,7 @@ export function createSceneTrees({
           nightStyle.apply(inst, night());
           inst.instanceMatrix.needsUpdate = true;
           inst.computeBoundingSphere();
+          inst.customDepthMaterial = depth;
           inst.castShadow = true;
           inst.receiveShadow = true;
           inst.userData.sector = sector;
@@ -251,17 +318,27 @@ export function createSceneTrees({
             -rows.reduce((sum, r) => sum + r[1], 0) / rows.length,
           );
           root.add(inst);
-          if (!near) sources.push(inst);
+          sources.push(inst);
         }
-        if (!near) {
-          const batch = smoothBatch(sources);
-          smooth.add(batch.mesh);
-          batches.push(batch);
+        if (near && typ < 2 && sources.length) addBranches(sources, typ);
+        if (sources.length) {
+          const name = (near ? 'near-' : 'far-') + typ;
+          const batch = visibleBatch(sources);
+          const shade = visibleBatch(sources, geometry, material, true);
+          const reflectedBatch = visibleBatch(sources);
+          batch.mesh.layers.set(mainCrowns);
+          reflectedBatch.mesh.layers.set(waterCrowns);
+          reflectedBatch.mesh.name = 'reflection-' + name;
+          batch.mesh.name = 'canopy-' + name;
+          shade.mesh.name = 'caster-' + name;
+          visible.add(batch.mesh, shade.mesh, reflectedBatch.mesh);
+          batches[near ? 1 : 0].push(batch, shade, reflectedBatch);
         }
       }
       freezeStaticTransforms(layer);
       disposeObject(g.scene);
       if (near) nearReady = true;
+      else farFailed = false;
       // Materials and geometry are shared with the instanced meshes and disposed once during teardown.
       onLoaded();
     } catch (error) {
@@ -302,18 +379,42 @@ export function createSceneTrees({
       layer.visible = visible;
     },
     // Called before every draw, including export before the next animation tick.
-    prepare(camera: THREE.PerspectiveCamera, cull: boolean) {
-      if (!root) return;
-      smooth.visible = cull && !nearReady;
-      root.visible = !smooth.visible;
-      if (!smooth.visible || !layer.visible) return;
+    prepare(
+      camera: THREE.PerspectiveCamera,
+      casters?: THREE.Frustum,
+      mirror?: THREE.PerspectiveCamera,
+    ) {
+      if (!root || !layer.visible) return;
       camera.updateMatrixWorld();
-      projection.multiplyMatrices(
-        camera.projectionMatrix,
-        camera.matrixWorldInverse,
+      frustum.setFromProjectionMatrix(
+        projection.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
       );
-      frustum.setFromProjectionMatrix(projection.multiply(smooth.matrixWorld));
-      for (const batch of batches) batch.update(frustum);
+      camera.layers.enable(mainCrowns);
+      camera.layers.disable(waterCrowns);
+      if (mirror && mirror !== camera) {
+        mirror.layers.enable(waterCrowns);
+        mirror.layers.disable(mainCrowns);
+        reflection.setFromProjectionMatrix(
+          projection.multiplyMatrices(
+            mirror.projectionMatrix,
+            mirror.matrixWorldInverse,
+          ),
+        );
+      }
+      for (const lod of batches)
+        for (const batch of lod) {
+          if (batch.mesh.layers.isEnabled(waterCrowns)) {
+            if (mirror && mirror !== camera) batch.update(reflected);
+            else batch.mesh.visible = false;
+          } else if (!batch.mesh.castShadow) batch.update(inView);
+          else if (casters)
+            batch.update((sphere) => casters.intersectsSphere(sphere));
+          else batch.mesh.visible = false;
+        }
+      for (const batch of details) batch.update(inView, camera.position);
     },
     /** Quality changes: instance density and whether near trees stay resident. */
     configure(density: number, near: boolean) {
@@ -321,6 +422,10 @@ export function createSceneTrees({
         const retired = new THREE.Group();
         for (const child of root.children.slice())
           if (child.userData.lod === 1) retired.add(child);
+        for (const batch of batches[1]) retired.add(batch.mesh);
+        batches[1].length = 0;
+        details.length = 0;
+        retired.add(...twigs.children.slice());
         disposeObject(retired, [scene]);
         nearReady = false;
       }
@@ -343,6 +448,15 @@ export function createSceneTrees({
           mesh.count = counts[i];
         });
       }
+      if (root && shadedDensity !== density) {
+        shadedDensity = density;
+        onDensity?.(
+          root.children.filter(
+            (m): m is THREE.InstancedMesh =>
+              m instanceof THREE.InstancedMesh && m.userData.lod === 0,
+          ),
+        );
+      }
     },
     /** Swaps sectors between near and far sets; returns whether any visibility changed. */
     updateLOD(camera: THREE.Vector3, sectorDistance: number) {
@@ -351,9 +465,9 @@ export function createSceneTrees({
         const close =
           nearReady &&
           camera.distanceToSquared(o.userData.center) < sectorDistance ** 2;
-        const visible = o.userData.lod === 1 ? close : !close;
-        if (o.visible !== visible) changed = true;
-        o.visible = visible;
+        const active = o.userData.lod === 1 ? close : !close;
+        if (o.visible !== active) changed = true;
+        o.visible = active;
       }
       return changed;
     },

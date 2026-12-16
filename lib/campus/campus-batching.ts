@@ -1,7 +1,12 @@
+import { packUnitAttribute } from './ground-triangles.ts';
+import { registerWallTiles } from './lake-visibility.ts';
+import { roadTiles } from './road-tiles.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { createNightStyle } from './night.ts';
 import { disposeObject } from './resources.ts';
+import { isWindow } from './window-finish.ts';
+import { finishPlayingSurface } from './playing-surfaces.ts';
 
 type NightStyle = ReturnType<typeof createNightStyle>;
 
@@ -17,6 +22,13 @@ const EXCLUDED_MATERIALS = new Set([
   'curb',
   'water',
   'lampGlass',
+  'huiLobbyLight',
+  'huixueLettering',
+  'mechSignBlue',
+  'mathSignInk',
+  'campusLanternSilk',
+  'campusGardenLamp',
+  'gateRed',
   'timeSilver',
   'timeLight',
 ]);
@@ -51,9 +63,7 @@ export interface BaseBatchController {
 }
 
 /** Inject per-vertex roughness/metalness (`vec2 campusRM`) into a MeshStandardMaterial. */
-function applyPbrVertexAttributes(
-  material: THREE.MeshStandardMaterial,
-) {
+function applyPbrVertexAttributes(material: THREE.MeshStandardMaterial) {
   const previousCompile = Object.getOwnPropertyDescriptor(
     material,
     'onBeforeCompile',
@@ -71,8 +81,7 @@ function applyPbrVertexAttributes(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvCampusRM = campusRM;',
     );
-    shader.fragmentShader =
-      'varying vec2 vCampusRM;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'varying vec2 vCampusRM;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = vCampusRM.x;',
@@ -92,16 +101,16 @@ function applyPbrVertexAttributes(
 function hasTextures(m: THREE.MeshStandardMaterial) {
   return Boolean(
     m.map ||
-      m.normalMap ||
-      m.roughnessMap ||
-      m.metalnessMap ||
-      m.aoMap ||
-      m.emissiveMap ||
-      m.bumpMap ||
-      m.displacementMap ||
-      m.alphaMap ||
-      m.envMap ||
-      m.lightMap,
+    m.normalMap ||
+    m.roughnessMap ||
+    m.metalnessMap ||
+    m.aoMap ||
+    m.emissiveMap ||
+    m.bumpMap ||
+    m.displacementMap ||
+    m.alphaMap ||
+    m.envMap ||
+    m.lightMap,
   );
 }
 
@@ -126,6 +135,7 @@ function attributeSignature(
 function classifyMesh(
   mesh: THREE.Object3D,
   layer: string,
+  tileKerbs = false,
 ): Candidate | null {
   if (
     !(mesh instanceof THREE.Mesh) ||
@@ -148,7 +158,8 @@ function classifyMesh(
     !material.depthWrite ||
     material.stencilWrite ||
     (material.clippingPlanes?.length ?? 0) > 0 ||
-    EXCLUDED_MATERIALS.has(material.name) ||
+    (EXCLUDED_MATERIALS.has(material.name) &&
+      !(tileKerbs && material.name === 'curb')) ||
     geometry.groups.length > 0 ||
     Object.keys(geometry.morphAttributes).length > 0 ||
     geometry.drawRange.start !== 0 ||
@@ -168,8 +179,7 @@ function classifyMesh(
     !material.polygonOffset &&
     material.envMapIntensity === 1 &&
     !material.flatShading &&
-    /glass$/i.test(material.name) &&
-    material.name !== 'courtGlass';
+    isWindow(material.name);
   const isSolidPbr =
     !isGlass &&
     !hasTextures(material) &&
@@ -432,6 +442,39 @@ function copyMeshRenderProps(
   target.frustumCulled = source.frustumCulled;
 }
 
+// The sphere of a long, thin road tile can overlap a reflection high
+// above its surface. Check the original bounds for each camera before
+// sorting what remains in Three's usual opaque, front-to-back order.
+function cullStaticBoxes(batch: THREE.BatchedMesh) {
+  const boxes = new Map<number, THREE.Box3>();
+  for (let i = 0; i < batch.instanceCount; i++) {
+    const range = batch.getGeometryRangeAt(i);
+    const box = batch.getBoundingBoxAt(i, new THREE.Box3());
+    if (range && box) boxes.set(range.start, box);
+  }
+  const frustum = new THREE.Frustum(),
+    projection = new THREE.Matrix4();
+  batch.setCustomSort(function (list, camera) {
+    if (!(camera instanceof THREE.ArrayCamera)) {
+      projection
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        .multiply(this.matrixWorld);
+      frustum.setFromProjectionMatrix(
+        projection,
+        camera.coordinateSystem,
+        camera.reversedDepth,
+      );
+      let kept = 0;
+      for (const row of list) {
+        const box = boxes.get(row.start);
+        if (!box || frustum.intersectsBox(box)) list[kept++] = row;
+      }
+      list.length = kept;
+    }
+    list.sort((a, b) => a.z - b.z);
+  });
+}
+
 function ownerLayer(owner: THREE.Object3D) {
   let node: THREE.Object3D | null = owner;
   while (node) {
@@ -451,10 +494,12 @@ export async function batchBaseCampus(
     nightStyle,
     night,
     isCancelled,
+    spatialRoads = false,
     schedule = (resume) => setTimeout(resume, 0),
   }: {
     nightStyle: NightStyle;
     night: () => boolean;
+    spatialRoads?: boolean;
     isCancelled?: () => boolean;
     schedule?: (resume: () => void) => void;
   },
@@ -477,7 +522,13 @@ export async function batchBaseCampus(
     const layer = ownerLayer(owner);
     if (!BATCHED_BASE_LAYERS.has(layer)) continue;
     owner.traverse((object) => {
-      const candidate = classifyMesh(object, layer);
+      const candidate = classifyMesh(
+        object,
+        layer,
+        spatialRoads &&
+          owner.name === 'static-road-surfaces' &&
+          layer === 'roads',
+      );
       if (!candidate) return;
       let bucket = buckets.get(candidate.bucketKey);
       if (!bucket) {
@@ -511,7 +562,13 @@ export async function batchBaseCampus(
   let sliceStart = performance.now();
 
   for (const bucket of buckets.values()) {
-    if (bucket.count < 2) continue;
+    // A single merged pavement can still span the entire campus. Split
+    // large static surfaces even when there is no second draw to combine.
+    if (
+      bucket.count < 2 &&
+      !(spatialRoads && bucket.layer === 'roads' && bucket.indices >= 12000)
+    )
+      continue;
     if (isCancelled?.()) break;
     if (performance.now() - sliceStart > 8) {
       await new Promise<void>((resolve) => schedule(resolve));
@@ -525,45 +582,71 @@ export async function batchBaseCampus(
       (bucket.kind === 'solid-pbr' || bucket.kind === 'solid-glass') &&
       Array.from(bucket.owners.values()).some((list) => needsFloatColor(list));
 
-    for (const [owner, meshes] of bucket.owners) {
-      const prepared = meshes.map((m) =>
-        prepareGeometry(m, bucket.kind, bucket.hasNormal, undefined, floatColor),
-      );
-      let merged: THREE.BufferGeometry | null;
-      if (prepared.length === 1) merged = prepared[0];
-      else {
-        merged = mergeBatch(prepared);
-        for (const g of prepared) g.dispose();
-      }
-      if (!merged) continue;
-      computeBatchBounds(merged);
+    const split = spatialRoads && bucket.layer === 'roads';
+    function* parts() {
+      for (const [owner, meshes] of bucket.owners) {
+        const prepared = meshes.map((m) =>
+          prepareGeometry(
+            m,
+            bucket.kind,
+            bucket.hasNormal,
+            undefined,
+            floatColor,
+          ),
+        );
+        let merged: THREE.BufferGeometry | null;
+        if (prepared.length === 1) merged = prepared[0];
+        else {
+          merged = mergeBatch(prepared);
+          for (const g of prepared) g.dispose();
+        }
+        if (!merged) continue;
+        computeBatchBounds(merged);
 
+        const tiles = split ? roadTiles(merged) : [merged];
+        if (tiles.length > 1) merged.dispose();
+        sourceMeshes.push(...meshes);
+        for (const tile of tiles) {
+          if (tile !== merged) computeBatchBounds(tile);
+          yield { owner, geometry: tile };
+        }
+      }
+    }
+    // A boundary vertex can belong to multiple road tiles. Size that
+    // buffer from the actual partitions. Stream the much larger building
+    // buckets one owner at a time, retaining the original vertex count.
+    const stages = split ? [...parts()] : undefined;
+    const capacity = stages?.length ?? bucket.owners.size;
+    const vertices =
+      stages?.reduce((n, v) => n + v.geometry.attributes.position.count, 0) ??
+      bucket.vertices;
+    const firstBinding = bindings.length;
+    for (const { owner, geometry: merged } of stages ?? parts()) {
       batch ??= new THREE.BatchedMesh(
-        bucket.owners.size,
-        bucket.vertices,
+        capacity,
+        vertices,
         bucket.indices,
-        createBucketMaterial(bucket.kind, meshes[0]),
+        createBucketMaterial(bucket.kind, sourceMeshes[0]),
       );
       const gid = batch.addGeometry(merged);
       merged.dispose();
       const iid = batch.addInstance(gid);
       batch.setVisibleAt(iid, owner.visible);
       bindings.push({ batch, instanceId: iid, owner });
-      sourceMeshes.push(...meshes);
     }
 
     if (!batch) continue;
-    if (sourceMeshes.length < 2) {
+    if (sourceMeshes.length < 2 && batch.instanceCount < 2) {
       // Only one single-mesh owner survived. Leave its source in place.
-      bindings.pop();
+      bindings.length = firstBinding;
       batch.dispose();
       if (bucket.kind !== 'exact-mat') batch.material.dispose();
       continue;
     }
-    if (batch.instanceCount !== bucket.owners.size) {
+    if (batch.unusedVertexCount || batch.unusedIndexCount) {
       // Remove capacity reserved for failed merges before computing window lights.
       batch.setGeometrySize(
-        bucket.vertices - batch.unusedVertexCount,
+        vertices - batch.unusedVertexCount,
         bucket.indices - batch.unusedIndexCount,
       );
     }
@@ -574,6 +657,7 @@ export async function batchBaseCampus(
     batch.perObjectFrustumCulled = true;
     batch.computeBoundingBox();
     batch.computeBoundingSphere();
+    if (batch.instanceCount > 1) cullStaticBoxes(batch);
     if (bucket.kind === 'solid-glass') nightStyle.apply(batch, night());
 
     baseRoot.add(batch);
@@ -604,16 +688,19 @@ export function batchDetailModel(
   {
     nightStyle,
     night,
+    spatial = false,
   }: {
     nightStyle: NightStyle;
     night: () => boolean;
+    spatial?: boolean;
   },
 ) {
   root.updateMatrixWorld(true);
   const rootInverse = root.matrixWorld.equals(IDENTITY)
     ? undefined
     : root.matrixWorld.clone().invert();
-  const layer = typeof root.userData.layer === 'string' ? root.userData.layer : '';
+  const layer =
+    typeof root.userData.layer === 'string' ? root.userData.layer : '';
   const buckets = new Map<
     string,
     { kind: BucketKind; hasNormal: boolean; meshes: THREE.Mesh[] }
@@ -657,7 +744,10 @@ export function batchDetailModel(
 
     const first = bucket.meshes[0];
     const material = createBucketMaterial(bucket.kind, first);
-    const mesh = new THREE.Mesh(merged, material);
+    const mesh =
+      spatial && bucket.kind === 'solid-pbr'
+        ? tileOpaque(merged, material)
+        : new THREE.Mesh(merged, material);
     mesh.name = `${root.name || 'detail'}-batch-${batches}`;
     copyMeshRenderProps(mesh, first);
     if (bucket.kind === 'solid-glass') nightStyle.apply(mesh, night());
@@ -682,6 +772,7 @@ const SPORTS_TRACK_SURFACES = new Set([
 ]);
 const SPORTS_COURT_SURFACES = new Set(['courtGreen', 'courtKey', 'goalNet']);
 const SPORTS_NODES = new Map([
+  ['north-campus-sports', new Set(['pitch', 'track', 'trackApron'])],
   ['sports-east-track', SPORTS_TRACK_SURFACES],
   ['sports-west-track', SPORTS_TRACK_SURFACES],
   ['basketball-bank-897194442', SPORTS_COURT_SURFACES],
@@ -690,7 +781,10 @@ const SPORTS_NODES = new Map([
 const STATIC_ROAD_NAME =
   /^(roads(?:[._]?\d+)?|infra-approach-.+|paving-.+|site-.+)$/;
 
-function sportsSignature(mesh: THREE.Mesh, surfaces: Set<string>): string | null {
+function sportsSignature(
+  mesh: THREE.Mesh,
+  surfaces: Set<string>,
+): string | null {
   const material = mesh.material;
   const geometry = mesh.geometry;
   if (
@@ -730,7 +824,10 @@ function sportsSignature(mesh: THREE.Mesh, surfaces: Set<string>): string | null
 }
 
 /** Merge compatible colour variants within each named sports node, preserving its layer. */
-export function batchSportsSurfaces(root: THREE.Object3D) {
+export function batchSportsSurfaces(
+  root: THREE.Object3D,
+  finish?: (site: string, mat: THREE.MeshStandardMaterial) => THREE.Color,
+) {
   const stats = { batches: 0, removedDraws: 0, colourBytes: 0 };
   const parents: THREE.Object3D[] = [];
   root.traverse((object) => {
@@ -750,7 +847,8 @@ export function batchSportsSurfaces(root: THREE.Object3D) {
       if (meshes.length < 2) continue;
       const inputs = meshes.map((mesh) => {
         const geometry = batchInput(mesh.geometry);
-        const colour = (mesh.material as THREE.MeshStandardMaterial).color;
+        const surface = mesh.material as THREE.MeshStandardMaterial;
+        const colour = finish?.(parent.name, surface) ?? surface.color;
         const count = geometry.getAttribute('position').count;
         const rgb = new Float32Array(count * 3);
         for (let i = 0; i < count; i++) {
@@ -768,6 +866,7 @@ export function batchSportsSurfaces(root: THREE.Object3D) {
       const first = meshes[0];
       const material = (first.material as THREE.MeshStandardMaterial).clone();
       material.name = 'trackSurfaceColours';
+      if (finish) finishPlayingSurface(material);
       material.color.setRGB(1, 1, 1);
       material.vertexColors = true;
       const merged = new THREE.Mesh(geometry, material);
@@ -783,7 +882,7 @@ export function batchSportsSurfaces(root: THREE.Object3D) {
   return stats;
 }
 
-function staticRoadSignature(mesh: THREE.Mesh) {
+function staticSignature(mesh: THREE.Mesh) {
   const g = mesh.geometry;
   const m = mesh.material;
   if (mesh.matrixAutoUpdate) mesh.updateMatrix();
@@ -818,6 +917,115 @@ function staticRoadSignature(mesh: THREE.Mesh) {
   });
 }
 
+function tileOpaque(
+  g: THREE.BufferGeometry,
+  material: THREE.MeshStandardMaterial,
+) {
+  const tiles = roadTiles(g, 72);
+  if (tiles.length === 1) return new THREE.Mesh(g, material);
+  const vertices = tiles.reduce(
+    (sum, t) => sum + t.attributes.position.count,
+    0,
+  );
+  const batch = new THREE.BatchedMesh(
+    tiles.length,
+    vertices,
+    g.index!.count,
+    material,
+  );
+  for (const t of tiles) {
+    computeBatchBounds(t);
+    batch.addInstance(batch.addGeometry(t));
+    t.dispose();
+  }
+  batch.computeBoundingSphere();
+  batch.computeBoundingBox();
+  cullStaticBoxes(batch);
+  registerWallTiles(batch, g);
+  g.dispose();
+  return batch;
+}
+
+/** Static details already share world space. A draw can span multiple
+ * sites only when all render state, material (including any contact map)
+ * and layer visibility are shared. Keep a box per site for each camera. */
+export async function batchCampusFitments(
+  root: THREE.Group,
+  multiDraw: boolean,
+  yieldLoading: () => Promise<void>,
+) {
+  const groups = new Map<string, THREE.Mesh[]>();
+  let start = performance.now();
+  for (const mesh of root.children) {
+    if (
+      !(mesh instanceof THREE.Mesh) ||
+      mesh instanceof THREE.BatchedMesh ||
+      typeof mesh.userData.GXU_Fitment !== 'string' ||
+      typeof mesh.userData.layer !== 'string' ||
+      !mesh.geometry.index ||
+      !mesh.frustumCulled ||
+      mesh.customDepthMaterial ||
+      mesh.customDistanceMaterial
+    )
+      continue;
+    if (performance.now() - start > 8) {
+      await yieldLoading();
+      start = performance.now();
+    }
+    // Retain the full coordinates. Normalization happens at attribute fetch,
+    // before interpolation and all the existing surface and lighting shaders.
+    packUnitAttribute(mesh.geometry, 'normal');
+    packUnitAttribute(mesh.geometry, 'color');
+    if (!multiDraw) continue;
+    const signature = staticSignature(mesh);
+    if (!signature) continue;
+    const key = mesh.userData.layer + '|' + signature;
+    const meshes = groups.get(key) ?? [];
+    meshes.push(mesh);
+    groups.set(key, meshes);
+  }
+
+  let removed = 0;
+  for (const meshes of groups.values()) {
+    const first = meshes[0];
+    if (meshes.length < 3 || Array.isArray(first.material)) continue;
+    const vertices = meshes.reduce(
+      (sum, m) => sum + m.geometry.attributes.position.count,
+      0,
+    );
+    const indices = meshes.reduce((sum, m) => sum + m.geometry.index!.count, 0);
+    const batch = new THREE.BatchedMesh(
+      meshes.length,
+      vertices,
+      indices,
+      first.material,
+    );
+    batch.name = `fitments-${first.userData.layer}-${removed}`;
+    batch.userData.layer = first.userData.layer;
+    copyMeshRenderProps(batch, first);
+    try {
+      for (const mesh of meshes) {
+        batch.addInstance(batch.addGeometry(mesh.geometry));
+        if (performance.now() - start > 8) {
+          await yieldLoading();
+          start = performance.now();
+        }
+      }
+      batch.computeBoundingBox();
+      batch.computeBoundingSphere();
+      cullStaticBoxes(batch);
+    } catch (error) {
+      // Not yet attached. The load handler releases the original meshes.
+      batch.dispose();
+      throw error;
+    }
+    root.add(batch);
+    retireMeshes(meshes, root);
+    removed += meshes.length - 1;
+  }
+  return removed;
+}
+
 /** Batch static road/site surfaces; replaceable corridor and bridge LODs stay separate. */
 export function batchStaticRoadSurfaces(root: THREE.Object3D) {
   const buckets = new Map<string, THREE.Mesh[]>();
@@ -849,7 +1057,7 @@ export function batchStaticRoadSurfaces(root: THREE.Object3D) {
       ? [parent]
       : parent.children) {
       if (!(child instanceof THREE.Mesh)) continue;
-      const key = staticRoadSignature(child);
+      const key = staticSignature(child);
       if (key === null) continue;
       const meshes = buckets.get(key) ?? [];
       meshes.push(child);

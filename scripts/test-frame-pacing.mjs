@@ -68,3 +68,20 @@ test('帧率只统计活动渲染，静止后的首帧不拉低结果', () => {
   stats.rendered(6010, true);
   assert.equal(stats.sample(6100), 0, 'restart drops the previous frame time');
 });
+
+test('静止加载的重绘间隔不降档，同一采样内保留暂停前后的真实慢帧', () => {
+  const stats = new FrameStats(0);
+  for (let i = 0; i < 18; i++) {
+    stats.pause();
+    stats.rendered(i * 100 + 1, true);
+  }
+  assert.equal(stats.sample(1800), 0);
+  stats.pause();
+  stats.rendered(2000, true);
+  stats.rendered(2050, true);
+  stats.pause();
+  stats.rendered(2900, true);
+  stats.rendered(2950, true);
+  assert.equal(stats.sample(3000), 2);
+  assert.equal(stats.fps, 20);
+});

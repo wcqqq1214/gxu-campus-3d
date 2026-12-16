@@ -28,6 +28,13 @@ const detailRanges = [
 // Smooth keeps a manually selected model while a short pan still looks at it.
 // Other local landmarks and background chunks remain on their base meshes.
 const smoothLandmarkRange = { regionView: 950, landmarkRadius: 80 };
+// A close view can show fine foliage and cast shadows without requesting a
+// wider ring of buildings. Use the normal moving budget for neighbouring blocks.
+const closeRanges = {
+  ...detailRanges[1],
+  treePrefetch: detailRanges[0].treePrefetch,
+  treeSector: 480,
+};
 
 /** Only active, visible samples count; recovery is deliberately slower than degradation. */
 export class AdaptiveQuality {
@@ -67,24 +74,44 @@ export function qualityProfile(
   compact: boolean,
   saveData: boolean,
   adaptive: QualityLevel,
+  still = false,
+  close = false,
 ) {
+  // A static shot only needs to redraw when its local models arrive. Give it
+  // the full geometry and shadows, without paying for real-time post effects.
+  const photo = still && quality === 'auto' && !saveData;
+  const nearby =
+    close &&
+    !still &&
+    quality === 'auto' &&
+    !compact &&
+    !saveData &&
+    adaptive === 1;
   const level: QualityLevel =
-    quality === 'fine'
+    quality === 'fine' || photo || nearby
       ? 0
       : quality === 'smooth' || (quality === 'auto' && (compact || saveData))
         ? 2
         : adaptive;
+  const ranges = nearby
+    ? closeRanges
+    : level === 2
+      ? null
+      : detailRanges[level];
   return {
     level,
-    detailRanges: level === 2 ? null : detailRanges[level],
-    landmarkRange: level === 2 ? smoothLandmarkRange : detailRanges[level],
-    pixelRatio: [1.75, 1.4, 1.25][level],
+    detailRanges: ranges,
+    landmarkRange: ranges ?? smoothLandmarkRange,
+    pixelRatio: photo && compact ? 1.4 : [1.75, 1.4, 1.25][level],
     resolutionScale: level === 2 ? 0.9 : 1,
     shadows: level === 0,
     postprocessing: quality === 'fine',
     nearTrees: level === 0,
     treeDensity: [1, 0.75, 0.55][level],
-    detailBudgetMiB: Math.min(compact ? 32 : 64, [64, 48, 24][level]),
+    detailBudgetMiB: Math.min(
+      compact ? 32 : 64,
+      [64, 48, 24][nearby ? 1 : level],
+    ),
     maxFps: quality === 'auto' && saveData ? 30 : level === 2 ? 60 : null,
   };
 }
@@ -98,11 +125,60 @@ const compactViewport = () => window.innerWidth < 760;
 
 /**
  * The selected quality and the automatic level beneath it. Phone-sized
- * layouts and data saver keep automatic quality at the smooth tier.
+ * layouts in motion and data saver keep automatic quality at the smooth tier.
  */
 export class QualityControl {
   quality: Quality = 'auto';
   private adaptive = new AdaptiveQuality();
+  private still = false;
+  private close = false;
+  private restingSince: number | null = null;
+
+  private resetCloseup() {
+    this.restingSince = null;
+    this.close = false;
+  }
+
+  /** Wait for a stable close view. Keep the cached foliage and sun map across
+   * small adjustments. Flights, orbits, zooming out and a slow GPU release them. */
+  updateCloseup(
+    now: number,
+    distance: number,
+    moving: boolean,
+    travelling: boolean,
+  ) {
+    if (
+      this.still ||
+      travelling ||
+      this.quality !== 'auto' ||
+      this.adaptive.level !== 1 ||
+      distance > (this.close ? 560 : 380) ||
+      compactViewport() ||
+      saveData() ||
+      document.hidden
+    ) {
+      const changed = this.close;
+      this.resetCloseup();
+      return changed;
+    }
+    if (this.close) return false;
+    if (moving) this.restingSince = null;
+    else {
+      this.restingSince ??= now;
+      if (now - this.restingSince >= 850) {
+        this.close = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  setStill(on: boolean) {
+    if (this.still === on) return false;
+    this.still = on;
+    this.resetCloseup();
+    return this.quality === 'auto' && !saveData();
+  }
 
   get automaticLevel() {
     return this.adaptive.level;
@@ -111,7 +187,10 @@ export class QualityControl {
   /** Returns whether the choice changed; a new choice restarts automatic tuning. */
   select(quality: Quality) {
     const changed = quality !== this.quality;
-    if (changed) this.adaptive.reset();
+    if (changed) {
+      this.adaptive.reset();
+      this.resetCloseup();
+    }
     this.quality = quality;
     return changed;
   }
@@ -122,6 +201,8 @@ export class QualityControl {
       compactViewport(),
       saveData(),
       this.adaptive.level,
+      this.still,
+      this.close,
     );
   }
 
@@ -129,11 +210,14 @@ export class QualityControl {
   sample(fps: number, frames: number, continuous: boolean) {
     if (
       this.quality !== 'auto' ||
+      this.still ||
       compactViewport() ||
       saveData() ||
       document.hidden
     )
       return false;
-    return this.adaptive.sample(fps, frames, continuous);
+    const changed = this.adaptive.sample(fps, frames, continuous);
+    if (changed) this.resetCloseup();
+    return changed;
   }
 }

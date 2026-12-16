@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { asset, modelUrl, type BasePrefetch } from './boot.ts';
 import {
+  batchCampusFitments,
   batchDetailModel,
   batchSportsSurfaces,
   batchStaticRoadSurfaces,
@@ -11,66 +12,43 @@ import type { createNightStyle } from './night.ts';
 import type { createPalette } from './palette.ts';
 import { disposeObject } from './resources.ts';
 import { fetchModel, type StreamAsset } from './streaming.ts';
+import { playingColor, finishPlayingSurface } from './playing-surfaces.ts';
+import { createCarContacts } from './car-contacts.ts';
+import { pavingCourses } from './paving-finish.ts';
+import { finishParking, parkingContacts } from './parking-contacts.ts';
 import type { Landmark, Preset } from './types.ts';
+import type { Message } from './i18n/index.ts';
 
-interface LoadProgress {
+export interface LoadProgress {
   label: string;
   name?: string;
   fraction: number;
 }
 
-// Interim until the de-stacked models are published. Finishes laid a few
-// centimetres in front of the finish beneath them, by chunk, with their depth
-// bias in depth-buffer units. The overview resolves only centimetres at that
-// distance, so the two flicker against each other; the bias holds the stack in
-// order however coarse the depth buffer is. The agriculture west roof lays its
-// dark waterproof layer over the pale slab, and the faculty towers draw slate
-// cores, glazing and sill courses over their walls, in that order. The
-// generators now draw one finish per surface, so this table and
-// biasStackedFinishes go away together with the models that still stack.
-const TOWER_FINISHES = new Map([
-  ['slate', -2],
-  ['glass', -4],
-  ['stone', -6],
-]);
-const STACKED_FINISHES = new Map([
-  ['chunk-p0-n1', new Map([['dark', -2]])],
-  ['chunk-p0-p2', TOWER_FINISHES],
-  ['chunk-p1-p2', TOWER_FINISHES],
-]);
-
-/**
- * Biases the stacked finishes of the chunks above forward, in stack order.
- * Shared materials are cloned so that the other chunks keep their depth.
- */
-export function biasStackedFinishes(root: THREE.Object3D) {
-  const biased = new Map<
-    THREE.MeshStandardMaterial,
-    THREE.MeshStandardMaterial
-  >();
-  root.traverse((o) => {
-    if (
-      !(o instanceof THREE.Mesh) ||
-      !(o.material instanceof THREE.MeshStandardMaterial)
-    )
-      return;
-    const source = o.material;
-    for (let node: THREE.Object3D | null = o; node; node = node.parent) {
-      const units = STACKED_FINISHES.get(node.name)?.get(source.name);
-      if (units === undefined) continue;
-      if (source.polygonOffset && source.polygonOffsetUnits === units) return;
-      let finish = biased.get(source);
-      if (!finish) {
-        finish = source.clone();
-        finish.polygonOffset = true;
-        finish.polygonOffsetFactor = 0;
-        finish.polygonOffsetUnits = units;
-        biased.set(source, finish);
-      }
-      o.material = finish;
-      return;
-    }
-  });
+/** Keep the selected building's progress stable as background requests finish. */
+export function foregroundProgress(
+  progresses: ReadonlyMap<string, LoadProgress>,
+  selected: string | null,
+) {
+  const active =
+    (selected && progresses.get('landmark-' + selected)) ||
+    progresses.get('base') ||
+    progresses.values().next().value;
+  if (!active) return;
+  const { label, name, fraction } = active;
+  const percent = Math.round(fraction * 100);
+  // Suppress a misleading 0% while the first bytes are still in flight.
+  const message: Message = {
+    text: name
+      ? percent
+        ? '正在加载{name} {percent}%'
+        : '正在加载{name}'
+      : percent
+        ? '{label} {percent}%'
+        : '{label}',
+    values: { label, name: name ?? '', percent },
+  };
+  return { message, fraction };
 }
 
 /**
@@ -80,6 +58,7 @@ export function biasStackedFinishes(root: THREE.Object3D) {
  */
 export function createModelPipeline({
   loader,
+  multiDraw = false,
   palette,
   contextStyle,
   nightStyle,
@@ -89,6 +68,7 @@ export function createModelPipeline({
   onProgress,
   schedule = (resume) => setTimeout(resume, 0),
 }: {
+  multiDraw?: boolean;
   loader: {
     parseAsync: (
       buffer: ArrayBuffer,
@@ -127,10 +107,87 @@ export function createModelPipeline({
       }
     });
   }
-  function style(root: THREE.Object3D, refineTerrain = true) {
+  const contacts = createCarContacts();
+  function style(root: THREE.Object3D, key: string) {
+    const refineTerrain = key !== 'base';
+    const seatCars = contacts.attach(root, key);
+    let walk: THREE.MeshStandardMaterial | undefined;
+    let paint: THREE.MeshStandardMaterial | undefined;
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
+      // Blender shares one vertex-colour material across the authored
+      // details. Project the road lights only onto ground-level surfaces.
+      if (
+        o.userData.GXU_Fitment &&
+        o.userData.layer === 'roads' &&
+        o.material instanceof THREE.MeshStandardMaterial &&
+        // Tiled extensions of existing courtyards retain their measured UVs.
+        o.material.vertexColors &&
+        !o.material.map &&
+        o.material.name !== 'campusVehicle' &&
+        (o.userData.GXU_Parking ||
+          !Object.hasOwn(pavingCourses, o.material.name))
+      ) {
+        if (o.userData.GXU_Fitment.startsWith('markings/')) {
+          paint ??= o.material.clone();
+          paint.name = 'roadWhite';
+          o.material = paint;
+        } else if (o.userData.GXU_Parking) {
+          const pad = o.material.clone();
+          // Dedicated stone courses keep their metric joints under the
+          // contact map. Other pads share the general footpath finish.
+          if (!Object.hasOwn(pavingCourses, pad.name)) pad.name = 'path';
+          pad.map = parkingContacts(
+            o.geometry,
+            JSON.parse(o.userData.GXU_Parking),
+          );
+          o.material = pad;
+        } else {
+          walk ??= o.material.clone();
+          walk.name = 'path';
+          o.material = walk;
+        }
+      }
+      if (
+        o.parent?.name === 'landmark-huixue' &&
+        o.material instanceof THREE.MeshStandardMaterial &&
+        o.material.name === 'white'
+      ) {
+        // Letters share a primitive with the entire white perimeter trim.
+        // Keep its geometry and isolate the night wash on the name board.
+        const trim = o.material.clone();
+        trim.name = 'huixueLettering';
+        trim.onBeforeCompile = (shader) => {
+          shader.vertexShader =
+            'varying float hallLabel;\n' +
+            shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+             vec3 labelD = abs(position - vec3(-178.123,18.60,510.725));
+             hallLabel = float(all(lessThan(labelD, vec3(.1,1.,4.))));`,
+            );
+          shader.fragmentShader =
+            'varying float hallLabel;\n' +
+            shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              '#include <emissivemap_fragment>\n totalEmissiveRadiance *= hallLabel;',
+            );
+        };
+        o.material = trim;
+      }
+      seatCars(o);
       if (refineTerrain) palette.terrain(o);
+      if (
+        o.parent?.name === 'north-campus-sports' &&
+        o.material instanceof THREE.MeshStandardMaterial &&
+        o.material.name === 'pitch'
+      ) {
+        // Preserve the UV map shared with playing fields elsewhere.
+        const pitch = o.material.clone();
+        pitch.color.copy(playingColor(o.parent.name, pitch));
+        finishPlayingSurface(pitch);
+        o.material = pitch;
+      }
       o.castShadow = true;
       o.receiveShadow = true;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -138,6 +195,7 @@ export function createModelPipeline({
         if (m instanceof THREE.MeshStandardMaterial) {
           palette.surface(m);
           contextStyle.apply(m);
+          finishParking(m);
           if (
             [
               'sportWhite',
@@ -168,7 +226,6 @@ export function createModelPipeline({
         }
       }
     });
-    biasStackedFinishes(root);
     applyLighting(root);
   }
   async function load(
@@ -211,18 +268,22 @@ export function createModelPipeline({
           throw new DOMException('Scene disposed', 'AbortError');
       };
       try {
-        if (key !== 'base') palette.buildings(gltf.scene, key);
+        const fitments = key === 'campus-fitments';
+        if (key !== 'base' && !fitments) palette.buildings(gltf.scene, key);
         const styledPreset = preset();
-        style(gltf.scene, key !== 'base');
+        style(gltf.scene, key);
         await yieldLoading();
-        batchSportsSurfaces(gltf.scene);
+        batchSportsSurfaces(gltf.scene, playingColor);
         await yieldLoading();
         batchStaticRoadSurfaces(gltf.scene);
         await yieldLoading();
-        if (key !== 'base' && !key.startsWith('trees')) {
+        if (fitments) {
+          await batchCampusFitments(gltf.scene, multiDraw, yieldLoading);
+        } else if (key !== 'base' && !key.startsWith('trees')) {
           batchDetailModel(gltf.scene, {
             nightStyle,
             night: () => preset() === 'night',
+            spatial: multiDraw,
           });
           await yieldLoading();
         }
@@ -244,6 +305,7 @@ export function createModelPipeline({
   return {
     load,
     applyLighting,
+    showCarContacts: (visible: boolean) => contacts.setVisible(visible),
     get loadedBytes() {
       return loadedBytes;
     },
