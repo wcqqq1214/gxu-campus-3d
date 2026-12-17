@@ -31,6 +31,7 @@ MAPPED_FINISHES = {
     'college/arts-porcelain': 'biIvoryTile',
     'college/arts-rose': 'biRoseTile',
     'huicui/dropoff': 'asphalt',
+    'college/agriculture-tile': 'dongWestTile',
     'college/student-walk': 'eastGateGranite',
     'college/student-asphalt': 'asphalt',
     'approach/east-lake-red': 'yucaiSidewalkAggregate',

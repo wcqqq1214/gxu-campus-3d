@@ -268,3 +268,6 @@ def agriculture(scene, b, ground):
         {},
     )
     yield 'agriculture-lights', '门廊与九球灯', frame.place(lights), 'buildings', {}
+    from agriculture_wing import agriculture_wing
+
+    yield from agriculture_wing(scene, b, ground)
