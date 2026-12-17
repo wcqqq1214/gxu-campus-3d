@@ -58,7 +58,7 @@ def shore_walk(scene, bricks, trim):
             h = a + (b - a) * t
         else:
             h = lit_surface(
-                a, x, y, {'pavingRed'} if a is bridge else {'yucaiSidewalkAggregate'}
+                a, x, y, {'pavingRed'} if a is bridge else {'eastGateGranite'}
             )
             if h < 1:
                 raise ValueError(('Lost lakeside path', x, y))

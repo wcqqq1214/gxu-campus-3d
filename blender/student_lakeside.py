@@ -1,14 +1,15 @@
-"""Paving between the existing Main Walk runs on the activity centre side of the lake.
+"""Biyun Lake flags, crossing and the inside bank of the turn.
 
-The 2020 ground film (BV1Xt4y1S7pg, 00:22) and 2022 architecture aerial
-(BV1US4y1V7dg, 00:32) show a red walk, low planting, the crossing and the
-grass bank at the east turn. Extents and spacing of the details are estimated.
+The 2022 aerial (BV1US4y1V7dg, 00:31) and World Imagery epochs 45134,
+13192 and 3692 distinguish the pale court from the red bridge walks.
+Edges below the tree canopy and the crossfalls are approximate.
 """
 
 import json
 import math
 from functools import lru_cache
 
+from activity_drive import WALKS, shift
 from court_surfaces import Frame, lit_surface, skirt, stations
 from geometry import Mesh
 from mainwalk import PROFILES
@@ -28,7 +29,7 @@ def local(point):
 
 
 def walk(scene, ground):
-    """Fit the red paving to the cut triangles of the old walk at both ends."""
+    """Fit the granite to the cut triangles of the existing paving."""
     walk = scene.objects['site-mainwalk-0-0']
     road = scene.objects['roads']
     verge = [
@@ -57,8 +58,15 @@ def walk(scene, ground):
             frame.angle
         )
 
+        ends = (r[:3], mix(r[:3], r[3:6], 0.5), r[3:6])
+        if frame is WEST:
+            # The graded edge in the base has a midpoint as well as both
+            # end vertices. Interpolate on the two post-grading triangles.
+            ends, _ = shift(ends, WALKS[0])
+
         def section(t):
-            x, y = mix(r[:2], r[3:5], t)
+            j = int(t > 0.5)
+            x, y, _ = mix(ends[j], ends[j + 1], 2 * t - j)
             x += sign * 0.011 * math.cos(frame.angle)
             y += sign * 0.011 * math.sin(frame.angle)
             return x, y
@@ -86,8 +94,12 @@ def walk(scene, ground):
                 # Pinch past the convex arcade without entering the column bases.
                 p = mix(left(0), right(0), k)
                 limit = 1.877 + max(0, (10.85 - u) * 0.136, (u - 14) * 0.066)
-                if math.dist(p, (x, y)) > limit * t:
-                    x, y = frame.xy(u, limit * t)
+                # Hold the inside edge against the columns. The outside
+                # edge now follows the straightened road, and the walk fans
+                # out between the two without moving the tower approach.
+                target = mix(p, frame.xy(u, limit), t)
+                if x > target[0] and u0 < u < u1:
+                    x, y = target
             h = (
                 max(
                     ground(x, y),
@@ -148,12 +160,45 @@ def walk(scene, ground):
     bridge((239.731, 28.259), (245.157, 25.966))
     bridge(ORIGIN, (291.285, 6.483))
     bridge((231.028, 64.07), (221.423, 46.572), WEST)
+    upper = seam(239.2564, 79.0696, 1, WEST)[1]
+    north_return(upper, walk, road, ground, bricks, trim)
     west_bend(walk, bricks, trim)
     turn(scene, bricks, trim, seam(299.426, 3.045, -1)[1], ground)
     from student_shore import shore_walk
 
     shore_walk(scene, bricks, trim)
     return bricks, trim
+
+
+def north_return(upper, walk, road, ground, bricks, trim):
+    """Continue the widened stone strip to the edge of the dormitory access."""
+    rows = []
+    for step in range(17):
+        t = step / 16
+        row = []
+        for j in range(11):
+            v = j / 10
+            x, y = upper(v)
+            start = (x, y, lit_surface(walk, *upper(0.01 + 0.98 * v)) + 0.012)
+            u, n = 239.985 + 2.43 * v, 83.927 + 0.175 * v
+            end = (u, n, lit_surface(road, u, n) + 0.018)
+            if not math.isfinite(start[2] + end[2]):
+                raise ValueError(('Lost upper return', start, end))
+            x, y, z = mix(start, end, t)
+            # Round off the inside of the lawn and keep a flush final course.
+            x -= 0.37 * v * math.sin(math.pi * t)
+            if 0 < step < 16:
+                z = max(z, ground(x, y) + 0.032)
+            row.append((x, y, z))
+        rows.append(row)
+    for p, q in zip(rows, rows[1:]):
+        for i in range(10):
+            for a, b, c in ((p[i], p[i + 1], q[i + 1]), (p[i], q[i + 1], q[i])):
+                bricks.face(
+                    [a, b, c], None, [(x / 0.8, y / 0.8) for x, y, _ in (a, b, c)]
+                )
+    for edge in (rows[0], rows[-1], [r[0] for r in rows], [r[-1] for r in rows]):
+        skirt(trim, edge, 0.84, '898680')
 
 
 def west_bend(walk, bricks, trim):
@@ -324,7 +369,7 @@ def zebra(scene):
 
     def at(w, d):
         x, y, _ = mix(start.point(w), shore.point(w), d / math.dist(start.xy, shore.xy))
-        z = lit_surface(bridge, x, y, {'road'})
+        z = lit_surface(bridge, x, y, {'asphalt'})
         if not math.isfinite(z):
             raise ValueError(('Lost crossing', w, d))
         return x, y, z + 0.015

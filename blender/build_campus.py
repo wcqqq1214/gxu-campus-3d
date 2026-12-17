@@ -1545,11 +1545,13 @@ base['paving-lake-road-verge'] = verge_mesh
 road_verges = road_verge_meshes.build(C)
 base.update(road_verges)
 grade_lvrong_bank(base['terrain'], C['grass'])
+from activity_drive import apply as fit_activity_drive
 from east_lakeside import apply as fit_east_lakeside
 from rongjiang_clearance import apply as clear_rongjiang
 
 clear_rongjiang(base, C)
 fit_east_lakeside(base, C)
+fit_activity_drive(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):

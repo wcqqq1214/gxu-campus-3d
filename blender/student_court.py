@@ -78,7 +78,7 @@ def lake_walk(scene, b, ground):
             band(toe, back, blocks(j + 2))
     landing = line(2.102, 0.08)
     band(toe, landing, blocks(6))
-    # Fan onto the existing red path. The eastern end of that mesh stops
+    # Fan onto the granite paving. The eastern end of that mesh stops
     # before the old tree. Taper the court clear of the last planting pocket.
     path = Approach(281.1, 22.5, -0.374, scene.objects['site-mainwalk-0-0'], 2, 11)
     end = []
@@ -99,19 +99,19 @@ def lake_walk(scene, b, ground):
 
 
 def east_walk(m, outer, wall, east, z):
-    """Join the east return to the mapped 2.2 m footway across the lawn."""
+    """Flare the landing into the apron between the two grass banks."""
+    from activity_court import SEAM
+
     pairs = frontage(outer, wall, east)
     size = len(pairs) - 1
-    # First shared footway cross-section clear of the inside of the door.
-    low = (325.101, 36.203, 3.933)
-    high = (325.816, 38.281, 3.917)
+    low, high = SEAM
 
     def at(i, t):
         edge, behind = pairs[i]
         if t < 0:
             return *mix(edge, behind, -t), z + 0.36
         goal = mix(low, high, i / size)
-        return (*mix(edge, goal, t), (z + 0.36) * (1 - t) + (goal[2] + 0.019) * t)
+        return (*mix(edge, goal, t), (z + 0.36) * (1 - t) + goal[2] * t)
 
     panel(
         m,
@@ -153,6 +153,7 @@ def arcade(m, outer, wall, ground, z, openings):
 
 
 def student(scene, b, ground):
+    from activity_court import eastern_court
     from student_gallery import lobby
     from student_lakeside import lakeside
 
@@ -167,4 +168,5 @@ def student(scene, b, ground):
     yield 'student-entry', '临湖门厅、侧门与展廊', m, 'buildings', {}
     yield 'student-gallery', '玻璃后的展厅及展柜', gallery, 'buildings', {}
     yield from lakeside(scene, ground, outer, wall, l, z)
+    yield from eastern_court(scene, ground)
     yield 'student-lights', '入口、展柜和塔下圆灯', l, 'buildings', {}

@@ -31,7 +31,8 @@ MAPPED_FINISHES = {
     'college/arts-porcelain': 'biIvoryTile',
     'college/arts-rose': 'biRoseTile',
     'huicui/dropoff': 'asphalt',
-    'college/student-walk': 'yucaiSidewalkAggregate',
+    'college/student-walk': 'eastGateGranite',
+    'college/student-asphalt': 'asphalt',
     'approach/east-lake-red': 'yucaiSidewalkAggregate',
     'college/library-red': 'yucaiSidewalkAggregate',
 }
@@ -515,7 +516,7 @@ def sync_fitments(scene):
         (
             'relation/12774258',
             student,
-            '参考电气学院换届合影（dqgc.gxu.edu.cn/info/1057/3975.htm）、外院2022年云游记录和航拍 BV1US4y1V7dg。临湖门廊和圆灯按实拍，门扇、东门、展柜、台阶与绿化的尺寸和数量为估算。',
+            '参考电气学院换届合影（dqgc.gxu.edu.cn/info/1057/3975.htm）、航拍 BV1US4y1V7dg 及 Esri 多期正射。临湖灰铺、弧形草坪和东入口按可见轮廓建模，树下边界、坡度、停车数量及分缝为估算。',
         ),
         (
             'way/948683812',
