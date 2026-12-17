@@ -466,6 +466,9 @@ verifyTyres('college/gym-south-cars', 3, [
 verifyTyres('college/animal-cars', 4, [
   new MeshBVH(geometry('college/animal-walk')),
 ]);
+verifyTyres('college/student-cars', 7, [
+  new MeshBVH(geometry('college/student-bays')),
+]);
 verifyTyres('college/agriculture-cars', 24, [
   new MeshBVH(geometry('college/agriculture-walk')),
 ]);
@@ -1189,9 +1192,58 @@ function libraryEntrance(parts) {
   for (const mesh of parts.values()) mesh.geometry.dispose();
 }
 
+// Follow the bridge through the original join and across the widened east
+// lane. Check the road surface in both LODs and the landings on either side.
+function studentDrive(bridge) {
+  const lane = new MeshBVH(geometry('college/student-asphalt'));
+  const landing = new MeshBVH(geometry('college/student-fan'));
+  const curb = new MeshBVH(geometry('college/student-curb'));
+  function top(x, n, surfaces) {
+    ray.origin.set(x, 6, -n);
+    const y = Math.max(
+      ...surfaces.map(
+        (s) => s.raycastFirst(ray, DoubleSide)?.point.y ?? -Infinity,
+      ),
+    );
+    assert(Number.isFinite(y), 'East drive opening at ' + [x, n]);
+    return y;
+  }
+  let count = 0;
+  let rise = 0;
+  for (const offset of [-1.75, 0, 1.75]) {
+    let previous;
+    for (let i = 0; i <= 176; i++) {
+      const n = -3 + i / 8;
+      const x = 340.9 + (n + 5.6) * (2.7 / 17.1) + offset;
+      const height = top(x, n, [bridge, lane]);
+      if (i) rise = Math.max(rise, Math.abs(previous - height));
+      previous = height;
+      count++;
+    }
+  }
+  assert(rise < 0.06, 'Bridge to service drive step ' + rise);
+  for (const n of [45.5, 46.7, 47.8]) {
+    let prev = top(339.4, n, [landing]);
+    for (let i = 1; i <= 130; i++) {
+      const x = 339.4 + i / 10;
+      const y = top(x, n, [landing, lane, curb]);
+      assert(Math.abs(y - prev) < 0.05, 'Crossing edge ' + [x, n, prev, y]);
+      prev = y;
+      count++;
+    }
+  }
+  for (const bvh of [landing, lane, curb]) bvh.geometry.dispose();
+  console.log(
+    'Student east access',
+    count,
+    'samples, bridge transition max mm',
+    Math.round(rise * 1000),
+  );
+}
+
 // Test the five real glass-to-paving joints after each independent Draco pass.
 // The original grass bank cuts across the low end of the stair. Check
-// the sloping nosings against the decoded terrain and the brick path.
+// the sloping nosings against the decoded terrain and the granite apron.
 function studentNorth({ grass, walk, asphalt, curb, verge }) {
   // No old shoulder panels in the walking lane around the tower.
   const aisle = new Ray(new Vector3(239.9, 3.86, -50.12), new Vector3());
@@ -1205,7 +1257,7 @@ function studentNorth({ grass, walk, asphalt, curb, verge }) {
   }
   verge.geometry.dispose();
   const floor = new MeshBVH(geometry('college/student-floor'));
-  const brick = new MeshBVH(geometry('college/student-walk'));
+  const paving = new MeshBVH(geometry('college/student-walk'));
   let clearance = Infinity;
   let samples = 0;
   function aboveBank(mesh, x, n) {
@@ -1239,21 +1291,28 @@ function studentNorth({ grass, walk, asphalt, curb, verge }) {
     const toe = offset(walk, bx, h, -bn);
     assert(toe > 0.004 && toe < 0.027, 'Kerb joint ' + toe);
   }
+  // Project the west edge onto the chord joining the lake junction and
+  // the north bridge. Test the widened apron as well as its original strip.
+  const shear =
+    (248.98714 - 211.03022) / (110.47397 - 36.01202) -
+    (238.47205 - 211.03022) / (86.00583 - 36.01202);
+  const shifted = (x, n) => [x + (n - 36.01202) * shear, n];
   for (let i = 0; i < 40; i++)
     for (const v of [0.09, 1, 1.8]) {
       const t = (i + 0.5) / 40;
-      aboveBank(
-        brick,
-        221.423 + t * 9.605 + v * 0.8766,
-        46.572 + t * 17.498 - v * 0.4812,
-      );
+      const x = 221.423 + t * 9.605 + v * 0.8766;
+      const n = 46.572 + t * 17.498 - v * 0.4812;
+      aboveBank(paving, ...shifted(x, n));
+      // The fixed upper landing now reaches the old cross-section.
+      ray.origin.set(x, 4, -n);
+      aboveBank(paving.raycastFirst(ray, DoubleSide) ? paving : walk, x, n);
     }
   for (const [x, n] of [
     [218.56, 39.79],
     [219.8, 40.73],
     [217.56, 38.77],
   ])
-    aboveBank(brick, x, n);
+    aboveBank(paving, x, n);
   assert(clearance > 0.005, 'Grass at tower approach ' + clearance);
   console.log(
     'Tower north approach',
@@ -1268,8 +1327,10 @@ function studentNorth({ grass, walk, asphalt, curb, verge }) {
     for (const v of [0.056, 0.246, 0.38, 0.57, 0.74])
       aboveBank(
         v < 0.31 ? curb : asphalt,
-        221.423 + t * 9.605 - v * 0.8766,
-        46.572 + t * 17.498 + v * 0.4812,
+        ...shifted(
+          221.423 + t * 9.605 - v * 0.8766,
+          46.572 + t * 17.498 + v * 0.4812,
+        ),
       );
   }
   assert(clearance > 0.009, 'Grass over west road ' + clearance);
@@ -1279,7 +1340,7 @@ function studentNorth({ grass, walk, asphalt, curb, verge }) {
     'minimum clearance mm',
     (1000 * clearance).toFixed(2),
   );
-  for (const mesh of [floor, brick, walk, asphalt, curb, ...grass])
+  for (const mesh of [floor, paving, walk, asphalt, curb, ...grass])
     mesh.geometry.dispose();
 }
 
@@ -2431,10 +2492,7 @@ async function pavers(path) {
         if (min[0] < 260 && max[0] > 235 && min[2] < 460 && max[2] > 437)
           libraryGround.push(new MeshBVH(dec(p)));
       }
-      if (
-        node.name === 'site-mainwalk-0-0.001' &&
-        name === 'yucaiSidewalkAggregate'
-      )
+      if (node.name === 'site-mainwalk-0-0.001' && name === 'eastGateGranite')
         student.walk = new MeshBVH(dec(p));
       if (node.name === 'roads.001' && ['curb', 'asphalt'].includes(name))
         student[name] = new MeshBVH(dec(p));
@@ -2442,7 +2500,7 @@ async function pavers(path) {
         student.verge = new MeshBVH(dec(p));
       if (node.name === 'roads.001' && name === 'path')
         student.path = new MeshBVH(dec(p));
-      if (node.name === 'infra-lake-bridge-822812181' && name === 'road')
+      if (node.name === 'infra-lake-bridge-822812181' && name === 'asphalt')
         student.bridge = new MeshBVH(dec(p));
       if (node.name === 'landmark-laboratory' && name === 'laboratory_granite')
         lab = new MeshBVH(dec(p));
@@ -2524,8 +2582,10 @@ for (const model of [distant, studentClose]) {
 }
 studentNorth(distant.student);
 distant.student.path.geometry.dispose();
-for (const model of [distant, bridgeClose])
+for (const model of [distant, bridgeClose]) {
+  studentDrive(model.student.bridge);
   checkTrim('college/student-crossing', model.student.bridge, 0.004, 0.027);
+}
 const sixthClose = await pavers(
   catalog.landmarks.find((l) => l.id === 'teaching-six').url,
 );
@@ -2563,8 +2623,8 @@ for (const [name, model] of [
     name,
   );
 }
-assert.equal(checkedCars.size, 106);
-assert.equal(masks.size, 23);
+assert.equal(checkedCars.size, 113);
+assert.equal(masks.size, 24);
 console.log(
   'Car contacts',
   checkedCars.size,
