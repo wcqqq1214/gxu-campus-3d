@@ -2,7 +2,7 @@
 
 The catalogue keeps the mapped outline; this checks the eave, the colonnade
 and the design institute's corner entrance against the published form, and
-that the near detail adds the nameplates without changing the far model.
+that both detail levels carry the school name above the main entrance.
 """
 
 import json
@@ -91,7 +91,30 @@ class CivilBldRefinements(unittest.TestCase):
             self.assertLessEqual(x, east + EAVE_EAST + 1e-6)
             self.assertGreaterEqual(y, south - EAVE_SOUTH - 1e-6)
 
-    def test_near_detail_adds_the_nameplates_only(self):
+    def test_southeast_entrance_keeps_one_sign_in_both_lods(self):
+        b = catalog_building()
+        inks = []
+        for detail in (False, True):
+            colors = COLORS.copy()
+            ink = colors['libraryInk'] = 953
+            mesh = building_mesh(b, b['elevation'], colors, detail)
+            sign = [
+                tuple(mesh.v[i] for i in f)
+                for f, key in zip(mesh.f, mesh.m, strict=True)
+                if key == ink
+            ]
+            self.assertEqual(len(sign), 1144)
+            self.assertTrue(
+                all(
+                    -482 < x < -475 and -846 < y < -841 and 8.29 < z < 9.13
+                    for tri in sign
+                    for x, y, z in tri
+                )
+            )
+            inks.append(sign)
+        self.assertEqual(*inks)
+
+    def test_near_detail_adds_the_north_wing_nameplates(self):
         building = catalog_building()
         z = building['elevation']
         far = building_mesh(building, z, COLORS, False)

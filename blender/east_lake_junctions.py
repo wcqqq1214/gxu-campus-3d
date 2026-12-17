@@ -124,6 +124,9 @@ def approach(mesh, C, start, end, material, floor, *, slope=0):
                 )
                 if (
                     material == 'asphalt'
+                    # Two-lane approaches only. The activity centre service
+                    # drive runs through a pedestrian crossing at the bridge.
+                    and start.half >= 3
                     and side == 1
                     and 1 < i < count - 1
                     and i % 7 in (2, 3)
@@ -150,7 +153,7 @@ NORTH_ARMS = (
     (
         (340.9, -5.6),
         Section((343.6, 11.5), (0.10, 1), 2.15, (3.997, 3.943, 3.889)),
-        'road',
+        'asphalt',
     ),
     (
         (315.5, -8.16),

@@ -1465,6 +1465,12 @@ conform_measured_edges(ground.v, ground.f, ground.face_uvs, ground.m)
 add_east_bed(ground, C['grass'])
 sync_tree_contacts(previous_surface)
 seat_graded_walks(base, elevation)
+from materials_bedding import apply as fit_materials_bedding
+from materials_plaza import apply as fit_materials_plaza
+
+fit_materials_plaza(base)
+fit_materials_bedding(base)
+sync_tree_contacts(previous_surface)
 from tree_water_clearance import filter_water_footprint
 
 # The water mesh is final here, which the planar no-tree masks cannot see.
@@ -1539,6 +1545,13 @@ base['paving-lake-road-verge'] = verge_mesh
 road_verges = road_verge_meshes.build(C)
 base.update(road_verges)
 grade_lvrong_bank(base['terrain'], C['grass'])
+from activity_drive import apply as fit_activity_drive
+from east_lakeside import apply as fit_east_lakeside
+from rongjiang_clearance import apply as clear_rongjiang
+
+clear_rongjiang(base, C)
+fit_east_lakeside(base, C)
+fit_activity_drive(base, C)
 
 for k, m in base.items():
     if not BASE_ONLY and k.startswith('north-campus-'):
@@ -1578,6 +1591,10 @@ for k, m in base.items():
         if layer := walk_layer(k):
             props['layer'] = layer
         obj = m.object(k, GROUND, props)
+        if k == 'terrain':
+            from library_excavation import sink_ground
+
+            sink_ground(obj, buildings_by_id['relation/11564702']['architecture'])
         hide_native_navigation(obj)
         if k == 'roads':
             compact_source(obj)
@@ -1705,6 +1722,7 @@ def export(name, groups, *, lossless_walks=()):
         in {
             'east-gate.glb',
             'new-east-gate.glb',
+            'library.glb',
             'south-side-gate.glb',
             'south-gate.glb',
             'west-gate.glb',
@@ -1987,6 +2005,12 @@ for entry in (
         entry['geometryBytes'] = geometry_bytes(raw)
 (DATA / 'models.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
 bpy.data.collections.remove(EXPORT)
+# Apply native render details after GLB export so the browser never draws them twice.
+from campus_fitments import publish as publish_fitments
+from campus_look import sync as sync_campus_look
+
+sync_campus_look(bpy.context.scene)
+publish_fitments(bpy.context.scene)
 bpy.ops.wm.save_as_mainfile(
     filepath=str(ROOT / 'blender/gxu-campus.blend'), compress=True
 )

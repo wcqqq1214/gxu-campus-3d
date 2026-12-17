@@ -8,7 +8,15 @@ from mathutils import Vector
 from geometry import Mesh, tile_material
 from humanities_facades import finish
 from south_gate import inscription
-from teaching_footprints import SECOND, THIRD, THIRD_WEST_LEVELS, roof_layout
+from teaching_footprints import (
+    SECOND,
+    THIRD,
+    THIRD_WEST_LEVELS,
+    east_flights,
+    roof_layout,
+    tread_count,
+    west_flights,
+)
 from teaching_footprints import architectural_frame as architectural_frame
 
 IDS = {THIRD}  # Teaching 2 follows the landmark dispatcher.
@@ -78,7 +86,7 @@ def staircase(mesh, a, b, width, tile, metal, detail, rail_side, *, ground_entry
     nx, ny = -dy / span, dx / span
     ramp(mesh, a, b, width, 0.18, tile)
     if detail or ground_entry:
-        steps = max(2, round(abs(dz) / 0.17))
+        steps = tread_count(dz)
         for i in range(steps if detail else 1):
             t = (i + 0.5) / steps
             mesh.box(
@@ -121,9 +129,7 @@ def outside_stairs(mesh, ring, z, story, levels, tile, metal, detail):
     # and an open frame. The west gable has a single-storey straight approach.
     east, north = ring[4]
     south = ring[5][1]
-    center = (north + south) / 2
-    inner, outer = east + 2.2, east + 6.55
-    width = 2.12
+    center, inner, outer, width = east_flights(ring)
     # Full-width cross gallery behind the projecting switchback.
     extent = (north - south) / 2
     top = z + levels * story
@@ -233,18 +239,12 @@ def outside_stairs(mesh, ring, z, story, levels, tile, metal, detail):
         tile,
     )
     west, south_end = ring[10]
-    north_end = ring[11][1]
-    x = west - 1.08
-    start = north_end - 0.48
-    mid = (north_end + south_end) / 2 + 1
-    half = z + story / 2
-    # Shipped terrain is 0.39 m below the foundation at the toe centre.
-    # The path crosses only the outer part of the tread. Keep the half landing level.
-    toe = z - 0.39
+    lower, upper = west_flights(ring, z, story)
+    x, turn, half = lower[1]
+    mid = turn - 0.7
     staircase(
         mesh,
-        (x, start, toe),
-        (x, mid + 0.7, half),
+        *lower,
         1.95,
         tile,
         metal,
@@ -258,8 +258,7 @@ def outside_stairs(mesh, ring, z, story, levels, tile, metal, detail):
     mesh.box(west - 1.99, mid, half + 0.33, 0.13, 1.4, 0.69, tile)
     staircase(
         mesh,
-        (x, mid - 0.7, half),
-        (x, south_end + 1.50, z + story),
+        *upper,
         1.95,
         tile,
         metal,

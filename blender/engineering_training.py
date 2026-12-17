@@ -21,6 +21,11 @@ BUILDING_ID = 'way/759079685'
 # measured imagery means; ridge height and the block's rise are estimates.
 METAL_ROOF = ('trainingMetalRoof', rgb('#8e9199'), 0.55, 0.15)
 FLAT_ROOF = ('trainingFlatRoof', rgb('#62719c'), 0.8)
+# The base DEM samples the low south service yard. On the street side the
+# kerb is 1.53–1.73 m in scene coordinates. Set the shop floor 0.1 m below
+# its nearest approach, leaving the low rear entry and its foundation alone.
+# This is a site fit, not a surveyed storey-height measurement.
+NORTH_FLOOR = 1.42
 EAVE = 6.6
 # The pitched roof starts 4 cm above the generic flat roof it replaces, so no
 # part of a slope can touch or sink into that surface.
@@ -142,7 +147,8 @@ def training_block(z, C):
 def workshop_window(wall, a, b, ground, C, *, wide=False):
     low, high = (1.28, 3.30) if ground else (4.08, 6.05)
     wall.reveal(a, b, low, high, 0.21, C['white'])
-    glass = C['huicuiFrame'] if ground else C['libraryMullion']
+    # The two rows on the long elevation reflect the tree-lined court.
+    glass = C['glass'] if wide else C['huicuiFrame'] if ground else C['libraryMullion']
     wall.glazing(
         a, b, low, high, 0.21, C['metal'], glass, 6 if wide else 4, (high - 0.60,)
     )
@@ -281,11 +287,7 @@ def corner_workshop(walls, C, blue, base):
             east.mesh.extend(glyph)
 
 
-def curved_porch(m, walls, z, C, detail):
-    """Sweep the steel roof and open concrete beam around the same arc."""
-    bronze = finish(C, 'trainingBronze', rgb('#564941'), 0.55, 0.28)
-    concrete = finish(C, 'trainingGranite', rgb('#93918c'), 0.88)
-    light = finish(C, 'trainingOpal', rgb('#d9c7a5'), 0.39)
+def porch_arc(walls, t):
     # At either end the beams land on the blue fins. The centre bows out
     # from the three mapped chords. Place both piers on the beam centreline.
     p, q = (
@@ -294,14 +296,19 @@ def curved_porch(m, walls, z, C, detail):
     )
     control = (-270.86, -1041.31)
 
-    def arc(t):
-        return tuple(
-            (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c
-            for a, b, c in zip(p, control, q)
-        )
+    return tuple(
+        (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c
+        for a, b, c in zip(p, control, q)
+    )
 
+
+def curved_porch(m, walls, z, C, detail):
+    """Sweep the steel roof and open concrete beam around the same arc."""
+    bronze = finish(C, 'trainingBronze', rgb('#564941'), 0.55, 0.28)
+    concrete = finish(C, 'trainingGranite', rgb('#93918c'), 0.88)
+    light = finish(C, 'trainingOpal', rgb('#d9c7a5'), 0.39)
     n = 6 if detail else 3
-    outside = [arc(i / (3 * n)) for i in range(3 * n + 1)]
+    outside = [porch_arc(walls, i / (3 * n)) for i in range(3 * n + 1)]
     inside = []
     for wall, start, stop in (
         (walls[0], 0.70, walls[0].length),
@@ -365,6 +372,19 @@ def curved_porch(m, walls, z, C, detail):
 def add_training_front(b, result, z, C, detail):
     if abs(b['bounds'][0] + 268.77) > 1:
         raise ValueError('Training centre footprint changed; recheck references')
+    # The front is a complete two-storey elevation. Lift the shared roof
+    # edge to its eave, continuing the existing base quads down to the
+    # original bed. Keep the south platform and all unmeasured rear sills.
+    if abs(z - 0.07) > 0.06:
+        raise ValueError('Review north workshop deck and low service yard')
+    for name, i, j in result.parts:
+        if name not in {'01_主体轮廓', '02_屋顶轮廓'}:
+            continue
+        for k in range(i, j):
+            x, y, h = result.v[k]
+            if h >= z + EAVE - 0.001:
+                result.v[k] = (x, y, h + NORTH_FLOOR - z)
+    z = NORTH_FLOOR
     body, glazing = Mesh(), Mesh()
     blue = finish(C, 'trainingBlueTile', rgb('#899baa'), 0.69)
     base = finish(C, 'trainingBasalt', rgb('#494c50'), 0.91)

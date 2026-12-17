@@ -11,6 +11,14 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / 'lib/campus/map-roofs.json'
 
+# These featured sites have separate wings in Blender's building form.
+# The runtime catalogue omits those forms, keeping just a single overall height.
+STEPPED_STOPS = {
+    'way/759337794',  # Cuiyuan Dining Hall
+    'relation/12875606',  # Civil Engineering and Architecture
+    'relation/20369638',  # Agriculture, Forestry and Animal Science
+}
+
 
 def roof_faces(target):
     sys.path.insert(0, str(ROOT / 'blender'))
@@ -74,7 +82,22 @@ def export():
     buildings = json.loads((ROOT / 'public/data/buildings.json').read_text())
     result = {}
     for b in buildings:
-        if b['id'] not in records:
+        if b['id'] in STEPPED_STOPS:
+            # Preserve internal courtyards as holes. Build the same height
+            # bands as the model, without shipping the full facade catalogue.
+            groups = defaultdict(list)
+            for part in b['form']['parts']:
+                for rings in part['polygons']:
+                    groups[part['height']].append(Polygon(rings[0], rings[1:]))
+            roofs = {
+                h: union_all(parts, grid_size=0.001) for h, parts in groups.items()
+            }
+        elif b['id'] in records:
+            roofs = {
+                float(h): union_all([Polygon(f) for f in faces], grid_size=0.001)
+                for h, faces in records[b['id']].items()
+            }
+        else:
             continue
         # Library body sections are already available to both web entry points.
         shell = None
@@ -90,10 +113,6 @@ def export():
                 ]
             )
         tiers = []
-        roofs = {
-            float(h): union_all([Polygon(f) for f in faces], grid_size=0.001)
-            for h, faces in records[b['id']].items()
-        }
         for h, roof in roofs.items():
             if shell is not None:
                 roof = roof.difference(shell, grid_size=0.001)

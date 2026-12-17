@@ -11,6 +11,19 @@ const landmarks = JSON.parse(
   await readFile(new URL('../public/data/landmarks.json', import.meta.url)),
 );
 const ids = landmarks.map((l) => l.id);
+test('取景短链接支持改光、保留调整后的机位、排除未知镜头和地点冲突', () => {
+  assert.equal(decodeShare('#shot=missing', ids), null);
+  assert.equal(decodeShare('#shot=lamps&light=morning', ids).preset, 'morning');
+  const moved = decodeShare(
+    '#shot=south&camera=15,11,40,17,8,24&span=4.4',
+    ids,
+  );
+  assert.deepEqual(moved.position, [15, 11, 40]);
+  assert.equal(moved.viewpoint, 'south');
+  assert.deepEqual(decodeShare('#place=library&shot=lamps', ids), {
+    selected: 'library',
+  });
+});
 test('分享保留地标、相机与光照，输入异常不会生成无效镜头', () => {
   const snapshot = {
     selected: 'library',

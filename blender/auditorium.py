@@ -4,12 +4,9 @@ Dimensions are a proportional reconstruction inside the mapped OSM outline, not 
 survey. Local axes are +X east and +Y north; the portico faces south, as mapped.
 """
 
-import json
 import math
-import sys
-from functools import lru_cache
-from pathlib import Path
 
+from auditorium_portico import RISE, STEPS, TOE, WALL, Portico
 from building_finishes import rgb
 from geometry import Mesh, material
 
@@ -20,6 +17,9 @@ FINISHES = [
     ('auditoriumRoof', '#c9cbc5', 0.6, 0.2),
     ('auditoriumFlat', '#5c6061', 0.85, 0),
     ('auditoriumFrame', '#5f2c26', 0.6, 0),
+    ('auditoriumIvory', '#eeeae3', 0.86, 0),
+    ('auditoriumAshlar', '#dedbd2', 0.83, 0),
+    ('auditoriumBrass', '#bd9561', 0.42, 0.35),
 ]
 
 # Heights above the local datum, in metres.
@@ -33,17 +33,7 @@ APEX = 16.6
 WINDOWS = ((2.7, 4.2), (5.65, 7.55), (8.85, 10.75))
 BAY = 2.86
 COPING = BLOCK_TOP + 0.03
-STEP_RUN = 4.2
 FOOT = 0.5
-
-
-@lru_cache(maxsize=1)
-def front_ground():
-    root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(root / 'scripts'))
-    from terrain_elevation import make_elevation
-
-    return make_elevation(json.loads((root / 'public/data/terrain.json').read_text()))
 
 
 def auditorium(l, b, z, C, detail=True):
@@ -56,17 +46,14 @@ def auditorium(l, b, z, C, detail=True):
     axis = cx + 0.3
     # Offsets from the mapped outline: portico front, wing front, hall ends, rear.
     south, north = ymin - cy, ymax - cy
-    front, hall_s, hall_n = south + 2.06, south + 10.9, north - 16.6
+    front, hall_s, hall_n = south + WALL, south + 10.9, north - 16.6
     outer, hall, portico = 15.0, 12.5, 7.85
-    # The mapped datum is flattened under the footprint only. The ground at the
-    # foot of the steps is higher and rises to the east, so the podium sits on
-    # the highest ground along that edge and no tread is buried. Podium and
-    # lowest step carry on below the datum to close the gap where it is lower.
-    ground = front_ground()
-    step_front = cy + south - 0.3 - STEP_RUN
-    lift = max(ground(axis + u, step_front) for u in range(-16, 17, 2)) - z
-    z += lift
-    foot = -lift - FOOT
+    # Use the finished stone level at the top of the sloping plaza.
+    # Keep the podium skirt down to the original mapped foundation.
+    entry = Portico(m, axis, ymin, C, detail)
+    threshold = TOE + STEPS * RISE
+    foot = z - FOOT - threshold + PODIUM
+    z = threshold - PODIUM
     granite, stone, base = (
         C['auditoriumGranite'],
         C['auditoriumStone'],
@@ -121,89 +108,22 @@ def auditorium(l, b, z, C, detail=True):
         mid = (h0 + h1) / 2
         panel(face, plane, t, mid - 0.035, mid + 0.035, width - 0.2, frame, 0.09)
         if sill:
-            panel(face, plane, t, h0 - 0.14, h0, width + 0.3, white, 0.12)
-
-    def disc(u, v, h, r, mat, n=14):
-        m.face(
-            [
-                (
-                    axis + u + r * math.cos(math.tau * k / n),
-                    cy + v,
-                    z + h + r * math.sin(math.tau * k / n),
-                )
-                for k in range(n)
-            ],
-            mat,
-        )
-
-    def column(u, v):
-        x, y = axis + u, cy + v
-        shaft_top = COLUMN_TOP - 1.25
-        if not detail:
-            m.cylinder(
-                x,
-                y,
-                z + (PODIUM + shaft_top) / 2,
-                0.56,
-                shaft_top - PODIUM,
-                stone,
-                8,
-                topr=0.43,
+            panel(
+                face,
+                plane,
+                t,
+                h0 - 0.14,
+                h0,
+                width + 0.3,
+                entry.bright if face == 's' else white,
+                0.12,
             )
-            m.cylinder(x, y, z + COLUMN_TOP - 0.625, 0.43, 1.25, stone, 8, topr=0.66)
-            return
-        block(u - 0.72, u + 0.72, v - 0.72, v + 0.72, PODIUM, PODIUM + 0.28, white)
-        m.cylinder(x, y, z + PODIUM + 0.38, 0.68, 0.2, white, 16)
-        m.cylinder(x, y, z + PODIUM + 0.54, 0.58, 0.12, white, 16)
-        m.cylinder(x, y, z + PODIUM + 0.65, 0.62, 0.1, white, 16)
-        # Twenty flutes give the shaft its vertical shadow lines in close views.
-        rings = []
-        for h, r in ((PODIUM + 0.7, 0.5), (shaft_top, 0.43)):
-            rings.append(
-                [
-                    (
-                        x
-                        + (r if k % 2 == 0 else r - 0.045)
-                        * math.cos(math.tau * k / 40),
-                        y
-                        + (r if k % 2 == 0 else r - 0.045)
-                        * math.sin(math.tau * k / 40),
-                        z + h,
-                    )
-                    for k in range(40)
-                ]
-            )
-        for k in range(40):
-            j = (k + 1) % 40
-            m.face([rings[0][k], rings[0][j], rings[1][j], rings[1][k]], stone)
-        m.cylinder(x, y, z + COLUMN_TOP - 0.775, 0.43, 0.95, stone, 16, topr=0.66)
-        block(
-            u - 0.68,
-            u + 0.68,
-            v - 0.68,
-            v + 0.68,
-            COLUMN_TOP - 0.3,
-            COLUMN_TOP,
-            stone,
-            True,
-        )
 
     # Podium, with the terrace that carries the portico and the full-width steps.
     block(-outer, outer, front, hall_s, foot, PODIUM, base)
     block(-hall, hall, hall_s, hall_n, foot, PODIUM, base)
     block(-outer, outer, hall_n, north, foot, PODIUM, base)
-    block(-16.3, 16.3, south - 0.3, front, foot, PODIUM, base)
-    count = 14 if detail else 3
-    for i in range(count):
-        block(
-            -16.3,
-            16.3,
-            south - 0.3 - STEP_RUN * (count - i) / count,
-            south - 0.3,
-            foot if i == 0 else PODIUM * i / count,
-            PODIUM * (i + 1) / count,
-            base,
-        )
+    entry.flight(foot - PODIUM)
 
     # Masses: corner wings, lobby behind the portico, auditorium hall, north block.
     for side in (-1, 1):
@@ -232,7 +152,8 @@ def auditorium(l, b, z, C, detail=True):
         )
     # The hall walls and gables stop on the roof plane, so no slit opens under the eaves.
     wall_top = EAVE - 0.15 + (RIDGE - EAVE + 0.15) * 0.5 / (hall + 0.5)
-    block(-portico, portico, front, hall_s, PODIUM, EAVE, granite)
+    # The door/wall returns close against this plane, behind the glass.
+    block(-portico, portico, front + 0.23, hall_s, PODIUM, EAVE, granite)
     block(-hall, hall, hall_s, hall_n, PODIUM, wall_top, granite)
     block(-outer, outer, hall_n, north, PODIUM, BLOCK_TOP, granite)
 
@@ -287,8 +208,6 @@ def auditorium(l, b, z, C, detail=True):
     )
 
     # Portico: six giant-order columns, entablature, pediment and gable roof.
-    for i in range(6):
-        column((i - 2.5) * BAY, south + 1.0)
     block(-7.45, 7.45, south + 0.3, front, COLUMN_TOP, EAVE - 0.6, stone)
     block(-portico, portico, south - 0.2, front, EAVE - 0.6, EAVE, stone, True)
     quad(
@@ -297,7 +216,7 @@ def auditorium(l, b, z, C, detail=True):
             (portico, south + 0.25, EAVE),
             (0, south + 0.25, APEX - 0.5),
         ],
-        white,
+        C['auditoriumAshlar'],
     )
     for side in (-1, 1):
         prism(
@@ -335,16 +254,12 @@ def auditorium(l, b, z, C, detail=True):
         for u in (9.1, 10.9, 12.8):
             for h0, h1 in WINDOWS:
                 window('s', front, side * u, h0, h1, 1.0, sill=True)
-    for i in range(5):
-        u = (i - 2) * BAY
-        panel('s', front, u, PODIUM, 4.4, 1.6, frame, 0.08)
-        window('s', front, u, 5.65, 7.55, 1.45)
-        window('s', front, u, 8.85, 10.75, 1.45)
-        if detail:
-            panel('s', front, u, PODIUM, 4.6, 2.0, white, 0.04)
-            panel('s', front, u, 3.85, 4.3, 1.4, glass, 0.1)
-            panel('s', front, u, 7.85, 8.1, 1.4, white, 0.08)
-            disc(u, front - 0.06, 4.9, 0.3, white)
+    entry.facade(BAY, portico)
+    entry.columns(BAY)
+    if detail:
+        from auditorium_relief import ornaments
+
+        ornaments(entry, BAY)
 
     # Hall flanks: eight pilaster bays with tall upper windows; east side entrance.
     bay = (hall_n - hall_s) / 8
@@ -386,7 +301,15 @@ def auditorium(l, b, z, C, detail=True):
             for h0, h1 in WINDOWS:
                 window('n', north, u, h0, h1, 1.0, sill=True)
         for h in COURSES:
-            block(-outer, outer, front - 0.08, front + 0.02, h - 0.12, h + 0.12, white)
+            block(
+                -outer,
+                outer,
+                front - 0.08,
+                front + 0.02,
+                h - 0.12,
+                h + 0.12,
+                entry.bright,
+            )
             block(-outer, outer, north - 0.02, north + 0.08, h - 0.12, h + 0.12, white)
             for side in (-1, 1):
                 block(
@@ -460,28 +383,4 @@ def auditorium(l, b, z, C, detail=True):
         )
         for u in (-10.72, -5.36, 0, 5.36, 10.72):
             panel('n', north, u, PODIUM, BLOCK_TOP - 0.5, 0.6, granite, 0.12)
-        # Dentils under the portico cornice and the pediment relief.
-        for i in range(40):
-            u = -7.3 + i * 14.6 / 39
-            block(
-                u - 0.1,
-                u + 0.1,
-                south + 0.12,
-                south + 0.3,
-                EAVE - 0.8,
-                EAVE - 0.6,
-                stone,
-                True,
-            )
-        disc(0, south + 0.2, EAVE + 1.05, 0.7, stone, 18)
-        for side in (-1, 1):
-            block(
-                side * 1.1,
-                side * 4.6,
-                south + 0.17,
-                south + 0.25,
-                EAVE + 0.5,
-                EAVE + 0.85,
-                stone,
-            )
     return m

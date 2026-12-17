@@ -1,12 +1,7 @@
 import * as THREE from 'three';
-import {
-  placeName,
-  translate,
-  type Locale,
-  type MessageKey,
-} from './i18n';
-import { landmarkLabelAnchor } from './labels';
-import type { Landmark, Preset, ViewportFrame } from './types';
+import { placeName, translate, type Locale, type MessageKey } from './i18n';
+import { type labelOcclusion, landmarkLabelAnchor } from './labels';
+import type { Building, Landmark, Preset, ViewportFrame } from './types';
 
 /**
  * Landmark labels in a DOM layer over the canvas. Each frame they are
@@ -15,13 +10,15 @@ import type { Landmark, Preset, ViewportFrame } from './types';
  */
 export function createSceneLabels({
   host,
+  blocked,
   landmarks,
   invalidate,
   onHover,
   onChoose,
 }: {
   host: HTMLElement;
-  landmarks: Landmark[];
+  blocked: ReturnType<typeof labelOcclusion>;
+  landmarks: (Landmark | Building)[];
   /** Requests a redraw after label sizes or anchors change. */
   invalidate: () => void;
   onHover: (id: string | null) => void;
@@ -36,6 +33,7 @@ export function createSceneLabels({
   const nodes = landmarks.map((l) => {
     const el = document.createElement('button');
     el.className = 'map-label';
+    el.style.display = 'none'; // The first layout positions labels after the base and trees are ready.
     el.dataset.placeId = l.id;
     el.onpointerenter = () => onHover(l.id);
     el.onpointerleave = () => onHover(null);
@@ -60,6 +58,10 @@ export function createSceneLabels({
       height: 0,
       point: landmarkLabelAnchor(l),
       bounds: [0, 0, 0, 0],
+      wasHidden: true,
+      wasActive: false,
+      lastX: NaN,
+      lastY: NaN,
     };
   });
   const order = [...nodes];
@@ -145,13 +147,15 @@ export function createSceneLabels({
       {
         hovered,
         selected,
+        buildingsVisible,
         frame,
         hidden: layerHidden,
       }: {
         hovered: string | null;
         selected: string | null;
+        buildingsVisible: boolean;
         frame: ViewportFrame;
-        hidden: (landmark: Landmark) => boolean;
+        hidden: (landmark: Landmark | Building) => boolean;
       },
     ) {
       if (orderedHover !== hovered || orderedSelection !== selected) {
@@ -167,40 +171,91 @@ export function createSceneLabels({
         );
       }
       occupied.length = 0;
-      for (const { l, el, point, width, height, bounds } of order) {
-        const p = projection.copy(point).project(camera);
-        const dist = camera.position.distanceTo(point);
-        const x = ((p.x + 1) * viewport.width) / 2,
-          y = ((-p.y + 1) * viewport.height) / 2;
-        bounds[0] = x - width / 2;
-        bounds[1] = y - height;
-        bounds[2] = x + width / 2;
-        bounds[3] = y;
-        const overlap = occupied.some(
-          (r) =>
-            bounds[0] < r[2] + 6 &&
-            bounds[2] > r[0] - 6 &&
-            bounds[1] < r[3] + 6 &&
-            bounds[3] > r[1] - 6,
-        );
-        const obscured =
-          bounds[0] < frame.left ||
-          bounds[2] > frame.left + frame.width ||
-          bounds[1] < frame.top ||
-          bounds[3] > frame.top + frame.height;
-        const hidden =
-          layerHidden(l) ||
-          p.z < 0 ||
-          p.z > 1 ||
-          Math.abs(p.x) > 1 ||
-          Math.abs(p.y) > 1 ||
-          (selected && dist > 650) ||
-          overlap ||
-          obscured;
-        el.style.display = hidden ? 'none' : '';
-        if (!hidden) occupied.push(bounds);
-        el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
-        el.classList.toggle('active', selected === l.id);
+      for (const node of order) {
+        const { l, el, point, width, height, bounds } = node;
+        let hidden = layerHidden(l);
+        let x = 0,
+          y = 0;
+        if (!hidden) {
+          const dist = camera.position.distanceTo(point);
+          if (
+            (selected && selected !== l.id && dist > 650) ||
+            ('polygons' in l &&
+              dist > 850 &&
+              hovered !== l.id &&
+              selected !== l.id)
+          ) {
+            hidden = true;
+          } else {
+            const p = projection.copy(point).project(camera);
+            if (
+              p.z < 0 ||
+              p.z > 1 ||
+              Math.abs(p.x) > 1 ||
+              Math.abs(p.y) > 1
+            ) {
+              hidden = true;
+            } else {
+              x = ((p.x + 1) * viewport.width) / 2;
+              y = ((-p.y + 1) * viewport.height) / 2;
+              bounds[0] = x - width / 2;
+              bounds[1] = y - height;
+              bounds[2] = x + width / 2;
+              bounds[3] = y;
+              if (
+                bounds[0] < frame.left ||
+                bounds[2] > frame.left + frame.width ||
+                bounds[1] < frame.top ||
+                bounds[3] > frame.top + frame.height
+              ) {
+                hidden = true;
+              } else {
+                const b0 = bounds[0],
+                  b1 = bounds[1],
+                  b2 = bounds[2],
+                  b3 = bounds[3];
+                let overlap = false;
+                for (let i = 0; i < occupied.length; i++) {
+                  const r = occupied[i];
+                  if (
+                    b0 < r[2] + 6 &&
+                    b2 > r[0] - 6 &&
+                    b1 < r[3] + 6 &&
+                    b3 > r[1] - 6
+                  ) {
+                    overlap = true;
+                    break;
+                  }
+                }
+                hidden =
+                  overlap ||
+                  (buildingsVisible &&
+                    selected !== l.id &&
+                    blocked(camera.position, point, l));
+              }
+            }
+          }
+        }
+        if (node.wasHidden !== hidden) {
+          el.style.display = hidden ? 'none' : '';
+          node.wasHidden = hidden;
+        }
+        if (!hidden) {
+          occupied.push(bounds);
+          if (node.lastX !== x || node.lastY !== y) {
+            el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+            node.lastX = x;
+            node.lastY = y;
+          }
+          const active = selected === l.id;
+          if (node.wasActive !== active) {
+            el.classList.toggle('active', active);
+            node.wasActive = active;
+          }
+        } else if (node.wasActive) {
+          el.classList.remove('active');
+          node.wasActive = false;
+        }
       }
     },
     dispose() {

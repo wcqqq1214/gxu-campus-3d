@@ -12,7 +12,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
+import { AVERAGE, MeshBVH } from 'three-mesh-bvh';
 
 interface StaticMeshEntry {
   mesh: Mesh;
@@ -102,7 +102,11 @@ function canUseBVH(mesh: Mesh): mesh is Mesh<BufferGeometry, Material> {
 function getBVH(geometry: BufferGeometry) {
   let bvh = bvhCache.get(geometry);
   if (!bvh) {
-    bvh = new MeshBVH(geometry, { indirect: true });
+    bvh = new MeshBVH(geometry, {
+      indirect: true,
+      strategy: AVERAGE,
+      targetLeafSize: 24,
+    });
     bvhCache.set(geometry, bvh);
   }
   return bvh;

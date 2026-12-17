@@ -91,6 +91,20 @@ def stairs(m, finish, x, front, width, tread, count, grade, landing, bottom):
     return rise
 
 
+# The rise of each planted cheek is independent of the paving crossfall.
+def cheek_top(y):
+    return -0.045 + (y + 11.22) * 1.525 / 3.2
+
+
+WEST_RAMP = (
+    (-31, -7.8, -0.17),
+    (-17.6, -7.8, 1.36),
+    (-17.6, -4.7, 1.36),
+    (-31, -4.7, -0.05),
+    (-31, -6, -0.055),
+)
+
+
 def porch(m, C, detail):
     # Full-width stair run between two cheeks. The west ramp rises
     # parallel to the main wall and joins the same landing.
@@ -99,15 +113,11 @@ def porch(m, C, detail):
     m.box(0, -4.0, 0.48, 35.2, 8.04, 1.76, C['stone'])
     stairs(m, C['stoneCool'], 0, -11.22, 32, 0.32, 10, -0.29, 1.36, bottom)
     for sign in (-1, 1):
+        start = len(m.v)
         m.box(sign * 16.8, -9.62, 0.54, 1.6, 3.2, 1.88, C['gateJoint'])
+        m.v[start:] = [(x, y, cheek_top(y) if z > 0 else z) for x, y, z in m.v[start:]]
     # Follow the crossfall at the toe, then level out at the landing.
-    ramp = [
-        (-31, -7.8, -0.17),
-        (-17.6, -7.8, 1.36),
-        (-17.6, -4.7, 1.36),
-        (-31, -4.7, -0.05),
-        (-31, -6, -0.055),
-    ]
+    ramp = WEST_RAMP
     for i in (0, 1, 2):
         m.face([ramp[4], ramp[i], ramp[i + 1]], C['stoneCool'])
     for i in (-1, 0, 2, 3):

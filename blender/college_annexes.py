@@ -268,69 +268,9 @@ def inorganic_lab(b, z, C, detail):
 
 
 def energy_center(b, z, C, detail):
-    """Campus map locates the centre between the language building and mechanical.
-    Use the older street views for the two/three-storey height break only."""
-    m = Mesh()
-    f = Mesh()
-    # West gallery block and lower eastern red-tile wing overlap at the party wall.
-    m.box(-262.93, -974.65, z + 5.05, 39.1, 13.51, 10.90, C['tenWall'])
-    m.box(-224.49, -974.65, z + 3.43, 37.8, 13.51, 7.66, C['pink'])
-    m.box(-199.81, -976.63, z + 3.43, 12.86, 9.67, 7.66, C['pink'])
-    m.box(-262.93, -974.65, z + 10.60, 39.9, 14.25, 0.28, C['gateTrim'])
-    for x, y, w, d in (
-        (-224.47, -974.64, 38.3, 14.2),
-        (-199.81, -976.64, 13.48, 10.42),
-    ):
-        m.roof(x, y, z + 7.26, w, d, 1.75, C['red'])
-    for k in range(3):
-        h = z + 1.76 + 3.47 * k
-        m.box(-262.93, -967.01, h - 1.72, 38.8, 2.08, 0.19, C['gateStone'])
-        for j in range(7):
-            x = -279.8 + 5.64 * j
-            m.box(x, -966.35, h, 0.56, 0.64, 3.46, C['red'])
-            pane(f, x + 1.95, -967.89, h, 2.6, 1.67, (0, 1), C, detail)
-            if k:
-                m.box(x + 2.80, -966.36, h - 0.78, 5.5, 0.15, 0.15, C['white'])
-                for n in range(9):
-                    m.cylinder(
-                        x + 0.58 + n * 0.56, -966.36, h - 1.17, 0.10, 0.7, C['white'], 6
-                    )
-        for j in range(10):
-            pane(f, -280.4 + j * 3.84, -981.48, h, 1.80, 1.6, (0, -1), C, detail)
-    for j in range(9):
-        for k in range(2):
-            pane(
-                f,
-                -241.27 + j * 4.08,
-                -967.92,
-                z + 1.68 + k * 3.55,
-                1.6,
-                1.68,
-                (0, 1),
-                C,
-                detail,
-            )
-    for k in range(2):
-        for j in range(12):
-            pane(
-                f,
-                -241.1 + j * 4.02,
-                -981.48,
-                z + 1.68 + k * 3.55,
-                1.65,
-                1.68,
-                (0, -1),
-                C,
-                False,
-            )
-        for y in (-971.6, -975.35, -979.0):
-            pane(f, -282.49, y, z + 1.68 + k * 3.55, 1.62, 1.68, (-1, 0), C, False)
-    for px in (-202.9, -198.0):
-        pane(f, px, -971.78, z + 5.25, 1.28, 1.67, (0, 1), C, detail)
-    f.box(-199.9, -971.69, z + 1.52, 1.62, 0.16, 2.93, C['wood'])
-    m.box(-199.9, -971.22, z + 3.17, 2.81, 1.24, 0.20, C['libraryStone'])
-    m.add_part('红楼外廊与东翼', f)
-    return m
+    from junwu_academy import build
+
+    return build(b, z, C, detail)
 
 
 FOOD_ANNEX = 'way/759080587'

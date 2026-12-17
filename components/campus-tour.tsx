@@ -12,7 +12,7 @@ export function CampusTour({
   collapsed,
 }: {
   tour: Tour;
-  landmarks: Landmark[];
+  landmarks: Pick<Landmark, 'id' | 'name'>[];
   ready: boolean;
   collapsed: boolean;
 }) {

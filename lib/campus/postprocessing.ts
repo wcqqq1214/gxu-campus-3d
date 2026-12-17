@@ -52,11 +52,13 @@ export function createPostprocessing(
   ao.normalRenderTarget.setSize = () => {};
   ao.normalRenderTarget.dispose();
   Object.assign(ao.params, {
-    saoIntensity: 0.018,
-    saoBias: 0.6,
-    saoScale: camera.far / 3,
-    saoKernelRadius: 18,
-    saoMinResolution: 0.000003,
+    // Keep contact shading within the depth of a column bay. Wall recesses,
+    // treads and the junction under a tree grate need different visible depths.
+    saoIntensity: 0.245,
+    saoBias: 0.23,
+    saoScale: camera.far / 2.4,
+    saoKernelRadius: 19,
+    saoMinResolution: 0.0000014,
     saoBlurRadius: 4,
     saoBlurStdDev: 2,
     saoBlurDepthCutoff: 0.00008,

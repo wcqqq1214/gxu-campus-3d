@@ -7,6 +7,30 @@ THIRD = 'way/759132933'
 THIRD_WEST_LEVELS = 6
 
 
+def east_flights(ring):
+    """Centre line, inner and outer stringer ends and single flight width."""
+    east, north = ring[4]
+    return (north + ring[5][1]) / 2, east + 2.2, east + 6.55, 2.12
+
+
+def west_flights(ring, z, story):
+    """From the low verge to the half landing, then to the gable door."""
+    west, south = ring[10]
+    north = ring[11][1]
+    mid = (north + south) / 2 + 1
+    x = west - 1.08
+    half = z + story / 2
+    # The shipped ground is 0.39 m below the foundation at the toe centre.
+    return (
+        ((x, north - 0.48, z - 0.39), (x, mid + 0.7, half)),
+        ((x, mid - 0.7, half), (x, south + 1.50, z + story)),
+    )
+
+
+def tread_count(rise):
+    return max(2, round(abs(rise) / 0.17))
+
+
 def architectural_frame(building):
     outline = building['polygons'][0][0]
     ring = outline[:-1] if outline[0] == outline[-1] else outline[:]

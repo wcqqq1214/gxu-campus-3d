@@ -41,6 +41,7 @@ class Mesh:
         self.f = []
         self.m = []
         self.parts = []
+        self.shrub_guides = []
         self.ground_uv_bounds = []
         self.xy_uv_materials = set()
         self.face_uvs = {}
@@ -195,6 +196,7 @@ class Mesh:
             {len(self.f) + i: uvs for i, uvs in other.face_uvs.items()}
         )
         offset = len(self.v)
+        self.shrub_guides.extend((i + offset, *dims) for i, *dims in other.shrub_guides)
         self.v += other.v
         self.f += [tuple(i + offset for i in f) for f in other.f]
         self.m += other.m

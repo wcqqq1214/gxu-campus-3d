@@ -37,12 +37,11 @@ def collect(asset, layers, *, require_feature_id=False):
             or not obj.data.polygons
         ):
             continue
-        if require_feature_id and not obj.get('featureId'):
+        identifier = obj.get('featureId') or obj.get('GXU_Fitment')
+        if require_feature_id and not identifier:
             continue
         key = (
-            f'{obj.get("featureId")}/{obj.name}'
-            if require_feature_id
-            else f'{asset}/{obj.name}'
+            f'{identifier}/{obj.name}' if require_feature_id else f'{asset}/{obj.name}'
         )
         meshes.append((key, snapshot(obj)))
     return meshes
@@ -53,6 +52,12 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scope', choices=tuple(SCOPES), default='all')
     parser.add_argument('--report-prefix', default='tree-clearance')
+    parser.add_argument(
+        '--source',
+        type=Path,
+        default=ROOT / 'blender/gxu-campus.blend',
+        help='Validate an unpublished source candidate before installing it',
+    )
     args = parser.parse_args(argv)
     if not args.report_prefix or any(
         c not in 'abcdefghijklmnopqrstuvwxyz0123456789-' for c in args.report_prefix
@@ -67,12 +72,12 @@ def main():
     rows = json.loads((ROOT / 'public/data/vegetation.json').read_text())
     manifest = json.loads((ROOT / 'public/data/models.json').read_text())
     fingerprints = {
-        'source': sha(ROOT / 'blender/gxu-campus.blend'),
+        'source': sha(args.source),
         'trees': sha(ROOT / 'public/data/vegetation.json'),
         'manifest': sha(ROOT / 'public/data/models.json'),
     }
 
-    bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'blender/gxu-campus.blend'))
+    bpy.ops.wm.open_mainfile(filepath=str(args.source.resolve()))
     source_meshes = collect(
         'source', layers, require_feature_id=args.scope == 'buildings'
     )
@@ -105,6 +110,8 @@ def main():
         bpy.ops.wm.read_factory_settings(use_empty=True)
 
     assets = [manifest['base']] + manifest['zones'] + manifest['landmarks']
+    if manifest.get('fitments'):
+        assets.append(manifest['fitments'])
     if args.scope != 'buildings':
         assets += manifest['infrastructure'] + manifest['sports']
     shipping_meshes = []

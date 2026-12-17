@@ -177,10 +177,11 @@ async function check(name, script, env, server) {
     BROWSER_REPORT_DIR: path.join(output, name),
   });
   let timer;
+  const minutes = process.env.SWIFTSHADER === '1' ? 18 : 10;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`${name} 检查超过 10 分钟`)),
-      600000,
+      () => reject(new Error(`${name} 检查超过 ${minutes} 分钟`)),
+      minutes * 60_000,
     );
   });
   try {

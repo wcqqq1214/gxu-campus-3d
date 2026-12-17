@@ -112,12 +112,7 @@ export function bindMapNavigation(
   }
 
   // 一步未走完时再次按下，剩余量与新一步累加并重启缓动；减少动态效果时直接到位。
-  function press(
-    hold: Hold,
-    direction: number,
-    time: number,
-    amount: number,
-  ) {
+  function press(hold: Hold, direction: number, time: number, amount: number) {
     hold.dir = direction;
     hold.last = time - 1000 / 60;
     const pending = hold.step ? hold.step.total * (1 - hold.step.done) : 0;
@@ -203,11 +198,12 @@ export function bindMapNavigation(
       ahead += z;
     }
     if ((!right && !ahead) || !dt) return;
-    stopDragInertia();
     subject = false;
     liftAboveGround(position, terrain, target);
     keyboardPan(position, target, right, ahead, dt, terrain);
-    if (dragging) recordDragPose();
+    // OrbitControls still applies the drag after pointerup. Rebase its
+    // terrain check so this translation is not counted as a second pan.
+    if (panOrigin) recordDragPose();
   }
 
   canvas.addEventListener(
@@ -221,7 +217,15 @@ export function bindMapNavigation(
         interact();
         const now = performance.now();
         if (keys.size) moveKeys(now);
-        else lastKeyTime = now - 1000 / 60;
+        else {
+          // Clear stale motion once when switching from an earlier gesture.
+          // A held key must never consume a live drag's pending rotation.
+          if (!dragging) stopDragInertia();
+          // The cursor may pass over a moving label before the drag starts.
+          // Let the map receive pointerdown until the last direction is up.
+          canvas.dataset.panning = '';
+          lastKeyTime = now - 1000 / 60;
+        }
         keys.add(key);
         moveKeys(now);
       } else if (['+', '=', '-', 'home'].includes(key)) {
@@ -244,12 +248,14 @@ export function bindMapNavigation(
       if (keys.has(key)) {
         moveKeys(performance.now());
         keys.delete(key);
+        if (!keys.size) delete canvas.dataset.panning;
       } else if (key === 'q' || key === 'e') yawHold.dir = 0;
       else if (key === '+' || key === '=' || key === '-') zoomRelease();
     },
     { signal },
   );
   const releaseInputs = () => {
+    if (keys.size) delete canvas.dataset.panning;
     keys.clear();
     zoomHold.dir = 0;
     yawHold.dir = 0;

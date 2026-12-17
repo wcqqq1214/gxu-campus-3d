@@ -106,10 +106,10 @@ test('优先排列保留旧数据顺序和实例属性，不修改输入', () =>
   ];
   const before = structuredClone(rows);
   assert.equal(orderTreeGroup(rows, new Set()).rows, rows);
-  assert.deepEqual(
-    orderTreeGroup(rows, new Set(['20,20', '999,999'])),
-    { rows: [rows[2], rows[0], rows[1]], priorityCount: 1 },
-  );
+  assert.deepEqual(orderTreeGroup(rows, new Set(['20,20', '999,999'])), {
+    rows: [rows[2], rows[0], rows[1]],
+    priorityCount: 1,
+  });
   assert.deepEqual(rows, before);
 });
 
@@ -124,21 +124,34 @@ test('树冠缩放与色调固定于坐标且不超过约定范围', () => {
   assert.notDeepEqual(treeAppearance(1, 2), treeAppearance(2, 1));
 });
 
-test('西宿舍局部冠幅调整只作用于表中阔叶树', () => {
+test('西宿舍和体育馆只改变指定阔叶树的冠幅', () => {
   const widths = JSON.parse(
-    readFileSync(new URL('../data/west-dorm-crown-widths.json', import.meta.url)),
+    readFileSync(
+      new URL('../data/west-dorm-crown-widths.json', import.meta.url),
+    ),
   );
-  const factors = new Map(widths.map(([x, y, width]) => [`${x},${y}`, width]));
-  assert.equal(factors.size, widths.length);
+  const front = JSON.parse(
+    readFileSync(new URL('../data/stadium-crown-widths.json', import.meta.url)),
+  );
+  const plan = JSON.parse(
+    readFileSync(new URL('../public/data/streetscape.json', import.meta.url)),
+  );
+  assert.equal(front.length, 3);
+  assert(front.every(([, , factor]) => factor > 1 && factor < 1.6));
+  assert(widths.every(([, , factor]) => factor > 0 && factor < 1));
+  const adjustedRows = [...widths, ...front];
+  const factors = new Map(
+    adjustedRows.map(([x, y, width]) => [`${x},${y}`, width]),
+  );
+  assert.equal(factors.size, adjustedRows.length);
   let adjusted = 0;
-  for (const [x, y, , type] of trees) {
+  for (const [x, y, , type] of [...trees, ...plan.frontage]) {
     const factor = treeCrownWidthFactor(x, y);
     assert.equal(factor, factors.get(`${x},${y}`) ?? 1);
     if (factor !== 1) {
-      assert.ok(factor > 0 && factor < 1);
       assert.equal(type, 0);
       adjusted += 1;
     }
   }
-  assert.equal(adjusted, widths.length);
+  assert.equal(adjusted, adjustedRows.length);
 });

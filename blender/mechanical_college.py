@@ -23,6 +23,128 @@ EAST_ROOF = ('mechEastRoof', rgb('#393b47'), 0.8)
 SIGN_BLUE = ('mechSignBlue', (0.016, 0.030, 0.070), 0.5)
 
 
+WEST = -281.52
+GALLERY_END = -276.27
+WEST_DOOR = (-1016.548, -1013.452)
+SOUTH = -1027.48
+SIGN_Y = -1027.728
+SOUTH_DOOR = -268.35
+STEP_FOOT = -1029.105
+DOOR_FLOOR = 0.667
+REVEAL = 3.636
+WEST_WINDOWS = (
+    -1023.63,
+    -1021.24,
+    -1019.412,
+    -1017.64,
+    -1012.39,
+    -1010.63,
+    -1008.58,
+    -1006.466,
+)
+SOUTH_WINDOWS = (-279.1, -276.5, -274.84, -261.8, -259.1, -256.4, -253.7, -251.0)
+
+
+def west_block(body, z, east, south, north, height, wall, white, dark, stone):
+    """Leave the recess open through the wall, including at campus scale."""
+    x = WEST
+    outer = [(x, south), (east, south), (east, north), (x, north)]
+    bed = z - 0.5
+    roof = z + height
+    body.face([(*p, bed) for p in outer[::-1]], wall)
+    body.face([(*p, roof) for p in outer], wall)
+    for a, b in zip(outer, outer[1:]):
+        body.face([(*a, bed), (*b, bed), (*b, roof), (*a, roof)], wall)
+    lo, hi = WEST_DOOR
+    sill = z + DOOR_FLOOR
+    head = z + 3.175
+    back = WEST + REVEAL
+    for u, v, a, b, x0, finish_id in [
+        (south, lo, bed, roof, x, wall),
+        (hi, north, bed, roof, x, wall),
+        (lo, hi, bed, sill, x, wall),
+        (lo, hi, head, roof, x, wall),
+        (lo, hi, sill, head, back, dark),
+    ]:
+        body.face([(x0, v, a), (x0, u, a), (x0, u, b), (x0, v, b)], finish_id)
+    for y, d in [(lo, 1), (hi, -1)]:
+        body.face(
+            [(x, y, sill), (x, y, head), (back, y, head), (back, y, sill)][::d], wall
+        )
+    for top, d, finish_id in [(sill, 1, stone), (head, -1, white)]:
+        body.face(
+            [(x, lo, top), (back, lo, top), (back, hi, top), (x, hi, top)][::d],
+            finish_id,
+        )
+
+
+def balustrade(m, a, b, level, metal, detail):
+    """The west street view shows slender bars and an open gap over the slab."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    angle = math.atan2(dy, dx)
+    length = math.hypot(dx, dy)
+    for h, d, w in [(1.079, 0.063, 0.064), (0.291, 0.041, 0.043)]:
+        m.box(
+            a[0] + dx / 2, a[1] + dy / 2, level + h, length + 0.026, d, w, metal, angle
+        )
+    bays = math.ceil(length / 1.57)
+    pitch = 10 if detail else 1
+    for j in range(pitch * bays):
+        t = j / (pitch * bays)
+        major = j % pitch == 0
+        h = 0.956 if major else 0.771
+        d = 0.053 if major else 0.024
+        m.box(
+            a[0] + dx * t,
+            a[1] + dy * t,
+            level + 1.064 - h / 2,
+            d,
+            d,
+            h,
+            metal,
+            angle,
+            bottom=False,
+        )
+
+
+def corner_hall(m, facade, z, C, detail):
+    """Narrow glazed bays in the limestone facing under the returning canopy."""
+    front = C['gateStone']
+    for x0, x1 in [(-281.53, -273.96), (-262.74, -248.934)]:
+        m.box((x0 + x1) / 2, SOUTH + 1.282, z + 1.854, x1 - x0, 2.564, 3.86, front)
+    for x in SOUTH_WINDOWS:
+        pane(facade, x, SOUTH, z + 2.057, 0.909, 2.814, (0, -1), C, detail)
+    lo, hi = WEST_DOOR
+    for a, b in [(-1024.982, lo), (hi, -1005.147)]:
+        m.box(-282.527, (a + b) / 2, z + 1.846, 2.04, b - a, 3.875, front)
+    for y in WEST_WINDOWS:
+        pane(facade, -283.551, y, z + 2.113, 0.851, 2.786, (-1, 0), C, detail)
+    m.box(-282.531, -1015, z + 3.46, 2.071, hi - lo, 0.578, C['dark'])
+    m.box(-282.542, -1015, z + DOOR_FLOOR - 0.363, 2.044, hi - lo, 0.726, front)
+    # Return the stone around the corner without closing the west passage.
+    corner = (-281.53, -1024.982)
+    for j in range(12):
+        arc = [
+            (
+                corner[0] - 2.017 * math.cos(i * math.pi / 24),
+                corner[1] - 2.498 * math.sin(i * math.pi / 24),
+            )
+            for i in (j, j + 1)
+        ]
+        m.face(
+            [
+                (*arc[0], z - 0.25),
+                (*arc[1], z - 0.25),
+                (*arc[1], z + 3.804),
+                (*arc[0], z + 3.804),
+            ],
+            front,
+        )
+        m.face(
+            [(*corner, z + 3.804), (*arc[0], z + 3.804), (*arc[1], z + 3.804)], front
+        )
+
+
 def mechanical_college(b, z, C, detail):
     if abs(b['bounds'][0] + 281.54) > 1 or abs(b['bounds'][1] + 1024.99) > 1:
         raise ValueError('Mechanical footprint changed; recheck photo anchors')
@@ -34,20 +156,23 @@ def mechanical_college(b, z, C, detail):
     east_roof = finish(C, *EAST_ROOF)
     # Mapped west block and progressively narrower east wings; heights are photo estimates.
     for x0, x1, y0, y1, height, cap in [
-        (-281.52, -261.35, -1024.97, -1003.39, 22.2, west_roof),
+        (WEST, -261.35, -1024.97, -1003.39, 22.2, west_roof),
         (-261.35, -246.61, -1024.97, -1019.96, 4.06, east_roof),
         (-261.35, -184.07, -1019.96, -1003.43, 18.7, east_roof),
         (-184.07, -150.97, -1019.99, -1008.68, 18.7, east_roof),
     ]:
-        body.box(
-            (x0 + x1) / 2,
-            (y0 + y1) / 2,
-            z + (height - 0.5) / 2,
-            x1 - x0,
-            y1 - y0,
-            height + 0.5,
-            wall,
-        )
+        if x0 == WEST:
+            west_block(body, z, x1, y0, y1, height, wall, white, dark, C['gateStone'])
+        else:
+            body.box(
+                (x0 + x1) / 2,
+                (y0 + y1) / 2,
+                z + (height - 0.5) / 2,
+                x1 - x0,
+                y1 - y0,
+                height + 0.5,
+                wall,
+            )
         roof.box(
             (x0 + x1) / 2,
             (y0 + y1) / 2,
@@ -137,7 +262,7 @@ def mechanical_college(b, z, C, detail):
             ],
             wall,
         )
-    x_door = -268.35
+    x_door = SOUTH_DOOR
     facade.box(x_door, -1025.13, z + 2.03, 9.12, 0.12, 3.16, dark)
     for dx in (-3.32, -1.10, 1.10, 3.32):
         facade.box(x_door + dx, -1025.23, z + 1.78, 2.07, 0.11, 2.44, C['tenGlass'])
@@ -148,69 +273,42 @@ def mechanical_college(b, z, C, detail):
     body.box(x_door, -1026.51, z + 0.26, 11.2, 3.03, 0.52, C['gateStone'])
     flight(body, x_door, -1028.025, z, 11.2, 3, 0.36, 0.52 / 3, C['gateStone'])
     body.box(x_door, -1027.99, z + 4.05, 15.2, 0.26, 0.52, C['gateStone'])
-    for x in (-279.1, -276.5, -274.4, -261.8, -259.1, -256.4, -253.7, -251.0):
-        pane(facade, x, -1025.0, z + 1.91, 0.98, 2.85, (0, -1), C, detail)
+    corner_hall(body, facade, z, C, detail)
     if detail:
         # The 2023 and 2025 university photographs show navy 3D characters
-        # mounted on the wall above the canopy, letter-spaced over 1.8 times
+        # at the canopy lip, letter-spaced over 1.8 times
         # the column spacing, with the English line spanning the same width.
         # Sizes are scaled to this model's canopy, so they are photo estimates.
         sign_blue = finish(C, *SIGN_BLUE)
-        for i, char in enumerate('机械工程学院'):
-            body.extend(
-                inscription(
-                    char,
-                    x_door + (i - 2.5) * 1.69,
-                    -1025.30,
-                    z + 5.50,
-                    1.0,
-                    1.0,
-                    sign_blue,
-                    True,
-                    flat=True,
-                    curve_resolution=2,
-                    stroke_offset=0.03,
-                )
-            )
-        # MaShanZheng is the only bundled CJK face, so the characters are
-        # thickened towards the photograph's bold sans-serif weight. The Latin
-        # line needs three pieces: GXUShawSign covers every letter but M, and
-        # GXUOfficeSouthSign supplies that one. Each piece is placed at its ink
-        # centre inside the full string, whose ink spans x 0.0441..20.3908 and
-        # y -0.0147..0.9113 in font units.
-        shaw = Path(__file__).parent / 'fonts/GXUShawSign.ttf'
-        south = Path(__file__).parent / 'fonts/GXUOfficeSouthSign.ttf'
-        scale = 10.0 / 20.3466
-        for text, font, cx, cy, w, h in [
-            ('SCHOOL OF', shaw, 3.02625, 0.38865, 5.9643, 0.8067),
-            ('M', south, 6.5757, 0.39435, 0.6980, 0.7887),
-            ('ECHANICAL ENGINEERING', shaw, 13.76685, 0.38865, 13.2479, 0.8067),
-        ]:
+        font = Path(__file__).parent / 'fonts/GXUEngineeringSans.ttf'
+        lettering = [
+            (char, x_door + (i - 2.5) * 1.655, 5.337, 0.967, 0.945)
+            for i, char in enumerate('机械工程学院')
+        ]
+        lettering.append(
+            ('SCHOOL OF MECHANICAL ENGINEERING', x_door, 4.594, 10.08, 0.419)
+        )
+        for text, x, level, w, h in lettering:
             body.extend(
                 inscription(
                     text,
-                    x_door + (cx - 10.21745) * scale,
-                    -1025.30,
-                    z + 4.64 + (cy - 0.4483) * scale,
-                    w * scale,
-                    h * scale,
+                    x,
+                    SIGN_Y,
+                    z + level,
+                    w,
+                    h,
                     sign_blue,
-                    True,
-                    flat=True,
-                    curve_resolution=2,
+                    False,
                     font_path=font,
+                    curve_resolution=2,
+                    outline=(0.017 if len(text) == 1 else 0.008, C['gateStone']),
                 )
             )
     for x in (x_door - 2.8, x_door + 2.8):
         body.cylinder(x, -1027.18, z + 2.13, 0.36, 3.27, C['libraryStone'], 16)
         body.cylinder(x, -1027.18, z + 0.58, 0.42, 0.14, C['libraryStone'], 16)
-    # The university photograph and the 2019 street views show a square-pier
-    # colonnade under the south canopy, matching the west frontage's posts.
-    for x in (-280.4, -276.9, -273.4, -262.4, -258.9, -255.4, -251.9):
-        body.box(x, -1027.3, z + 1.95, 0.4, 0.4, 3.9, white)
-    facade.box(-281.63, -1015, z + 1.75, 0.12, 5.0, 3.0, dark)
-    for y in (-1022, -1018.5, -1011.5, -1008):
-        body.box(-283.3, y, z + 1.95, 0.4, 0.4, 3.9, white)
+    # The horizontal glass strip above the west door sits back from the casing.
+    facade.box(-283.615, -1015, z + 3.466, 0.091, 2.97, 0.424, glass)
     for floor in range(5):
         for y in (-1022, -1018.7, -1015.4, -1012.1, -1008.8, -1005.5):
             facade.box(-281.62, y, z + 5.6 + floor * 3.35, 0.12, 1.9, 1.7, glass)
@@ -221,11 +319,18 @@ def mechanical_college(b, z, C, detail):
     for floor in range(5):
         level = z + 4.13 + floor * 3.35
         body.box(-282.23, -1017.225, level, 1.5, 18.35, 0.22, white)
-        body.box(-282.93, -1017.225, level + 0.49, 0.14, 18.35, 0.79, wall)
-        body.box(-282.23, -1008.16, level + 0.49, 1.45, 0.14, 0.79, wall)
-        body.box(-279.59, -1025.685, level, 6.78, 1.43, 0.22, white)
-        body.box(-279.59, -1026.33, level + 0.49, 6.78, 0.14, 0.79, wall)
-        body.box(-276.27, -1025.685, level + 0.49, 0.14, 1.43, 0.79, wall)
+        body.box(-278.84, -1025.685, level, 5.28, 1.43, 0.22, white)
+        corners = [
+            (-281.525, -1008.16),
+            (-282.9, -1008.16),
+            (-282.9, -1026.33),
+            (GALLERY_END, -1026.33),
+            (GALLERY_END, -1024.98),
+        ]
+        for a, b in zip(corners, corners[1:]):
+            balustrade(
+                facade, a, b, level, C['metal' if detail else 'libraryMullion'], detail
+            )
     # Street view 5271949B looks north at the south elevation and shows the
     # same cantilevered slabs continuing east across the window band to the
     # name pier, without the west galleries' parapets. The lowest level is the

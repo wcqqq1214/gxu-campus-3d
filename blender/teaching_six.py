@@ -6,7 +6,7 @@ back/side facade details and thresholds are estimates, not a measured survey.
 
 from geometry import Mesh
 from sixth_bull import add_sixth_bull
-from sixth_courts import LANDING, SOFFIT, courts
+from sixth_courts import APRON_LEVELS, LANDING, SOFFIT, SOUTH_RISERS, courts
 from sixth_frontage import (
     corner_pavilions,
     east_end,
@@ -131,13 +131,22 @@ def teaching_six(l, b, z, C, detail=True):
                 part.box(x, -1, z + 2.25, 0.85, 0.85, 4.9, C['sixthGranite'])
                 if detail:
                     part.box(x, -1, z + 4.62, 1.08, 1.08, 0.22, trim)
-        # Northern/western DEM rises up to 0.33 m above the building anchor.
-        stair_base = 0.34 if ent['id'] in ('north', 'west') else 0
-        rise = (LANDING - stair_base) / 5
+        # The oblique 2017 south view shows seven nosings against the
+        # right pier. The separate southwest flight has its own datum.
+        # The side and rear flights tie into the same through hall. Their
+        # counts are inferred from the approach heights, not photographed.
+        stair_base = APRON_LEVELS[ent['id']]
+        count = (
+            SOUTH_RISERS
+            if ent['id'] == 'south'
+            else round((LANDING - stair_base) / 0.15)
+        )
+        rise = (LANDING - stair_base) / count
+        going = 0.35
         slabs = round(w / 1.8)
-        for i in range(5):
-            front = -4 + i * 0.7
-            run = 0.7 if i < 4 else 1.2
+        for i in range(count):
+            front = -4 + i * going
+            run = going if i < count - 1 else -front
             top = stair_base + rise * (i + 1)
             part.box(
                 0,
@@ -168,15 +177,15 @@ def teaching_six(l, b, z, C, detail=True):
         if detail and ent['id'] != 'south':
             for sx in (-1, 1):
                 x = sx * (6.45 if major else w / 2 + 0.06)
-                for i in (0, 2, 4):
-                    y = -3.8 + i * 0.7
+                for i in (0, (count - 1) // 2, count - 1):
+                    y = -3.8 + i * going
                     foot = z + stair_base + rise * (i + 1)
                     part.line(
                         (x, y, foot - 0.02), (x, y, foot + 0.95), 0.035, C['metal'], 6
                     )
                 part.line(
                     (x, -3.8, z + stair_base + rise + 0.95),
-                    (x, -1, z + LANDING + 0.95),
+                    (x, -3.8 + (count - 1) * going, z + LANDING + 0.95),
                     0.045,
                     C['metal'],
                     6,

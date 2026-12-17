@@ -9,6 +9,7 @@ import type { SceneController } from '@/lib/campus/types';
 
 /** Share choices, with a manual copy field when the clipboard is unavailable. */
 export function CampusShare({
+  viewpoint,
   open,
   onOpenChange,
   ready,
@@ -16,6 +17,7 @@ export function CampusShare({
   pauseMotion,
   notify,
 }: {
+  viewpoint: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   ready: boolean;
@@ -31,7 +33,7 @@ export function CampusShare({
     if (!snapshot) return;
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('lang', locale);
-    url.hash = encodeShare(snapshot);
+    url.hash = encodeShare({ ...snapshot, viewpoint: viewpoint ?? undefined });
     try {
       await navigator.clipboard.writeText(url.href);
       notify('链接已复制');
@@ -41,7 +43,7 @@ export function CampusShare({
   }
   async function exportImage() {
     try {
-      await controller.current?.exportImage();
+      await controller.current?.exportImage(Boolean(viewpoint));
       notify('图片已下载');
     } catch {
       notify('下载失败，请重试', true);

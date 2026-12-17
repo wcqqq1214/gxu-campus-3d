@@ -10,9 +10,10 @@ import {
   type BufferGeometry,
   type Object3D,
 } from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
+import { AVERAGE, MeshBVH } from 'three-mesh-bvh';
 
 export interface NavigationGround {
+  readonly maxElevation?: number;
   heightAt(x: number, z: number, eyeY?: number): number;
   /** First entry into the ground, measured in world metres along a unit ray. */
   hitDistance(origin: Vector3, direction: Vector3, limit: number): number;
@@ -35,7 +36,11 @@ interface Surface {
 }
 
 function treeFor(surface: Surface) {
-  return (surface.tree ??= new MeshBVH(surface.geometry, { indirect: true }));
+  return (surface.tree ??= new MeshBVH(surface.geometry, {
+    indirect: true,
+    strategy: AVERAGE,
+    targetLeafSize: 24,
+  }));
 }
 
 /** Index the final decoded terrain without changing the indices used by the renderer. */
@@ -78,6 +83,22 @@ export function createNavigationGround(floorY: number) {
     const fallback = nearest;
     let overhead = Infinity;
     for (const surface of surfaces) {
+      if (query === 'height') {
+        const b = surface.bounds;
+        if (
+          origin.x < b.min.x ||
+          origin.x > b.max.x ||
+          origin.z < b.min.z ||
+          origin.z > b.max.z
+        )
+          continue;
+        if (surface.overpass) {
+          if (nearest === fallback && b.max.y <= ceiling - Math.min(nearest, overhead))
+            continue;
+        } else if (b.max.y <= ceiling - nearest) {
+          continue;
+        }
+      }
       if (!reaches(surface.bounds, Math.min(nearest, limit))) continue;
       ray.copy(path);
       // A foot on the surface can round just behind the face. Back up only
@@ -180,6 +201,9 @@ export function createNavigationGround(floorY: number) {
     return nearest;
   }
   return {
+    get maxElevation() {
+      return ceiling - 1;
+    },
     ceilingDistance(origin: Vector3, direction: Vector3, limit: number) {
       path.set(origin, direction);
       return firstCeiling(limit);
@@ -213,6 +237,7 @@ export function createNavigationGround(floorY: number) {
           inverse: world.clone().invert(),
         });
       });
+      surfaces.sort((a, b) => b.bounds.max.y - a.bounds.max.y);
       overpasses = surfaces.filter((surface) => surface.overpass);
     },
     heightAt(x: number, z: number, eyeY = Infinity) {

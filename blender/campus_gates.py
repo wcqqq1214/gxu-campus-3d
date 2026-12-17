@@ -13,6 +13,7 @@ from east_gate import HEIGHT, WIDTH, east_gate
 from new_east_gate import new_east_gate
 from south_side_gate import south_side_gate
 from west_gate import west_gate
+from west_gate_apron import seat_equipment
 
 
 def campus_gate(l, z, C, detail=True):
@@ -31,4 +32,6 @@ def campus_gate(l, z, C, detail=True):
     m.rotate_z(0, 0, math.radians(180 - l['frontBearing']))
     x, y = l['center']
     m.v = [(a + x, b + y, c + z + 0.24) for a, b, c in m.v]
+    if l['id'] == 'west-gate':
+        seat_equipment(m, z + 0.24)
     return m

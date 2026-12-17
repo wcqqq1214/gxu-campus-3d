@@ -49,7 +49,7 @@ export const englishDescriptions: Record<string, string> = {
   'huixian-bridge':
     'An underpass connecting campus areas across Nongyuan Road, with the public street above and campus paths below.',
   'time-gate':
-    'A silver three-legged sculpture by the Zhou Brothers on the square north of the library. Its three legs symbolize the past, present and future.',
+    'The Zhou Brothers’ stainless steel sculpture stands about 12.8 m tall on the square north of the library. Its three supports represent the past, present and future.',
   'teaching-ten':
     'Known as Shijiao, this building north of the square by the east campus library connects a curved low-rise teaching section to a taller northern wing, with smart classrooms and lecture halls.',
   huicui:

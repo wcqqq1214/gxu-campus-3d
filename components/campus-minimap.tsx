@@ -5,7 +5,9 @@ import { useCampusLocale } from '@/components/campus-locale';
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -27,6 +29,7 @@ export const CampusMinimap = memo(function CampusMinimap({
 }) {
   const { t } = useCampusLocale();
   const [open, setOpen] = useState(false);
+  const section = useRef<HTMLElement>(null);
   // A closed minimap ignores camera samples instead of re-rendering for them.
   const camera = useSyncExternalStore(cameraStore.subscribe, () =>
     open ? cameraStore.get() : null,
@@ -41,6 +44,35 @@ export const CampusMinimap = memo(function CampusMinimap({
     return () => c.abort();
   }, [open, showBoundary, boundary.length]);
   const [publicRoad, setPublicRoad] = useState<number[][]>([]);
+  // Resizing the sheet or loading the road and boundary can wrap the legend.
+  // Follow its bottom until the user scrolls back to the building details.
+  useLayoutEffect(() => {
+    const map = section.current;
+    const body = map?.parentElement;
+    if (!open || !map || !body) return;
+    const scrollRange = () => body.scrollHeight - body.clientHeight;
+    body.scrollTop = body.scrollHeight;
+    let end = scrollRange();
+    let atEnd = true;
+    const follow = () => {
+      const nextEnd = scrollRange();
+      if (atEnd && body.scrollTop < Math.min(end, nextEnd) - 1) atEnd = false;
+      end = nextEnd;
+      if (atEnd) body.scrollTop = body.scrollHeight;
+    };
+    const track = () => {
+      // Layout may dispatch a scroll before its resize observer runs.
+      if (end === scrollRange()) atEnd = body.scrollTop >= end - 1;
+    };
+    const resize = new ResizeObserver(follow);
+    resize.observe(body);
+    resize.observe(map);
+    body.addEventListener('scroll', track);
+    return () => {
+      resize.disconnect();
+      body.removeEventListener('scroll', track);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open || publicRoad.length) return;
     const controller = new AbortController();
@@ -130,6 +162,7 @@ export const CampusMinimap = memo(function CampusMinimap({
       target[1] > map.height);
   return (
     <section
+      ref={section}
       className={`campus-minimap ${open ? 'open' : ''}`}
       aria-label={t('小地图')}
     >

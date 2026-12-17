@@ -83,8 +83,8 @@ NAME_FRAME_HALF = 1.20  # half a frame's width; the character pitch is about 2.6
 # the second band lands within 0.15 m of it.  The ink is about 0.7 of the band
 # height in both that photo and the 2023-12-28 news close-up, so it is scaled
 # to the model's own 0.80 m band rather than to the ~1.1 m band of the
-# photographs.  The forecourt and steps below it cannot be measured and are not
-# modelled.
+# photographs. The group portrait on the electrical engineering site fixes
+# the relative recess of the doors. See student_court.py for the steps.
 ENTRANCE_AT = (281.1, 22.6)
 ENTRANCE_HEIGHT = 0.70 * BAND
 ENTRANCE_WIDTH = 4.5  # upper bound only; the height binds, so the word is 4.07 m
@@ -374,6 +374,31 @@ def glazing(m, ring, bottom, top, C, detail):
             )
 
 
+def curtain_wall(outer):
+    """Register two recessed doorways and the open west arcade to the mapped bays.
+
+    The lake doors run from the long straight left pane to the second turn of
+    the concave arc. The shorter east return is inferred from the paved drive.
+    Recover the spans by position so a different start vertex is harmless.
+    """
+    cafe = inset(outer, 0.70)
+    main = inset(outer, SETBACK)
+    wall = [w if p[0] < 256.2 else e for p, w, e in zip(outer, cafe, main)]
+
+    def span(start, end, n):
+        i = min(range(len(outer)), key=lambda k: math.dist(outer[k], start))
+        ids = [(i + k) % len(outer) for k in range(n + 1)]
+        if math.dist(start, outer[i]) > 0.06 or math.dist(end, outer[ids[-1]]) > 0.06:
+            raise ValueError(
+                'Check the activity centre bay limits against the new footprint'
+            )
+        return ids
+
+    south = span((272.86, 23.28), (288.21, 19.67), 3)
+    east = span((319.91, 35.40), (321.21, 40.97), 2)
+    return wall, south, east
+
+
 def student_center(l, b, z, C, detail=True):
     m = Mesh()
     height = l['height']
@@ -407,13 +432,11 @@ def student_center(l, b, z, C, detail=True):
             )
         edge(ground, aperture, z + h - thickness / 2, 0.23, thickness, C['white'])
     glass = pane_material(C)
-    insets = {d: inset(outer, d) for d in (0.70, SETBACK)}
-    # Use a single curve per level so adjacent panes share their end posts.
-    lower = [p if p[0] >= 256.2 else q for p, q in zip(outer, insets[0.70])]
-    second = [
-        w if p[0] < 256.2 else e
-        for p, w, e in zip(outer, insets[0.70], insets[SETBACK])
-    ]
+    # The ground-floor curtain wall is back under the soffit as well. The
+    # ground and second storey share their stations. Only the west arcade
+    # remains open. Its feet follow the curved slab, including the south tip.
+    wall, south, east = curtain_wall(outer)
+    openings = set(south[:-1] + east[:-1])
     balcony = inset(outer, 0.22)
     for u, (a, c) in enumerate(zip(outer, outer[1:] + outer[:1])):
         western = max(a[0], c[0]) < 256.2
@@ -424,8 +447,7 @@ def student_center(l, b, z, C, detail=True):
                 # The covered garden approach is open underneath the café.
                 if math.dist(a, c) > 2.7:
                     ground.cylinder(
-                        a[0] + 0.6,
-                        a[1],
+                        *wall[u],
                         base + clear_height / 2,
                         0.25,
                         clear_height,
@@ -435,8 +457,21 @@ def student_center(l, b, z, C, detail=True):
                 continue
             dx, dy = c[0] - a[0], c[1] - a[1]
             length = math.hypot(dx, dy)
-            ring = second if f else lower
-            start, end = ring[u], ring[(u + 1) % len(outer)]
+            start, end = wall[u], wall[(u + 1) % len(outer)]
+            if f == 0 and u in openings:
+                # Real clear panes in front of a shallow lobby. Floor, skirting,
+                # door leaves and lights are fitted in student_court.py.
+                sill = z + (0.72 if u in south else 0.36)
+                ground.face(
+                    [
+                        (*start, sill),
+                        (*end, sill),
+                        (*end, base + clear_height),
+                        (*start, base + clear_height),
+                    ],
+                    glass,
+                )
+                continue
             if f == 0:
                 # Follow only the closed curtain wall above the sloping lakeside.
                 ground.face(

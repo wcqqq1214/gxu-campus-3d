@@ -1,7 +1,11 @@
 import crownWidths from '../../data/west-dorm-crown-widths.json' with { type: 'json' };
+import stadiumWidths from '../../data/stadium-crown-widths.json' with { type: 'json' };
 
 const crownWidthByPosition = new Map(
-  crownWidths.map(([x, y, width]) => [`${x},${y}`, width]),
+  [...crownWidths, ...stadiumWidths].map(([x, y, width]) => [
+    `${x},${y}`,
+    width,
+  ]),
 );
 
 export function treeCrownWidthFactor(x: number, y: number): number {
@@ -124,7 +128,8 @@ export function treeAppearance(x: number, y: number) {
     [1.02, 1.03, 0.94],
   ];
   return {
-    width: 0.75 + seed * 0.5,
+    // Keep the three entrance trees at their authored widths in both LODs.
+    width: treeCrownWidthFactor(x, y) > 1 ? 1 : 0.75 + seed * 0.5,
     height: 0.8 + (treeRotation(x + 19.1, y + 91.4) / (Math.PI * 2)) * 0.4,
     tint: palettes[hue].map((v) => v * brightness) as [number, number, number],
   };

@@ -288,7 +288,7 @@ def surfaces(entry, z, C):
             [((w + 20.86) / 1.2, (d + 19.185) / 2.6) for w, d, _ in ring],
         )
     apply_finishes(mesh, 0, point, frame(entry, z)[1], C)
-    grade_apron(mesh, 0, point, frame(entry, z)[1])
+    grade_apron(mesh, 0, point, frame(entry, z)[1], apron_edges=True)
 
     def box(w, d, h, width, depth, height, material):
         mesh.box(
@@ -427,7 +427,7 @@ def replace_finishes(mesh, first, entry, z, C):
 
     point, local = frame(entry, z)
     apply_finishes(result, first, point, local, C)
-    grade_apron(result, first, point, local)
+    grade_apron(result, first, point, local, apron_edges=True)
     from materials_east_passage import open_mouth
 
     result = open_mouth(result, point, local, first)

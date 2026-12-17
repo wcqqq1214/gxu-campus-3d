@@ -63,15 +63,7 @@ try {
       );
     }
     begin('全景保持相机与投影');
-    // Quarter the SwiftShader pixel count across both navigations without
-    // changing the CSS viewport, camera framing or detail streaming policy.
-    const page = await browser.newPage({
-      viewport,
-      deviceScaleFactor:
-        process.env.SWIFTSHADER === '1' && viewport === viewports.get('desktop')
-          ? 0.5
-          : 1,
-    });
+    const page = await browser.newPage({ viewport });
     page.on('console', (message) => {
       const text = message.text();
       if (text.startsWith('[camera]'))
@@ -127,13 +119,15 @@ try {
         if (now >= nextPanelReport) {
           console.debug('[camera]', JSON.stringify({
             queuedDetails: details.queued, tweenActive: Boolean(tween),
-            settledUpdates: panelSettledUpdates
+            settledUpdates: panelSettledUpdates,
+            pixelRatio: renderer.getPixelRatio(), triangles: renderer.info.render.triangles
           }));
           nextPanelReport = now + 15000;
         }
         return moving;
       };
       globalThis.__panelCameraProbe = () => ({
+        selected: getSnapshot().selected, preset: getSnapshot().preset,
         position: camera.position.toArray(), target: controls.target.toArray(),
         projection: camera.projectionMatrix.toArray(), span: getSnapshot().span,
         queuedDetails: details.queued, orbiting, tweenStart: tween?.start ?? null,
@@ -151,6 +145,8 @@ try {
     await page.goto(
       `${process.env.PANEL_TEST_URL || 'http://127.0.0.1:3000/'}?debug`,
     );
+    // Each full navigation has to decode the campus and fit its boundary.
+    let firstFrame = true;
     const settle = async () => {
       action('等待场景稳定');
       await page.evaluate(
@@ -173,8 +169,9 @@ try {
           );
         },
         undefined,
-        { timeout: 90000 },
+        { timeout: browser.software && firstFrame ? 180000 : 90000 },
       );
+      firstFrame = false;
       await page.evaluate(
         () =>
           new Promise((resolve) =>
@@ -297,10 +294,31 @@ try {
       camera: [...saved.position, ...saved.target].join(','),
       span: String(saved.span),
     });
+    firstFrame = true;
     await page.goto(
       `${process.env.PANEL_TEST_URL || 'http://127.0.0.1:3000/'}?debug&restore#${hash}`,
     );
     await toggleCycle();
+    passed();
+    begin('同一页切换地标、光照和自由机位');
+    for (const [hash, selected, preset] of [
+      ['#place=library&light=morning', 'library', 'morning'],
+      ['#place=time-gate&light=day', 'time-gate', 'day'],
+      ['#camera=220,20,382,193,10,345&span=22&light=evening', null, 'evening'],
+    ]) {
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, hash);
+      await page.waitForFunction(
+        ({ selected, preset }) => {
+          const state = globalThis.__panelCameraProbe();
+          return state.selected === selected && state.preset === preset;
+        },
+        { selected, preset },
+      );
+    }
+    await settle();
+    assert.deepEqual((await snapshot()).target, [193, 10, 345]);
     passed();
     begin('窗口缩放后仍保持构图');
     await page

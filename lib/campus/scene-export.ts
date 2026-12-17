@@ -1,3 +1,65 @@
+import { Vector2, type PerspectiveCamera, type WebGLRenderer } from 'three';
+
+import type { MessageKey } from './i18n';
+
+export function createSceneExport({
+  renderer,
+  camera,
+  sync,
+  render,
+  showBoundary,
+  t,
+}: {
+  renderer: WebGLRenderer;
+  camera: PerspectiveCamera;
+  sync: () => void;
+  render: () => void;
+  showBoundary: () => boolean;
+  t: (key: MessageKey) => string;
+}) {
+  return async (photo = false) => {
+    const segments = [t('广西大学 校园地图'), '© OpenStreetMap contributors'];
+    if (showBoundary()) segments.push(t('白色细线：校园大致边界'));
+    const download = () =>
+      downloadCanvas(renderer.domElement, segments, t('广西大学-校园视图.png'));
+    if (photo) return renderStill(renderer, camera, sync, render, download);
+    render();
+    return download();
+  };
+}
+
+/** Export the full 16:9 lens even on a phone. Copy the pixels synchronously,
+ * restoring the live view before waiting for the PNG encoder. */
+export function renderStill<T>(
+  renderer: WebGLRenderer,
+  camera: PerspectiveCamera,
+  sync: () => void,
+  render: () => void,
+  capture: () => T,
+): T {
+  const size = renderer.getSize(new Vector2());
+  const ratio = renderer.getPixelRatio();
+  const { aspect, zoom } = camera;
+  const view = camera.view && { ...camera.view };
+  try {
+    renderer.setDrawingBufferSize(1920, 1080, 1);
+    camera.aspect = 16 / 9;
+    camera.zoom = 1;
+    camera.clearViewOffset();
+    sync();
+    render();
+    return capture();
+  } finally {
+    renderer.setDrawingBufferSize(size.x, size.y, ratio);
+    camera.aspect = aspect;
+    camera.zoom = zoom;
+    camera.view = view;
+    camera.updateProjectionMatrix();
+    sync();
+    render();
+  }
+}
+
 /**
  * Download the rendered canvas as a PNG with an attribution footer. The caller
  * must render the frame immediately before, since the drawing buffer is not

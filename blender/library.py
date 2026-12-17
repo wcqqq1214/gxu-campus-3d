@@ -24,7 +24,10 @@ from library_facades import (
     south_forecourt,
     south_screen,
 )
+from library_north_steps import north_steps
 from library_site_paving import site_paving
+from library_south_entry import CENTRE, column_row, south_doors, south_steps
+from library_vestibule import open_wall, vestibule
 from south_gate import inscription
 
 
@@ -73,7 +76,6 @@ def library(l, b, z, C, detail):
     frames = Mesh()
     pergolas = Mesh()
     entrance = Mesh()
-    stairs = Mesh()
     ends = Mesh()
     court = envelope['courtyard']
     for part in envelope['parts']:
@@ -81,6 +83,7 @@ def library(l, b, z, C, detail):
         if part['name'] == '南楼十一层主体':
             body.extend(south_shell(part, z, C))
         else:
+            start = len(body.f)
             body.extrude(
                 part['polygons'],
                 part['triangles'],
@@ -89,6 +92,8 @@ def library(l, b, z, C, detail):
                 C['libraryTile'],
                 C['paleRoof'],
             )
+            if part['name'] == '北楼中央阅览区':
+                open_wall(body, start, z, envelope['northEntry']['centerX'])
         floors = part['levels']
         for a, bb, ln, angle, nx, ny in outline_edges(part):
             dx = (bb[0] - a[0]) / ln
@@ -256,56 +261,31 @@ def library(l, b, z, C, detail):
     pergolas.extend(west_roof_lanterns(z, C, detail))
     entrance.extend(canopy_ends(1.8, front - 5.3, -1, z, C, False))
     # Eight columns in the 2019 south view; a wider bay marks the main doors.
-    entrance.box(1.8, front - 2.9, z + 10.7, 43, 6.6, 0.85, stone)
+    entrance.box(1.8, front - 2.9, z + 10.7, 43, 6.6, 0.85, C['libraryAshlar'])
     entrance.box(1.8, front - 3.2, z + 11.22, 45, 7.4, 0.25, trim)
-    entrance.box(1.8, front - 4.7, z + 12.5, 20, 1.25, 2.55, stone)
+    entrance.box(1.8, front - 4.7, z + 12.5, 20, 1.25, 2.55, C['libraryAshlar'])
     # A recessed name field and a freestanding coping are visible from the south road.
     # Keep the original lettering fixed on the recessed backing plane.
     for side in (-1, 1):
-        entrance.box(1.8 + side * 8.25, front - 5.45, z + 12.50, 3.5, 0.25, 2.55, stone)
-    entrance.box(1.8, front - 5.45, z + 13.54, 13.0, 0.25, 0.47, stone)
+        entrance.box(
+            1.8 + side * 8.25,
+            front - 5.45,
+            z + 12.50,
+            3.5,
+            0.25,
+            2.55,
+            C['libraryAshlar'],
+        )
+    entrance.box(1.8, front - 5.45, z + 13.54, 13.0, 0.25, 0.47, C['libraryAshlar'])
     for axis in (-8.8, -4.5, 4.5, 8.8):
-        entrance.box(1.8 + axis, front - 4.77, z + 14.05, 0.42, 0.72, 0.55, stone)
-    entrance.box(1.8, front - 4.77, z + 14.46, 21.5, 2.16, 0.27, stone)
+        entrance.box(
+            1.8 + axis, front - 4.77, z + 14.05, 0.42, 0.72, 0.55, C['libraryAshlar']
+        )
+    entrance.box(1.8, front - 4.77, z + 14.46, 21.5, 2.16, 0.27, C['libraryAshlar'])
     entrance.box(1.8, front - 4.77, z + 14.67, 22.0, 2.53, 0.15, trim)
-    for offset in (-19.0, -14.20, -9.39, -4.59, 4.59, 9.39, 14.20, 19.0):
-        xx = 1.8 + offset
-        entrance.cylinder(
-            xx, front - 4.7, z + 5.9, 0.57, 8.8, trim, 24 if detail else 12, topr=0.49
-        )
-        for hh, rr in [(1.5, 0.78), (10.2, 0.7)]:
-            entrance.cylinder(
-                xx, front - 4.7, z + hh, rr, 0.27, stone, 20 if detail else 10
-            )
-    # The door lies behind the column line and the inboard cheek of the deep hall.
-    rear = front + 3.46
-    for j in range(4):
-        xx = 1.8 + (j - 1.5) * 1.22
-        windows.box(xx, rear, z + 2.89, 1.17, 0.08, 2.90, C['libraryLobbyGlass'])
-        if detail:
-            frames.box(xx + 0.52, rear - 0.07, z + 2.89, 0.055, 0.09, 2.90, metal)
-    frames.box(1.8, rear - 0.04, z + 4.39, 5.12, 0.22, 0.22, stone)
-    for side in (-1, 1):
-        frames.box(1.8 + side * 2.48, rear - 0.04, z + 2.90, 0.18, 0.22, 2.92, stone)
-    for j in range(12):
-        stairs.box(
-            1.8,
-            front - 7.2 + j * 0.22,
-            z + 0.06 * (j + 1),
-            44,
-            5.7 - j * 0.44,
-            0.12 * (j + 1),
-            stone,
-        )
-    if detail:
-        for xx in [-19, 1.8, 22.6]:
-            a = (xx, front - 9.5, z + 1.05)
-            bb = (xx, front - 4.5, z + 2.3)
-            stairs.line(a, bb, 0.045, metal, 8)
-            for t in [0, 0.25, 0.5, 0.75, 1]:
-                yy = a[1] + (bb[1] - a[1]) * t
-                hh = 1.05 + 1.25 * t
-                stairs.line((xx, yy, z + hh - 0.85), (xx, yy, z + hh), 0.035, metal, 6)
+    column_row(entrance, front, z, C, detail)
+    south_doors(windows, frames, CENTRE, front, z, C, detail)
+    stairs = south_steps(CENTRE, front, z, C, detail)
     for name, part in [
         ('01_真实轮廓与内院', body),
         ('02_分格玻璃幕墙', windows),
@@ -340,18 +320,17 @@ def library(l, b, z, C, detail):
     # North entrance occupies the mapped 25.7 m central recess, facing local +Y.
     # Official 2026-05-26 specification: opening 6.60 x 2.55 m, six 1 x 2.25 m panes.
     spec = envelope['northEntry']
-    north = north_portico(spec['centerX'], z, C, detail)
-    doors = Mesh()
-    north_steps = Mesh()
+    north = north_portico(spec, z, C, detail)
+    doors = vestibule(spec, z, C, detail)
     cx = spec['centerX']
-    wall = 27.25
-    landing = spec['landingHeight']
     # North name panel and open coping, measured against the central column bay.
-    north.box(cx, 38.23, z + 11.56, 16.9, 0.8, 3.08, stone)
+    north.box(cx, 38.23, z + 11.56, 16.9, 0.8, 3.08, C['libraryAshlar'])
     for sx in (-1, 1):
-        north.box(cx + sx * 6.975, 38.66, z + 11.56, 2.95, 0.26, 3.08, stone)
+        north.box(
+            cx + sx * 6.975, 38.66, z + 11.56, 2.95, 0.26, 3.08, C['libraryAshlar']
+        )
     for zz in (10.27, 12.85):
-        north.box(cx, 38.66, z + zz, 11.0, 0.26, 0.50, stone)
+        north.box(cx, 38.66, z + zz, 11.0, 0.26, 0.50, C['libraryAshlar'])
     for axis in (-8.1, -4.1, 4.1, 8.1):
         for offset in (-0.19, 0.19):
             north.box(cx + axis + offset, 38.25, z + 13.38, 0.27, 0.54, 0.56, trim)
@@ -369,75 +348,9 @@ def library(l, b, z, C, detail):
         j = (i + 1) % 4
         north.face([lower[i], lower[j], upper[j], upper[i]], trim)
     north.box(cx, 38.25, z + 14.28, 18.8, 2.12, 0.14, trim)
-    # The 6.6 m opening is the inner dimension of the marble surround.
-    for xx in [cx - 3.48, cx + 3.48]:
-        doors.box(xx, wall + 0.14, z + landing + 1.275, 0.36, 0.40, 2.55, trim)
-    doors.box(cx, wall + 0.14, z + landing + 2.73, 7.32, 0.40, 0.36, trim)
-    doors.box(cx, wall + 0.37, z + landing + 2.40, 6.60, 0.20, 0.30, C['metal'])
-    doors.box(cx, wall + 0.03, z + landing + 1.125, 6.6, 0.10, 2.25, metal)
-    for j in range(6):
-        xx = cx + (j - 2.5) * 1.10
-        doors.box(
-            xx,
-            wall + 0.12,
-            z + landing + 1.125,
-            1.0,
-            0.024,
-            2.25,
-            C['libraryLobbyGlass'],
-        )
-        if detail:
-            for dz in [0.08, 2.17]:
-                doors.box(
-                    xx, wall + 0.15, z + landing + dz, 1.0, 0.045, 0.07, C['metal']
-                )
-            # A narrow safety stripe and handles on the outside leaves.
-            doors.box(xx, wall + 0.15, z + landing + 1.05, 1.0, 0.035, 0.065, trim)
-            if j in (0, 5):
-                doors.line(
-                    (xx, wall + 0.23, z + landing + 0.85),
-                    (xx, wall + 0.23, z + landing + 1.45),
-                    0.025,
-                    C['metal'],
-                    8,
-                )
-    if detail:
-        doors.box(cx, wall + 0.50, z + landing + 2.46, 0.22, 0.13, 0.095, C['dark'])
-    north_steps.box(
-        cx,
-        spec['platformFrontY'] - spec['platformDepth'] / 2,
-        z + landing / 2,
-        spec['width'],
-        spec['platformDepth'],
-        landing,
-        stone,
-    )
-    for j in range(spec['stepCount']):
-        depth = (spec['stepCount'] - j) * spec['stepRun']
-        height = (j + 1) * spec['stepRise']
-        north_steps.box(
-            cx,
-            spec['platformFrontY'] + depth / 2,
-            z + height / 2,
-            spec['width'],
-            depth,
-            height,
-            stone,
-        )
-    if detail:
-        for xx in [cx - 12.3, cx + 12.3]:
-            north_steps.line(
-                (xx, 39.15, z + 0.95), (xx, 36.35, z + 2.0), 0.04, metal, 8
-            )
-            for t in [0, 0.5, 1]:
-                yy = 39.15 - 2.8 * t
-                hh = 0.95 + 1.05 * t
-                north_steps.line(
-                    (xx, yy, z + hh - 0.85), (xx, yy, z + hh), 0.035, metal, 6
-                )
     m.add_part('09_北入口八柱与采光廊', north)
     m.add_part('10_北门感应玻璃门', doors)
-    m.add_part('11_北入口平台台阶', north_steps)
+    m.add_part('11_北入口平台台阶', north_steps(spec, z, C, detail))
     north_sign = Mesh()
     for i, glyph in enumerate('图书馆'):
         xx = cx + (1 - i) * 2.90

@@ -36,6 +36,7 @@ export interface Building {
   architecture?: {
     origin: [number, number];
     angle: number;
+    bounds?: number[];
     parts?: { height: number; polygons: number[][][][] }[];
   };
   id: string;
@@ -55,6 +56,8 @@ export interface Building {
 export interface Landmark {
   modelingBasis: 'photo' | 'type' | 'inferred';
   placeKind?: 'gate' | 'bridge' | 'sculpture' | 'garden';
+  /** Datum of a raised sculpture island above the terrain. */
+  islandElevation?: number;
   pickPolygon?: number[][];
   approachPath?: number[][];
   additionalReferences?: string[];
@@ -92,6 +95,7 @@ export interface Overview {
 }
 export interface Metrics {
   postprocessing?: 'ready' | 'failed' | 'loading' | 'off';
+  lakeReflection?: number;
   benchmark?: {
     orbiting: boolean;
     elapsedMs: number;
@@ -105,6 +109,7 @@ export interface Metrics {
     frame: ViewportFrame;
   };
   readyMs: number;
+  captureReady: boolean;
   heapMiB: number | null;
   shadowUpdates?: number;
   fps: number;
@@ -138,11 +143,13 @@ export interface SceneController {
   /** 单击走一步，按住沿视线连续推进；松开即停。 */
   zoomStart: (direction: 1 | -1) => void;
   zoomStop: () => void;
-  exportImage: () => Promise<void>;
+  exportImage: (photo?: boolean) => Promise<void>;
   retry: () => void;
   dispose: () => void;
   getSnapshot: () => CameraSnapshot;
   restoreSnapshot: (snapshot: Partial<CameraSnapshot>) => void;
+  frameViewpoint: (pose: Pick<CameraSnapshot, 'position' | 'target'>) => void;
+  endViewpoint: () => void;
 }
 export const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   buildings: true,

@@ -2,9 +2,25 @@ import { Share2 } from 'lucide-react';
 import { useCampusLocale } from '@/components/campus-locale';
 import { CampusViewControls } from '@/components/campus-view-controls';
 import { landmarkDescription } from '@/lib/campus/i18n/descriptions';
-import { buildingLocationLabel } from '@/lib/campus/navigation';
+import {
+  buildingLocationLabel,
+  isFeaturedBuilding,
+} from '@/lib/campus/navigation';
 import type { Building, Landmark, LandmarkView } from '@/lib/campus/types';
 import { CATEGORY_NAMES } from '@/lib/campus/types';
+
+function BuildingFacts({ building }: { building: Building }) {
+  const { t } = useCampusLocale();
+  const height = Math.round(building.height);
+  if (building.id === 'way/759132933')
+    return t('东段 7 层，西段 6 层，最高约 {height} 米', { height });
+  if (building.levels != null && building.levels >= 1)
+    return t('约 {levels} 层，高约 {height} 米', {
+      levels: Math.round(building.levels),
+      height,
+    });
+  return t('高约 {height} 米', { height });
+}
 
 /** Detail of the selected landmark or, failing that, ordinary building. */
 export function CampusPlaceDetail({
@@ -51,14 +67,7 @@ export function CampusPlaceDetail({
         <p>{landmarkDescription(landmark, locale)}</p>
       ) : (
         <p className="building-facts">
-          {building?.levels != null && building.levels >= 1
-            ? t('约 {levels} 层，高约 {height} 米', {
-                levels: Math.round(building.levels),
-                height: Math.round(building!.height),
-              })
-            : t('高约 {height} 米', {
-                height: Math.round(building!.height),
-              })}
+          <BuildingFacts building={building!} />
         </p>
       )}
       {building?.id === 'way/759609659' && (
@@ -66,6 +75,9 @@ export function CampusPlaceDetail({
       )}
       <CampusViewControls
         landmark={landmark}
+        featuredBuilding={
+          building && isFeaturedBuilding(building.id) ? building : undefined
+        }
         view={view}
         orbit={orbit}
         reducedMotion={reducedMotion}

@@ -25,6 +25,20 @@ FINISHES = {
 SIDES = (-1, 1)
 
 
+# Both the building and the separately streamed furnishings use this datum.
+PLATFORM = 1.8
+OPENING = 12.85
+DECK = 21.35
+PILLARS = (15.76, 23.64, 31.52, 39.4)
+NORTH_RISERS = 21
+NORTH_TREAD = 0.39
+
+
+def gallery_lines(depth):
+    eave = depth * 0.35 + 3.1
+    return eave, eave + 1.6
+
+
 def laboratory(l, b, z, C, detail=True):
     xmin, ymin, xmax, ymax = l['bounds']
     x, y = (xmin + xmax) / 2, (ymin + ymax) / 2
@@ -37,13 +51,12 @@ def laboratory(l, b, z, C, detail=True):
         C['laboratory_' + name] for name in FINISHES
     )
     m = Mesh()
-    floor = 1.8
-    eave = d * 0.35 + 3.1
-    stair = eave + 1.6
+    floor = PLATFORM
+    eave, stair = gallery_lines(d)
     half = w * 0.145
     end = w / 2
-    opening = 12.85
-    deck = 21.35
+    opening = OPENING
+    deck = DECK
 
     def group(name):
         first = m.parts[-1][2] if m.parts else 0
@@ -357,7 +370,7 @@ def laboratory(l, b, z, C, detail=True):
         for i in range(-5, 6):
             block(i * 7.88, v, 0.82, 1.96, 20.6, 21.3, wall)
         for s in SIDES:
-            for offset in (15.76, 23.64, 31.52, 39.4):
+            for offset in PILLARS:
                 u = s * offset
                 n = 28 if detail else 12
                 for lo, hi, r, r2, mat in (
@@ -399,12 +412,12 @@ def laboratory(l, b, z, C, detail=True):
                 granite,
             )
     block(0, -stair - 5.3, 2 * half, 1, -1.08, 0.6, granite)
-    for i in range(21):
+    for i in range(NORTH_RISERS):
         block(
             0,
-            stair + (i + 0.5) * 0.39,
+            stair + (i + 0.5) * NORTH_TREAD,
             2 * half,
-            0.39,
+            NORTH_TREAD,
             -1.96,
             floor - 0.158 * i,
             granite,
@@ -474,7 +487,7 @@ def laboratory(l, b, z, C, detail=True):
                 (s * (41.85 + count * 0.39), j * 23.82, floor - count * 0.158),
             )
             if j > 0:
-                rail((u, stair, floor), (u, stair + 8.19, -1.52))
+                rail((u, stair, floor), (u, stair + NORTH_RISERS * NORTH_TREAD, -1.52))
             else:
                 rail((u, -stair, floor), (u, -stair - 4.8, 0.6))
                 slope(

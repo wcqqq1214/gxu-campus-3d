@@ -13,6 +13,9 @@ function resources(root: THREE.Object3D) {
       object instanceof THREE.Points
     ) {
       geometries.add(object.geometry);
+      if (object.customDepthMaterial) materials.add(object.customDepthMaterial);
+      if (object.customDistanceMaterial)
+        materials.add(object.customDistanceMaterial);
       for (const material of Array.isArray(object.material)
         ? object.material
         : [object.material]) {

@@ -154,6 +154,10 @@ def compact_form_source(obj):
 
 
 def wall_material(b, C):
+    from teaching_finishes import WALL_FINISHES, teaching_wall
+
+    if b['id'] in WALL_FINISHES:
+        return teaching_wall(C, b['id'])
     if b['id'] in (
         colleges.MEDICINE,
         colleges.LIFE,
@@ -496,7 +500,7 @@ def shared_form(b, z, C, detail=True, *, entrance_mesh=None, shaw_entry=None):
                     roof_material,
                 )
         elif (
-            b['id'] not in (colleges.MEDICINE, colleges.HALL, colleges.SPORTS_WING)
+            b['id'] not in (colleges.MEDICINE, colleges.SPORTS_WING)
             and 'slattedRoof' not in part.get('openBelow', {})
             and 'rim' not in roof
         ):
@@ -991,6 +995,20 @@ INFILL = {
 
 
 def ordinary_building(b, z, C, detail):
+    # The rotunda's upper drum is wider than the entry footprint and has
+    # a suspended circular cap. A generic extrusion would seal both doors.
+    if b['id'] == colleges.HALL:
+        return colleges.lecture_hall(b, z, C, detail)
+    if b['id'] == colleges.LAB:
+        from humanities_facades import finish as cladding
+
+        C = {
+            **C,
+            'white': cladding(C, 'agriSpandrel', (0.094, 0.121, 0.143), 0.54, 0.19),
+            'residenceGlass': cladding(
+                C, 'agriTeachingGlass', (0.102, 0.175, 0.228), 0.29, 0.27
+            ),
+        }
     if b.get('form', {}).get('version') != 1:
         raise ValueError(
             f'{b["id"]}: run data:prepare before rebuilding ordinary buildings'
@@ -1094,7 +1112,6 @@ def ordinary_building(b, z, C, detail):
         colleges.MEDICINE,
         colleges.SPORTS_WING,
         colleges.LIFE,
-        colleges.HALL,
         colleges.EAST_GYM,
         colleges.REPRODUCTION_INSTITUTE,
     ):
@@ -1143,10 +1160,12 @@ def ordinary_building(b, z, C, detail):
         and any(f['rule'].get('windowBands') for f in b['form'].get('facades', []))
     ):
         m.add_part('西门院名与窗间壁柱', arts_entry_sign(b, z, C, detail))
-        # The custom court includes the glazing on all three sides and the blind end.
+        # The custom court includes its three glazed walls and north end.
+        # The southwest return is a blind recess (street view looking
+        # southeast), detailed in arts_elevations along with the side walls.
         form = b['form']
         facades = [
-            {**f, 'rule': {'windows': False}} if f['edge'] in (9, 10, 11, 12) else f
+            {**f, 'rule': {'windows': False}} if f['edge'] in (8, 9, 10, 11, 12) else f
             for f in form['facades']
         ]
         b = {**b, 'form': {**form, 'facades': facades}}
@@ -1214,7 +1233,7 @@ def ordinary_building(b, z, C, detail):
     for edge, facade in enumerate(facade_segments(b)):
         if infill and infill.facade(b, edge, facade, z, C, detail, windows):
             continue
-        if b['id'] in (colleges.LAB, colleges.HALL) or (
+        if b['id'] == colleges.LAB or (
             facade.get('ring', 0) == 0
             and facade.get('edge', edge) in colleges.PHOTO_EDGES.get(b['id'], ())
         ):
@@ -1523,9 +1542,10 @@ def ordinary_building(b, z, C, detail):
     m.add_part('未核立面沿用原窗格' if college else '04_立面窗格', windows)
     if b['id'] == wuzhi.ID:
         m.add_part('05_物理资治楼立面', wuzhi.fronts(wuzhi_source, z, C, detail))
-    if b['id'] == CIVIL and detail:
-        m.add_part('土木东南檐面题字与分缝', civil_finish)
     if b['id'] == CIVIL:
+        m.add_part(
+            '土木东南檐面题字与分缝' if detail else '土木东南檐面题字', civil_finish
+        )
         from civil_court import civil_court
         from civil_elevations import civil_elevations
 

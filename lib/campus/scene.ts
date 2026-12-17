@@ -1,10 +1,18 @@
 import { loadCampusBoundary } from './boundary-data';
 import { translate, type Locale, type Message } from './i18n';
-import { createNightStyle, createRoadLights } from './night';
+import { streetLayer } from './streetscape';
+import { createNightStyle } from './night';
+import { courtReflections } from './court-reflections';
+import { plazaReflection } from './time-reflection';
 import { createPalette } from './palette';
+import { createLake } from './lake';
 import { createSky, fogRange } from './sky';
-import { LIGHTING } from './lighting';
-import { searchableBuildings } from './navigation';
+import { campusRenderer, createSceneLighting } from './scene-lighting';
+import {
+  getPlaceSearchIndex,
+  isFeaturedBuilding,
+  searchableBuildings,
+} from './navigation';
 import * as THREE from 'three';
 import { bindMapNavigation } from './scene-navigation';
 import {
@@ -27,36 +35,41 @@ import {
   benchmarkOrbitEnabled,
   buildingPose,
   campusOverviewPoints,
+  composeProjection,
+  frameSharedCamera,
   landmarkPose,
   orbitPose,
   overviewPose,
   viewPose,
   type MapView,
 } from './camera';
-import { DEFAULT_LAYERS } from './types';
+import { createModelLayers } from './scene-layers';
 import { QualityControl } from './quality';
 import { FramePacer, FrameStats } from './frame-pacing';
 import { BenchmarkOrbit } from './benchmark-orbit';
-import { ShadowFrustum } from './shadow-frustum';
 import { disposeObject, freezeStaticTransforms } from './resources';
-import {
-  batchBaseCampus,
-  type BaseBatchController,
-} from './campus-batching';
+import { batchBaseCampus, type BaseBatchController } from './campus-batching';
 import { createBoundary } from './boundary';
 import { createContextStyle } from './context-style';
 import { createModelLoader, matchGround, refineBase } from './scene-base';
 import { createDetailStreaming } from './scene-details';
 import { createSceneEffects } from './scene-effects';
-import { createModelPipeline } from './scene-models';
-import { createSceneTrees } from './scene-trees';
-import { downloadCanvas } from './scene-export';
-import { createSceneLabels } from './scene-labels';
-import { createScenePicking, forwardOverlayWheel } from './scene-pointer';
 import {
-  buildingSelectionEdges,
-  THIRD_TEACHING,
-} from './teaching-three-outline';
+  createModelPipeline,
+  foregroundProgress,
+  type LoadProgress,
+} from './scene-models';
+import { createSceneTrees } from './scene-trees';
+import { createSceneExport } from './scene-export';
+import { createSceneLabels } from './scene-labels';
+import { labelOcclusion } from './labels';
+import { createScenePicking, forwardOverlayWheel } from './scene-pointer';
+import { THIRD_TEACHING } from './teaching-three-outline';
+import {
+  clearSelection,
+  highlightLandmark,
+  highlightBuilding,
+} from './scene-selection';
 import type {
   Building,
   Landmark,
@@ -64,7 +77,6 @@ import type {
   Preset,
   SceneController,
   Metrics,
-  LayerKey,
   LandmarkView,
   ViewportFrame,
 } from './types';
@@ -99,28 +111,27 @@ export function createScene(
   const scene = new THREE.Scene();
   let convexCulling: ReturnType<typeof createConvexCulling> | null = null;
   let convexPreparation: ReturnType<typeof setTimeout> | undefined;
-  const contextStyle = createContextStyle();
+  const contextStyle = createContextStyle(buildings);
   const palette = createPalette(buildings);
-  const nightStyle = createNightStyle();
-  let roadLights: ReturnType<typeof createRoadLights> | null = null;
   const sky = createSky();
+  const plaza = plazaReflection(() => {
+    dirty = true;
+  });
+  const courts = courtReflections(() => {
+    dirty = true;
+  });
+  const nightStyle = createNightStyle(
+    sky.texture,
+    contextStyle.surroundings,
+    plaza,
+    courts,
+  );
+  const dynamic = new THREE.Group();
+  scene.add(dynamic);
+  const lake = createLake(contextStyle.foliage, dynamic);
   scene.background = sky.texture;
   scene.fog = sky.fog;
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance',
-    preserveDrawingBuffer: false,
-  });
-  renderer.debug.checkShaderErrors = import.meta.env.DEV;
-  renderer.info.autoReset = false;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
-  const shadowVolume = new ShadowFrustum();
+  const renderer = campusRenderer();
   let shadowUpdates = 0;
   const canvas = renderer.domElement;
   canvas.setAttribute(
@@ -144,28 +155,16 @@ export function createScene(
     RIGHT: THREE.MOUSE.PAN,
   };
   const releaseWheel = forwardOverlayWheel(host.parentElement ?? host, canvas);
-  const ambient = new THREE.HemisphereLight('#d4e6fa', '#818363', 0.72);
-  scene.add(ambient);
-  const sun = new THREE.DirectionalLight('#fff3de', 3.35);
-  sun.position.set(-700, 1400, 600);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.00008;
-  sun.shadow.normalBias = 0.18;
-  scene.add(sun);
-  scene.add(sun.target);
-  const fill = new THREE.DirectionalLight('#c3dcec', 0.18);
-  fill.position.set(1000, 600, -700);
-  scene.add(fill);
-  const layers = { ...DEFAULT_LAYERS };
+  const lighting = createSceneLighting(scene, renderer);
+  const { layers, detailLayer, orbitRoots, syncModels } =
+    createModelLayers(landmarks);
   const boundaryRoot = new THREE.Group();
   let overviewPoints: THREE.Vector3[] | null = null;
   scene.add(boundaryRoot);
   let boundaryReady = false,
     boundaryLoading = false,
     boundaryFailed = false;
-  const dynamic = new THREE.Group();
-  scene.add(dynamic);
+
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(30000, 30000),
     new THREE.MeshStandardMaterial({ color: '#b8c9a9', roughness: 1 }),
@@ -203,8 +202,17 @@ export function createScene(
   });
   const syncEffects = () => effects.sync(profile.postprocessing, initialReady);
   function renderScene() {
-    const cull = modeSmooth && !renderer.shadowMap.enabled;
-    trees.prepare(camera, cull);
+    if (
+      lake.syncPlanting(
+        scene,
+        camera.position,
+        layers.water && layers.vegetation,
+      )
+    )
+      renderer.shadowMap.needsUpdate = true;
+    const cull = modeSmooth && !renderer.shadowMap.enabled && !lake.settled;
+    streets.current?.prepare(camera, profile.level);
+    streets.fittings?.prepare(camera, profile.level, details.loaded);
     if (!convexCulling) return drawScene();
     convexCulling.render(camera, cull, drawScene);
   }
@@ -212,19 +220,31 @@ export function createScene(
     if (scene.fog instanceof THREE.Fog) {
       Object.assign(
         scene.fog,
-        fogRange(preset, camera.position.distanceTo(controls.target)),
+        fogRange(
+          preset,
+          camera.position.distanceTo(controls.target),
+          camera.position.y,
+        ),
       );
     }
     renderer.setRenderTarget(null);
     renderer.info.reset();
     if (renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate)
       shadowUpdates++;
+    lake.render(
+      renderer,
+      scene,
+      camera,
+      layers.water && (qualityControl.quality === 'fine' || lake.settled),
+      (mirror) => trees.prepare(camera, lighting.casterFrustum(), mirror, profile.level),
+    );
     if (!effects.render()) renderer.render(scene, camera);
   }
   let lastFrame = 0;
   let benchmarkRun: BenchmarkOrbit | null = null;
   const framePacer = new FramePacer();
   const stats = new FrameStats(performance.now());
+  let poseChanged = false;
   let dirty = true;
   let pendingRequest = 0;
   let frame: ViewportFrame = {
@@ -235,6 +255,7 @@ export function createScene(
   };
   // UI occlusion can change without changing the current camera composition.
   let cameraFrame = frame;
+  let fixedEye = false;
   let framedWidth = host.clientWidth;
   let framedHeight = host.clientHeight;
   let selectedView: LandmarkView = 'oblique';
@@ -247,10 +268,12 @@ export function createScene(
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let baseLoading = false;
   const lifecycle = new AbortController();
-  const progresses = new Map<
-    string,
-    { label: string; name?: string; fraction: number }
-  >();
+  const streets = streetLayer(scene, contextStyle, lifecycle.signal, () => {
+    models.applyLighting(scene);
+    applyLayers();
+    updateLoadStatus();
+  });
+  const progresses = new Map<string, LoadProgress>();
   let tween: {
     from: THREE.Vector3;
     to: THREE.Vector3;
@@ -258,7 +281,9 @@ export function createScene(
     toTarget: THREE.Vector3;
     start: number;
   } | null = null;
+  const multiDraw = renderer.extensions.has('WEBGL_multi_draw');
   const models = createModelPipeline({
+    multiDraw,
     loader,
     palette,
     contextStyle,
@@ -273,6 +298,8 @@ export function createScene(
     },
   });
   const trees = createSceneTrees({
+    foliage: contextStyle.foliage,
+    onDensity: (sectors) => contextStyle.setTrees(sectors),
     scene,
     lifetime: lifecycle.signal,
     nightStyle,
@@ -325,9 +352,11 @@ export function createScene(
       updateLoadStatus();
     },
   });
+  const blocked = labelOcclusion(buildings);
   const labels = createSceneLabels({
     host,
-    landmarks,
+    blocked,
+    landmarks: getPlaceSearchIndex(buildings, landmarks).stops,
     invalidate: () => {
       dirty = true;
     },
@@ -337,14 +366,17 @@ export function createScene(
       focus(id);
     },
   });
-  const labelHidden = (l: Landmark) => !layers[detailLayer('landmark-' + l.id)];
+  const labelHidden = (l: Landmark | Building) =>
+    !layers[detailLayer('landmark-' + l.id)];
   const orbitOffset = new THREE.Vector3();
   const orbitAxis = new THREE.Vector3(0, 1, 0);
   function setLocale(value: Locale) {
     locale = value;
     canvas.setAttribute(
       'aria-label',
-      t('广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景'),
+      t(
+        '广西大学三维校园，方向键或 WASD 贴地平移，加减键缩放，Q 和 E 旋转，Home返回全景',
+      ),
     );
     labels.setLocale(value);
   }
@@ -394,21 +426,19 @@ export function createScene(
     camera,
     controls,
     terrain,
-    (direction, far) => {
-      const roots = (baseRoot?.children ?? []).filter(
-        (root) =>
-          classify(root) === 'buildings' || root.name.startsWith('landmark-'),
-      );
-      for (const [key, root] of details.loaded)
-        if (detailLayer(key) === 'buildings' || key.startsWith('landmark-'))
-          roots.push(root);
-      return orbitSurfaceDistance(camera.position, direction, far, roots);
-    },
+    (direction, far) =>
+      orbitSurfaceDistance(
+        camera.position,
+        direction,
+        far,
+        orbitRoots(baseRoot, details.loaded),
+      ),
     () => {
       restoredPose = null;
       tween = null;
       autoFramed = false;
       if (orbiting) setOrbit(false);
+      endViewpoint();
       callbacks.onInteract();
       dirty = true;
     },
@@ -451,21 +481,6 @@ export function createScene(
     updateFlightCamera();
     dirty = true;
   }
-  function selectionRing(radius: number, center: number[], elevation: number) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius, radius + 0.6, 64),
-      new THREE.MeshBasicMaterial({
-        color: '#d9ae56',
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(center[0], elevation + 0.6, -center[1]);
-    return ring;
-  }
   function focus(
     id: string,
     origin: import('./types').SelectionOrigin = 'manual',
@@ -483,13 +498,7 @@ export function createScene(
     setOrbit(false);
     composeViewport();
     frameLandmark();
-    clearGroup(highlight);
-    // Bridges are already distinct; a ring would cut across them.
-    if (l.placeKind !== 'bridge') {
-      const [x0, y0, x1, y1] = l.bounds;
-      const radius = Math.max(12, Math.hypot(x1 - x0, y1 - y0) * 0.54);
-      highlight.add(selectionRing(radius, l.center, l.elevation));
-    }
+    highlightLandmark(highlight, l);
     callbacks.onSelect(id, origin);
     details.reconcile(true);
   }
@@ -506,30 +515,9 @@ export function createScene(
     setOrbit(false);
     composeViewport();
     frameLandmark();
-    drawBuildingHighlight(b);
+    highlightBuilding(highlight, b, baseRoot, manifest?.zones ?? []);
     callbacks.onSelect(id, origin);
     details.reconcile(true);
-  }
-  function drawBuildingHighlight(b: Building) {
-    clearGroup(highlight);
-    const edges = buildingSelectionEdges(b, baseRoot, manifest?.zones ?? []);
-    if (edges) {
-      const outline = new THREE.LineSegments(
-        edges,
-        new THREE.LineBasicMaterial({
-          color: '#e0b552',
-          transparent: true,
-          opacity: 0.95,
-          depthTest: false,
-        }),
-      );
-      outline.renderOrder = 10;
-      highlight.add(outline);
-    }
-    const [x0, y0, x1, y1] = b.modelBounds ?? b.bounds;
-    const center = b.modelBounds ? [(x0 + x1) / 2, (y0 + y1) / 2] : b.center;
-    const radius = Math.max(10, Math.hypot(x1 - x0, y1 - y0) * 0.54);
-    highlight.add(selectionRing(radius, center, b.elevation));
   }
   function frameLandmark(animate = true) {
     const place = landmarks.find((p) => p.id === selected);
@@ -539,7 +527,14 @@ export function createScene(
       (b) => b.landmark === selected,
     )?.architecture;
     const pose = building
-      ? buildingPose(building, selectedView, cameraFrame, viewport, camera.fov)
+      ? buildingPose(
+          building,
+          selectedView,
+          cameraFrame,
+          viewport,
+          camera.fov,
+          blocked,
+        )
       : place
         ? landmarkPose(
             place,
@@ -568,11 +563,15 @@ export function createScene(
   }
   function setOrbit(on: boolean) {
     restoredPose = null;
-    orbiting =
-      on && landmarks.some((p) => p.id === selected) && !reduced.matches;
+    const place =
+      landmarks.find((p) => p.id === selected) ??
+      (selected && isFeaturedBuilding(selected)
+        ? namedBuildings.get(selected)
+        : undefined);
+    orbiting = Boolean(on && place && !reduced.matches);
     benchmarkRun = null;
     callbacks.onOrbit(orbiting);
-    if (orbiting) {
+    if (orbiting && place) {
       composeViewport();
       selectedView = 'oblique';
       // Asset bounds change during calibration. A benchmark must retain the
@@ -590,7 +589,6 @@ export function createScene(
         stats.restart(startedAt);
         return;
       }
-      const place = landmarks.find((p) => p.id === selected)!;
       const fit = orbitPose(
         place,
         details.loaded.get('landmark-' + place.id),
@@ -600,15 +598,15 @@ export function createScene(
       moveTo(fit.target, fit.position);
     }
   }
-  function composeViewport() {
+  function composeViewport(keepEye = false) {
     cameraFrame = frame;
-    camera.setViewOffset(
+    fixedEye = keepEye;
+    composeProjection(
+      camera,
+      frame,
       host.clientWidth,
       host.clientHeight,
-      host.clientWidth / 2 - (frame.left + frame.width / 2),
-      host.clientHeight / 2 - (frame.top + frame.height / 2),
-      host.clientWidth,
-      host.clientHeight,
+      fixedEye,
     );
     cameraChanged = true;
     dirty = true;
@@ -618,13 +616,13 @@ export function createScene(
     const resized =
       framedWidth !== host.clientWidth || framedHeight !== host.clientHeight;
     dirty = true;
-    // A panel toggle only changes label occlusion. Preserve position, target and
-    // projection, including during an orbit or an in-flight navigation tween.
-    if (frameReady && !resized && !reframe) return;
+    // Only saved photos refit the lens on a panel toggle. Keep the projection
+    // unchanged during normal navigation, orbits and in-flight tweens.
+    if (frameReady && !resized && !reframe && !fixedEye) return;
     frameReady = true;
     framedWidth = host.clientWidth;
     framedHeight = host.clientHeight;
-    composeViewport();
+    composeViewport(fixedEye);
     if (restoredPose?.position) applyRestoredPose();
     else if (orbiting) setOrbit(true);
     else if (selected && autoFramed) frameLandmark();
@@ -635,7 +633,7 @@ export function createScene(
     return (
       (Math.tan((camera.fov * Math.PI) / 360) *
         Math.min(cameraFrame.width, cameraFrame.height)) /
-      host.clientHeight
+      (camera.zoom * host.clientHeight)
     );
   }
   function getSnapshot(): CameraSnapshot {
@@ -653,30 +651,62 @@ export function createScene(
     if (!restoredPose?.position || !restoredPose.target || !restoredPose.span)
       return;
     const target = new THREE.Vector3(...restoredPose.target);
-    const offset = new THREE.Vector3(...restoredPose.position)
-      .sub(target)
-      .normalize();
-    const distance = Math.max(
-      controls.minDistance,
-      Math.min(controls.maxDistance, restoredPose.span / visibleTangent()),
-    );
     tween = null;
     autoFramed = false;
     navigation.reset(restoreSubjectPivot(restoredPose));
     controls.target.copy(target);
-    camera.position.copy(target).addScaledVector(offset, distance);
+    frameSharedCamera(
+      camera,
+      cameraFrame,
+      host.clientHeight,
+      target,
+      new THREE.Vector3(...restoredPose.position),
+      restoredPose.span,
+      controls.minDistance,
+      controls.maxDistance,
+    );
     liftAboveGround(camera.position, terrain, controls.target);
     controls.update();
     dirty = true;
   }
+  function clearRestoredPlace() {
+    setOrbit(false);
+    setHovered(null);
+    if (!selected) return;
+    selected = null;
+    clearSelection(highlight);
+    callbacks.onSelect(null, 'restore');
+  }
   function restoreSnapshot(snapshot: Partial<CameraSnapshot>) {
     if (snapshot.preset) setPreset(snapshot.preset);
+    if (snapshot.viewpoint && snapshot.position && snapshot.target) {
+      frameViewpoint({ position: snapshot.position, target: snapshot.target });
+      return;
+    }
     if (snapshot.selected) {
       focus(snapshot.selected, 'restore');
       if (snapshot.view) landmarkView(snapshot.view);
+    } else if (snapshot.position && selected) {
+      clearRestoredPlace();
+      composeViewport();
     }
+    if (!snapshot.position && !snapshot.selected) return;
     restoredPose = snapshot.position ? snapshot : null;
     if (frameReady) applyRestoredPose();
+  }
+  function frameViewpoint(pose: Pick<CameraSnapshot, 'position' | 'target'>) {
+    clearRestoredPlace();
+    autoFramed = false;
+    composeViewport(true);
+    jumpTo({
+      position: new THREE.Vector3(...pose.position),
+      target: new THREE.Vector3(...pose.target),
+    });
+    if (qualityControl.setStill(true)) applyQuality();
+    details.reconcile(true);
+  }
+  function endViewpoint() {
+    if (qualityControl.setStill(false)) applyQuality();
   }
   function overview(animate = true) {
     const pose = overviewPose(overviewPoints, cameraFrame, {
@@ -687,62 +717,34 @@ export function createScene(
     else jumpTo(pose);
   }
   overview(false);
-  function classify(o: THREE.Object3D) {
-    let p: THREE.Object3D | null = o;
-    while (p) {
-      if (p.userData.layer) return p.userData.layer as string;
-      p = p.parent;
-    }
-    return '';
-  }
   function syncRoadLights() {
-    if (preset === 'night' && baseRoot && !roadLights) {
-      roadLights = createRoadLights(baseRoot);
-      scene.add(roadLights);
-    }
-    if (roadLights) {
-      roadLights.visible = preset === 'night' && layers.roads;
-      roadLights.material.uniforms.pixelRatio.value = renderer.getPixelRatio();
-    }
+    streets.current?.sync(
+      layers.vegetation,
+      layers.roads,
+      preset === 'night',
+      renderer.getPixelRatio(),
+    );
   }
-  function detailLayer(key: string): LayerKey {
-    if (key.startsWith('basketball-bank-')) return 'sports';
-    return key.startsWith('infra-') ||
-      landmarks.some(
-        (l) => 'landmark-' + l.id === key && l.placeKind === 'bridge',
-      )
-      ? 'roads'
-      : 'buildings';
+  function syncReflections() {
+    courts.setActive(
+      preset === 'day' &&
+        !modeSmooth &&
+        layers.vegetation &&
+        layers.buildings &&
+        layers.roads &&
+        layers.water,
+      details.loaded,
+    );
   }
   function applyLayers() {
-    for (const [key, root] of details.loaded) {
-      const isZone =
-        key.startsWith('chunk-') ||
-        key.startsWith('infra-') ||
-        key.startsWith('basketball-bank-');
-      const visible =
-        details.isWanted(key) &&
-        layers[detailLayer(key)] &&
-        (!isZone || !modeSmooth);
-      if (root.visible !== visible) {
-        root.visible = visible;
-        if (layers[detailLayer(key)] && key.startsWith('landmark-'))
-          updateLabelAnchors(key.slice('landmark-'.length));
-      }
-    }
-    if (baseRoot) {
-      for (const child of baseRoot.children) {
-        const layer = classify(child);
-        child.visible =
-          layer !== 'navigation' &&
-          layer !== 'context' &&
-          (layers[layer as LayerKey] ?? true) &&
-          !details.loaded.get(child.name)?.visible;
-      }
-      baseBatches?.syncVisibility();
-    }
+    streets.showDetails(layers);
+    models.showCarContacts(layers.roads);
+    syncModels(baseRoot, details, modeSmooth, updateLabelAnchors);
+    baseBatches?.syncVisibility();
     syncRoadLights();
     boundaryRoot.visible = layers.boundary;
+    contextStyle.setLayers(layers.buildings, layers.vegetation);
+    syncReflections();
     trees.setVisible(layers.vegetation);
     labels.setVisible(layers.labels);
     highlight.visible = layers[detailLayer('landmark-' + selected)];
@@ -752,38 +754,24 @@ export function createScene(
   }
   function updateLoadStatus() {
     if (disposed) return;
-    const foreground =
-      progresses.get('landmark-' + selected) ??
-      progresses.get('base') ??
-      progresses.values().next().value;
-    if (foreground) {
-      const percent = Math.round(foreground.fraction * 100);
-      // A request that has not reported bytes yet shows no misleading 0%.
-      callbacks.onStatus(
-        {
-          text: foreground.name
-            ? percent
-              ? '正在加载{name} {percent}%'
-              : '正在加载{name}'
-            : percent
-              ? '{label} {percent}%'
-              : '{label}',
-          values: {
-            label: foreground.label,
-            name: foreground.name ?? '',
-            percent,
-          },
-        },
-        false,
-        foreground.fraction,
-      );
+    const foreground = foregroundProgress(progresses, selected);
+    if (foreground)
+      callbacks.onStatus(foreground.message, false, foreground.fraction);
+    else if (!initialReady) {
+      // A planting plan may still be in flight after the GLBs finish. Do
+      // not leave a completed model's byte counter on the loading screen.
+      if (baseLoading && manifest) {
+        if (!trees.loaded && !trees.failed(false))
+          callbacks.onStatus('正在加载树木');
+        else if (streets.pending) callbacks.onStatus('正在加载道路绿化');
+      }
     } else if (boundaryFailed && layers.boundary)
       callbacks.onStatus('校园边界加载失败，可重试', true);
     else if (trees.failed(details.isWanted('trees-near')))
       callbacks.onStatus('部分树木加载失败，可重试', true);
-    else if (details.hasFailures())
+    else if (details.hasFailures() || streets.failed)
       callbacks.onStatus('部分细节加载失败，可重试', true);
-    else if (initialReady) callbacks.onStatus('');
+    else callbacks.onStatus('');
   }
   async function loadBoundary() {
     if (boundaryLoading || boundaryReady || disposed) return;
@@ -817,20 +805,37 @@ export function createScene(
       manifest = await (boot?.manifest ??
         fetchJson<Manifest>(asset('data/models.json'), lifecycle.signal));
       if (disposed) return;
-      gltf = await models.load(manifest.base, 'base', lifecycle.signal, boot);
+      // Publish the base and both tree layers together. Their independent
+      // retry states keep the map usable if a planting request failed.
+      const [base] = await Promise.allSettled([
+        models.load(manifest.base, 'base', lifecycle.signal, boot),
+        trees.load(manifest),
+        streets.loadPlanting(),
+      ]);
+      if (base.status === 'rejected') throw base.reason;
+      gltf = base.value;
     } catch {
       if (!disposed) callbacks.onStatus('校园加载失败，请检查网络后重试', true);
       return;
     } finally {
       baseLoading = false;
     }
-    if (disposed) return;
+    if (disposed) {
+      disposeObject(gltf.scene);
+      return;
+    }
     baseRoot = gltf.scene;
     scene.add(baseRoot);
     freezeStaticTransforms(baseRoot);
+    lake.attach(baseRoot);
     // A search or restored selection can precede the first model.
     if (selected === THIRD_TEACHING)
-      drawBuildingHighlight(namedBuildings.get(selected)!);
+      highlightBuilding(
+        highlight,
+        namedBuildings.get(selected)!,
+        baseRoot,
+        manifest?.zones ?? [],
+      );
     terrain.attach(baseRoot);
     liftAboveGround(camera.position, terrain, controls.target);
     updateLabelAnchors();
@@ -846,7 +851,7 @@ export function createScene(
     readyMs = Math.round(performance.now());
     applyLayers();
     callbacks.onReady();
-    callbacks.onStatus('');
+    updateLoadStatus();
     // Publish and paint the base before optional CPU-side colour/normal refinement.
     // No additional model or texture transfer; deferred work keeps startup latency flat.
     requestAnimationFrame(() => {
@@ -855,6 +860,7 @@ export function createScene(
         if (disposed || !baseRoot) return;
         if (!(await refineBase(baseRoot, palette, () => disposed))) return;
         const batches = await batchBaseCampus(baseRoot, {
+          spatialRoads: multiDraw,
           nightStyle,
           night: () => preset === 'night',
           isCancelled: () => disposed,
@@ -872,10 +878,8 @@ export function createScene(
       else setTimeout(refine, 0);
     });
     void loadBoundary();
+    streets.loadDetails(manifest.fitments, models.load);
     details.reconcile();
-    void trees.load(manifest).catch(() => {
-      if (!disposed) updateLoadStatus();
-    });
   }
   function setQuality(q: Quality) {
     if (qualityControl.select(q)) effects.resetFailure();
@@ -888,14 +892,8 @@ export function createScene(
       Math.min(window.devicePixelRatio, profile.pixelRatio) *
         profile.resolutionScale,
     );
-    renderer.shadowMap.enabled = profile.shadows;
-    sun.castShadow = profile.shadows;
+    lighting.setShadows(profile.shadows);
     syncEffects();
-    if (!profile.shadows) {
-      sun.shadow.dispose();
-      sun.shadow.map = null;
-      sun.shadow.mapPass = null;
-    }
     trees.configure(profile.treeDensity, profile.nearTrees);
     dirty = true;
     applyLayers();
@@ -904,18 +902,9 @@ export function createScene(
   function setPreset(p: Preset) {
     preset = p;
     scene.fog = sky.setPreset(p);
-    const light = LIGHTING[p];
-    sun.color.set(light.sun);
-    sun.intensity = light.power;
-    ambient.color.set(light.skyLight);
-    ambient.groundColor.set(light.bounce);
-    ambient.intensity = light.hemisphere;
-    fill.color.set(light.fill);
-    fill.intensity = light.fillPower;
-    scene.environmentIntensity = light.environment;
-    renderer.toneMappingExposure = light.exposure;
-    // shadowFrustum owns the target-relative light position, including when
-    // reapplying the same preset while its cached volume is unchanged.
+    plaza.setPreset(p);
+    syncReflections();
+    lighting.setPreset(p);
     effects.setNight(p === 'night');
     syncRoadLights();
     labels.setLight(p);
@@ -936,7 +925,7 @@ export function createScene(
       autoFramed = true;
       selected = null;
       callbacks.onSelect(null);
-      clearGroup(highlight);
+      clearSelection(highlight);
       overview();
       details.reconcile();
       return;
@@ -947,6 +936,7 @@ export function createScene(
     moveTo(pose.target, pose.position, navigation.subjectPivot);
   }
   controls.addEventListener('change', () => {
+    poseChanged = true;
     cameraChanged = true;
     dirty = true;
     pendingRequest = performance.now();
@@ -974,18 +964,29 @@ export function createScene(
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  function shadowFrustum() {
-    const distance = camera.position.distanceTo(controls.target);
-    if (shadowVolume.fit(sun, controls.target, distance, preset))
-      renderer.shadowMap.needsUpdate = true;
-  }
   function metrics(): Metrics {
     const mem = (
       performance as Performance & { memory?: { usedJSHeapSize: number } }
     ).memory;
     return {
       readyMs,
+      captureReady:
+        initialReady &&
+        courts.ready() &&
+        plaza.ready() &&
+        baseRefined &&
+        trees.loaded &&
+        !streets.pending &&
+        !streets.failed &&
+        !details.hasFailures() &&
+        !trees.failed(details.isWanted('trees-near')) &&
+        !pendingRequest &&
+        !lake.pending &&
+        !details.queued &&
+        !tween &&
+        effects.status !== 'loading',
       postprocessing: effects.status,
+      lakeReflection: lake.strength,
       ...(benchmarkOrbit
         ? {
             benchmark: {
@@ -1050,7 +1051,32 @@ export function createScene(
       if (f === 1) tween = null;
       dirty = true;
     }
-    if (dirty || moving || tween) {
+    // Input handlers may update OrbitControls before this tick. Only actual
+    // camera motion should drive adaptive quality, not GLB arrival intervals.
+    const inMotion = Boolean(moving || poseChanged || orbiting || tween);
+    poseChanged = false;
+    if (
+      initialReady &&
+      qualityControl.updateCloseup(
+        time,
+        camera.position.distanceTo(controls.target),
+        inMotion,
+        Boolean(orbiting || tween),
+      )
+    )
+      applyQuality();
+    if (!inMotion) stats.pause();
+    if (
+      initialReady &&
+      lake.updateRest(
+        time,
+        camera,
+        inMotion,
+        profile.idleReflections && layers.water,
+      )
+    )
+      dirty = true;
+    if (initialReady && (dirty || moving || tween)) {
       cameraChanged = true;
       // Campus meshes reach 105 m. A third of the clearance above 120 m
       // resolves thin finishes while keeping labels beyond twice the near
@@ -1060,11 +1086,17 @@ export function createScene(
         camera.near = near;
         camera.updateProjectionMatrix();
       }
-      shadowFrustum();
+      lighting.fit(
+        controls.target,
+        camera.position.distanceTo(controls.target),
+        preset,
+      );
       if (
         trees.updateLOD(camera.position, profile.detailRanges?.treeSector ?? 0)
       )
         renderer.shadowMap.needsUpdate = true;
+      if (inMotion && layers.water && !reduced.matches)
+        lake.advance(time - lastFrame);
       renderScene();
       // Paint the complete geometry first. Only the shadow-free smooth tier
       // needs this CPU-side optimisation; switching away cancels its need.
@@ -1084,8 +1116,14 @@ export function createScene(
       }
       dirty = false;
       lastFrame = time;
-      stats.rendered(time, Boolean(orbiting || moving || tween));
-      labels.layout(camera, { hovered, selected, frame, hidden: labelHidden });
+      if (inMotion) stats.rendered(time, true);
+      labels.layout(camera, {
+        hovered,
+        selected,
+        frame,
+        hidden: labelHidden,
+        buildingsVisible: layers.buildings,
+      });
     }
 
     if (cameraChanged && time - cameraSampleAt > 200) {
@@ -1096,13 +1134,7 @@ export function createScene(
     if (benchmarkRun ? benchmarkRun.sampleDue() : stats.due(time)) {
       const activeFrames = stats.sample(time);
       callbacks.onMetrics?.(metrics());
-      if (
-        qualityControl.sample(
-          stats.fps,
-          activeFrames,
-          orbiting || Boolean(tween) || Boolean(moving),
-        )
-      )
+      if (qualityControl.sample(stats.fps, activeFrames, inMotion))
         applyQuality();
     }
     if (
@@ -1154,13 +1186,17 @@ export function createScene(
     view,
     zoomStart: (direction: 1 | -1) => navigation.zoomPress(direction),
     zoomStop: () => navigation.zoomRelease(),
-    exportImage: async () => {
-      renderScene();
-      const segments = [t('广西大学 校园地图'), '© OpenStreetMap contributors'];
-      if (layers.boundary && boundaryReady)
-        segments.push(t('白色细线：校园大致边界'));
-      await downloadCanvas(canvas, segments, t('广西大学-校园视图.png'));
-    },
+    exportImage: createSceneExport({
+      renderer,
+      camera,
+      sync: () => {
+        syncEffects();
+        syncRoadLights();
+      },
+      render: renderScene,
+      showBoundary: () => layers.boundary && boundaryReady,
+      t,
+    }),
     retry: () => {
       // A rejected decoderPending is permanent for that loader instance.
       // All subsequent parses must share a fresh decoder after a failed preload.
@@ -1168,6 +1204,8 @@ export function createScene(
       if (!initialReady) void initialize();
       else {
         void loadBoundary();
+        void streets.loadPlanting();
+        streets.loadDetails(manifest?.fitments, models.load);
         details.retry();
         trees.resetFailures();
         details.reconcile();
@@ -1180,6 +1218,8 @@ export function createScene(
     setLocale,
     getSnapshot,
     restoreSnapshot,
+    frameViewpoint,
+    endViewpoint,
     dispose: () => {
       disposed = true;
       lifecycle.abort();
@@ -1197,16 +1237,13 @@ export function createScene(
       disposeObject(scene);
       contextStyle.dispose();
       effects.dispose();
+      lake.dispose();
+      plaza.dispose();
+      courts.dispose();
       sky.dispose();
       renderer.dispose();
       canvas.remove();
       labels.dispose();
     },
   };
-}
-function clearGroup(group: THREE.Group) {
-  for (const c of group.children.slice()) {
-    group.remove(c);
-    disposeObject(c);
-  }
 }

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -33,9 +34,10 @@ import {
 } from '@/components/campus-map-tools';
 import { CampusMinimap } from '@/components/campus-minimap';
 import { CampusPlaceDetail } from '@/components/campus-place-detail';
-import { CampusPlaces } from '@/components/campus-places';
+import { CampusPlaces, type PlaceFilter } from '@/components/campus-places';
 import { CampusShare } from '@/components/campus-share';
 import { CampusTour } from '@/components/campus-tour';
+import { CampusViewpoints } from '@/components/campus-viewpoints';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSceneFrame, useVisualViewport } from '@/hooks/use-campus-layout';
 import { useCampusTour } from '@/hooks/use-campus-tour';
@@ -43,7 +45,11 @@ import { asset, prefetchBase } from '@/lib/campus/boot';
 import { createCameraStore } from '@/lib/campus/camera-store';
 import { createLoadStatusStore } from '@/lib/campus/load-status-store';
 import type { MessageKey } from '@/lib/campus/i18n';
-import { destinationName, searchableBuildings } from '@/lib/campus/navigation';
+import {
+  destinationName,
+  getPlaceSearchIndex,
+  searchableBuildings,
+} from '@/lib/campus/navigation';
 import { decodeShare } from '@/lib/campus/share';
 import { fetchJson } from '@/lib/campus/streaming';
 import type {
@@ -58,6 +64,7 @@ import type {
   SceneController,
 } from '@/lib/campus/types';
 import { DEFAULT_LAYERS } from '@/lib/campus/types';
+import type { Viewpoint } from '@/lib/campus/viewpoints';
 export default function CampusApp() {
   return (
     <CampusLocaleProvider>
@@ -87,6 +94,7 @@ function CampusMap() {
   const [ready, setReady] = useState(false),
     [selected, setSelected] = useState<string | null>(null),
     [query, setQuery] = useState(''),
+    [placeFilter, setPlaceFilter] = useState<PlaceFilter>('all'),
     [tab, setTab] = useState('explore');
   const [layers, setLayers] = useState(DEFAULT_LAYERS),
     [preset, setPreset] = useState<Preset>('day'),
@@ -102,7 +110,8 @@ function CampusMap() {
     (id: string) => controller.current?.focus(id, 'tour'),
     [],
   );
-  const tour = useCampusTour(landmarks, visitTourStop);
+  const { stops } = getPlaceSearchIndex(buildings, landmarks);
+  const tour = useCampusTour(stops, visitTourStop);
   const { setPlaying: setTour, setIndex: setTourIndex } = tour;
   const settings = useRef({
     layers: DEFAULT_LAYERS,
@@ -110,6 +119,20 @@ function CampusMap() {
     quality: 'auto' as Quality,
   });
   const presetEdited = useRef(false);
+  const [viewpoint, setViewpoint] = useState<string | null>(null);
+  const framing = viewpoint !== null;
+  useLayoutEffect(() => {
+    const scene = controller.current;
+    if (!scene || !ready || !framing) return;
+    const preferences = settings.current;
+    // Keep the campus outline and its legend under the user's layer control.
+    scene.setLayer('labels', false);
+    return () => {
+      if (controller.current !== scene) return;
+      scene.endViewpoint();
+      scene.setLayer('labels', preferences.layers.labels);
+    };
+  }, [framing, ready]);
   useEffect(() => {
     // Portals (dialogs, menus, tooltips) render outside the app, so the theme sits on <html>.
     const night = preset === 'night';
@@ -185,6 +208,7 @@ function CampusMap() {
         if (!active || !host.current) return;
         // Development serves the complete survey, including off-campus records.
         const bs = catalogue.filter((building) => building.insideCampus);
+        const route = getPlaceSearchIndex(bs, ls).stops;
         setBuildings(bs);
         setLandmarks(ls);
         let c: SceneController;
@@ -209,10 +233,11 @@ function CampusMap() {
               },
               onSelect: (id, origin = 'manual') => {
                 if (active) {
+                  setViewpoint(null);
                   setSelected(id);
                   setFramingRequest((value) => value + 1);
                   setLandmarkView('oblique');
-                  const stop = ls.findIndex((place) => place.id === id);
+                  const stop = route.findIndex((place) => place.id === id);
                   // Ordinary buildings are not tour stops; the tour keeps its place.
                   if (stop >= 0) setTourIndex(stop);
                   if (origin !== 'tour') {
@@ -273,19 +298,35 @@ function CampusMap() {
         c.setPreset(settings.current.preset);
         for (const key of Object.keys(settings.current.layers) as LayerKey[])
           c.setLayer(key, settings.current.layers[key]);
-        const shared = decodeShare(location.hash, [
+        const places = [
           ...ls.map((l) => l.id),
           ...searchableBuildings(bs, ls).map((b) => b.id),
-        ]);
-        if (shared) {
-          if (presetEdited.current) shared.preset = settings.current.preset;
+        ];
+        const restoreLink = (initial: boolean) => {
+          const shared = decodeShare(location.hash, places);
+          if (!shared) return;
+          // A choice made during initial loading takes precedence over the
+          // opening link. Subsequent links carry their own light and pose.
+          if (initial && presetEdited.current)
+            shared.preset = settings.current.preset;
+          if (shared.selected || shared.position) setTour(false);
           c.restoreSnapshot(shared);
+          if (shared.selected || shared.position) {
+            setViewpoint(shared.viewpoint ?? null);
+            setTab(shared.viewpoint ? 'environment' : 'explore');
+            setLandmarkView(
+              shared.view ?? (shared.position ? null : 'oblique'),
+            );
+          }
           if (shared.preset) {
             settings.current.preset = shared.preset;
             setPreset(shared.preset);
           }
-          setLandmarkView(shared.view ?? (shared.position ? null : 'oblique'));
-        }
+        };
+        restoreLink(true);
+        window.addEventListener('hashchange', () => restoreLink(false), {
+          signal: lifetime.signal,
+        });
       })
       .catch(() => {
         if (active) {
@@ -309,7 +350,7 @@ function CampusMap() {
   }, []);
   const keyboardOpen = useVisualViewport(host);
   useSceneFrame({ ready, collapsed, framingRequest, host, dock, controller });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingFocus.current || collapsed) return;
     const destination = pendingFocus.current;
     pendingFocus.current = null;
@@ -351,6 +392,8 @@ function CampusMap() {
   }
   const choose = useCallback(
     (id: string) => {
+      const body = dock.current?.querySelector<HTMLElement>('.dock-body');
+      if (body) menuScroll.current = body.scrollTop;
       setTour(false);
       controller.current?.focus(id);
     },
@@ -361,7 +404,11 @@ function CampusMap() {
     ? buildings.find((b) => b.id === selected || b.landmark === selected)
     : undefined;
   const current = currentLandmark ?? currentBuilding;
-  const currentName = current ? destinationName(current, locale, query) : '';
+  // Keep the search text available on return without renaming a tour stop.
+  const touring = tour.started && stops[tour.index]?.id === selected;
+  const currentName = current
+    ? destinationName(current, locale, touring ? '' : query)
+    : '';
   function hoverPlace(id: string | null) {
     controller.current?.setHovered(id);
   }
@@ -384,6 +431,19 @@ function CampusMap() {
     setPreset(p);
     controller.current?.setPreset(p);
   }
+  function changeViewpoint(next: Viewpoint | null) {
+    if (!next) {
+      setViewpoint(null);
+      return;
+    }
+    const scene = controller.current;
+    if (!ready || !scene) return;
+    setTour(false);
+    if (next.preset !== settings.current.preset) changePreset(next.preset);
+    scene.frameViewpoint(next);
+    setPanelExpanded(false);
+    setViewpoint(next.id);
+  }
   function changeQuality(q: Quality) {
     settings.current.quality = q;
     setQuality(q);
@@ -391,6 +451,7 @@ function CampusMap() {
   }
   function view(v: MapView) {
     setTour(false);
+    setViewpoint(null);
     setLandmarkView(null);
     controller.current?.view(v);
     if (v === 'overview') {
@@ -470,7 +531,11 @@ function CampusMap() {
           className="dock-body"
           hidden={collapsed}
           onScroll={(event) => {
-            if (panelMode === 'menu' && tab === 'explore')
+            if (
+              panelMode === 'menu' &&
+              tab === 'explore' &&
+              !pendingFocus.current
+            )
               menuScroll.current = event.currentTarget.scrollTop;
           }}
         >
@@ -495,6 +560,7 @@ function CampusMap() {
               <Tabs
                 value={tab}
                 onValueChange={(v) => {
+                  setViewpoint(null);
                   setTab(String(v));
                   if (dock.current) {
                     const body = dock.current.querySelector('.dock-body');
@@ -549,11 +615,19 @@ function CampusMap() {
                     landmarks={landmarks}
                     buildings={buildings}
                     query={query}
+                    filter={placeFilter}
+                    onFilterChange={(filter) => {
+                      setPlaceFilter(filter);
+                      dock.current?.querySelector('.dock-body')?.scrollTo(0, 0);
+                    }}
                     selected={selected}
                     hovered={hovered}
                     ready={ready}
                     failed={error}
-                    onQueryChange={setQuery}
+                    onQueryChange={(value) => {
+                      setQuery(value);
+                      dock.current?.querySelector('.dock-body')?.scrollTo(0, 0);
+                    }}
                     onSearchFocus={() => {
                       pauseMotion();
                       setPanelExpanded(true);
@@ -567,7 +641,13 @@ function CampusMap() {
                   <CampusLayerSettings layers={layers} onToggle={toggleLayer} />
                 </TabsContent>
                 <TabsContent value="environment" className="settings-content">
+                  <CampusViewpoints
+                    active={viewpoint}
+                    ready={ready}
+                    onChange={changeViewpoint}
+                  />
                   <CampusLightingSettings
+                    viewpoint={viewpoint}
                     preset={preset}
                     quality={quality}
                     onPresetChange={changePreset}
@@ -597,7 +677,9 @@ function CampusMap() {
               )}
             </div>
           )}
+          {/* The list and the detail sheet restore their own scroll positions. */}
           <CampusMinimap
+            key={panelMode}
             buildings={buildings}
             current={current}
             camera={cameraStore}
@@ -606,7 +688,7 @@ function CampusMap() {
         </div>
         <CampusTour
           tour={tour}
-          landmarks={landmarks}
+          landmarks={stops}
           ready={ready}
           collapsed={collapsed}
         />
@@ -634,11 +716,7 @@ function CampusMap() {
             {t('校园大致边界')}
           </span>
         )}
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a href={asset('credits.html')} target="_blank" rel="noreferrer">
           © OpenStreetMap contributors
         </a>
       </footer>
@@ -667,6 +745,7 @@ function CampusMap() {
       />
       <CampusHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <CampusShare
+        viewpoint={viewpoint}
         open={shareOpen}
         onOpenChange={setShareOpen}
         ready={ready}

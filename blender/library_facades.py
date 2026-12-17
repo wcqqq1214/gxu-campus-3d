@@ -523,6 +523,7 @@ def south_forecourt(z, C, detail):
 
     # Widely spaced green uprights and open rails can be seen over the wall
     # in S; the height, intervals and east end of the fence are estimates.
+    rail = C['libraryRail']
     last = None
     for n in range(20):
         x = -20.1 + n * 2.32
@@ -530,15 +531,22 @@ def south_forecourt(z, C, detail):
         t = (x - a[0]) / (b[0] - a[0])
         y, h = (a[i] + t * (b[i] - a[i]) for i in (1, 2))
         _, y, h = forecourt_section(x, y, h, z)[4]
-        mesh.box(x, y, h + 0.42, 0.075, 0.075, 0.84, planting)
+        mesh.box(x, y, h + 0.524, 0.084, 0.084, 1.072, rail)
+        if detail:
+            mesh.box(x, y, h + 1.066, 0.112, 0.112, 0.04, rail)
+            mesh.box(x, y, h + 0.044, 0.142, 0.142, 0.106, rail)
         if last:
-            for rise in [0.22, 0.52, 0.79] if detail else [0.79]:
+            for rise in [0.146, 0.424, 0.722, 1.01] if detail else [0.146, 1.01]:
                 mesh.line(
                     (last[0], last[1], last[2] + rise),
                     (x, y, h + rise),
-                    0.021,
-                    planting,
+                    0.017,
+                    rail,
                     4,
                 )
+            if detail:
+                for j in range(1, 12):
+                    tx, ty, tz = (p + (q - p) * j / 12 for p, q in zip(last, (x, y, h)))
+                    mesh.box(tx, ty, tz + 0.577, 0.014, 0.014, 0.875, rail)
         last = x, y, h
     return mesh

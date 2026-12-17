@@ -13,8 +13,29 @@ _TOL = 0.009
 _ANCHOR_TOL = 0.0001
 
 
+def tower_bed(x, y, z):
+    """Seat the grass below the kerb west of the old water tower.
+
+    The curb and asphalt have independent triangle edges. Target heights
+    clear the intersections on both native and quantized meshes without
+    touching adjacent trees, the road crown or the brick pavement.
+    """
+    local = np.flatnonzero((x > 221) & (x < 231) & (y > 47) & (y < 63))
+    if not local.size:
+        return z
+    east, north, height = x[local], y[local], z[local]
+    out = z.copy()
+    for e, n, h, level in _SURVEY['tower']:
+        mask = (
+            (abs(east - e) < _TOL) & (abs(north - n) < _TOL) & (abs(height - h) < _TOL)
+        )
+        out[local[mask]] = level
+    return out
+
+
 def fit(x, y, z):
     """Return ENU metres for one terrain batch, matching the original vertices."""
+    z = tower_bed(x, y, z)
     local = np.flatnonzero((x > 98) & (x < 114) & (y > 314) & (y < 347))
     if not local.size:
         return x, y, z

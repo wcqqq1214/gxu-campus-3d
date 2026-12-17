@@ -1,6 +1,8 @@
 import type { LandmarkView, Preset } from './types';
+import { viewpoints } from './viewpoints.ts';
 export interface CameraSnapshot {
   selected: string | null;
+  viewpoint?: string;
   view: LandmarkView | null;
   /** The selected building is still the pivot after manual zoom or rotation. */
   subjectPivot?: boolean;
@@ -15,6 +17,7 @@ const presets = ['morning', 'day', 'evening', 'night'];
 export function encodeShare(snapshot: CameraSnapshot) {
   const params = new URLSearchParams();
   if (snapshot.selected) params.set('place', snapshot.selected);
+  else if (snapshot.viewpoint) params.set('shot', snapshot.viewpoint);
   if (snapshot.view) params.set('view', snapshot.view);
   if (snapshot.selected && snapshot.subjectPivot !== undefined)
     params.set('pivot', snapshot.subjectPivot ? 'place' : 'free');
@@ -61,6 +64,16 @@ export function decodeShare(
     result.position = numbers.slice(0, 3) as CameraSnapshot['position'];
     result.target = numbers.slice(3) as CameraSnapshot['target'];
     result.span = span;
+  }
+  const shot = params.get('shot');
+  if (shot && !result.selected) {
+    const view = viewpoints.find((v) => v.id === shot);
+    if (view) {
+      result.viewpoint = view.id;
+      result.position ??= view.position;
+      result.target ??= view.target;
+      result.preset ??= view.preset;
+    }
   }
   return result.selected || result.position || result.preset ? result : null;
 }

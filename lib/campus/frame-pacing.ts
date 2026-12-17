@@ -55,6 +55,11 @@ export class FrameStats {
     this.lastRendered = time;
   }
 
+  /** Keep this sample's active frames, excluding the gap until motion resumes. */
+  pause() {
+    this.lastRendered = 0;
+  }
+
   due(time: number) {
     return time - this.sampleStart > SAMPLE_MS;
   }

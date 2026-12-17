@@ -21,6 +21,7 @@ export interface ModelManifest {
   zones: StreamAsset[];
   landmarks: StreamAsset[];
   infrastructure?: StreamAsset[];
+  fitments?: StreamAsset;
   sports?: StreamAsset[];
 }
 
