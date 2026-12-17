@@ -9,6 +9,7 @@ import argparse
 import json
 import math
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -483,6 +484,60 @@ def east_lakeside_clearance(rows, lights, beds):
     )
 
 
+def activity_court_clearance(rows, lights, beds):
+    """Reserve the two drives, east door landing and recessed parking bays."""
+    sys.path.insert(0, str(ROOT / 'blender'))
+    try:
+        from activity_drive import BAYS, axis, lane, west_axis, width
+    finally:
+        sys.path.pop(0)
+
+    def clear(item, margin):
+        x, n = item[:2]
+        if not (210 < x < 366 and 4 < n < 110):
+            return True
+        if 42 < n < 109 and abs(x - west_axis(n)) < 4.45 + margin:
+            return False
+        if 5.75 < n < 89.35 and abs(x - axis(n)) < width(n) + margin:
+            return False
+        if 324.8 < x < 343 and 26 < n < 45.95:
+            return False
+        if 338 < x < 353 and 44.2 < n < 49.1:
+            return False
+        if 238 < x < 242.4 + margin and 79 < n < 84:
+            return False
+        return not any(
+            start - margin < n < start + count * 2.62 + margin
+            and 2.4 - margin < side * (x - lane(n)) < 7.9 + margin
+            for side, start, count in BAYS
+        )
+
+    return (
+        [p for p in rows if clear(p, 1.12)],
+        [p for p in lights if clear(p, 0.68)],
+        [p for p in beds if clear(p, 1.85)],
+    )
+
+
+def refit_activity_court(layout, posts):
+    """Keep all hand-placed street furniture outside the edited court intact."""
+    trees, lamps, beds = activity_court_clearance(
+        layout['trees'], layout['lamps'], layout['beds']
+    )
+    seats = {(x, n): (z, angle) for x, n, z, angle in posts}
+    if not seats or len(seats) != len(posts):
+        raise ValueError('Missing or duplicate activity centre lamp seats')
+    lights = []
+    for lamp in lamps:
+        xy = tuple(lamp[:2])
+        if xy in seats:
+            lamp = [*xy, *seats.pop(xy)]
+        lights.append(lamp)
+    if seats:
+        raise ValueError(('Unmatched activity centre lamps', sorted(seats)))
+    return {**layout, 'trees': trees, 'lamps': lights, 'beds': beds}
+
+
 def generate(path):
     g = Grid(path)
     data = {name: read(name) for name in set(ground.INPUT_NAMES + crowns.INPUT_NAMES)}
@@ -513,7 +568,7 @@ def generate(path):
     parking = json.loads((g.path / 'parking.json').read_text())
     planted = parking['trees']
     lights = lamps(g, old + wells + planted + rows)
-    # Anchor the student centre lights on the finished brick, including
+    # Anchor the student centre lights on the finished stone, including
     # both the causeway and the graded section around the water tower.
     lights = [row for row in lights if not sh.contains_xy(entrances, *row[:2])]
     # Along Rongjiang the lamps are on the paved lake bank. Keep the
@@ -614,6 +669,7 @@ def generate(path):
     lights = [p for p in lights if off_stadium(p)]
     beds = [p for p in beds if off_stadium(p)]
     rows, lights, beds = east_lakeside_clearance(rows, lights, beds)
+    rows, lights, beds = activity_court_clearance(rows, lights, beds)
 
     # The materials forecourt carries its own tree grilles. Leave the stair
     # axis and the northern parking strip clear of generated lawn planting.
@@ -660,13 +716,25 @@ if __name__ == '__main__':
     parser.add_argument(
         '--grid', type=Path, help='reuse a local decoded grid during layout iteration'
     )
+    parser.add_argument(
+        '--activity-court',
+        action='store_true',
+        help='clear the student centre drives and reseat lights in the existing layout',
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:
         if not args.grid:
             subprocess.run(
                 ['node', 'scripts/streetscape-ground.mjs', tmp], cwd=ROOT, check=True
             )
-        layout = generate(args.grid or Path(tmp))
+        grid = args.grid or Path(tmp)
+        if args.activity_court:
+            parking = json.loads((grid / 'parking.json').read_text())
+            layout = refit_activity_court(
+                read('streetscape'), parking['activityLampSeats']
+            )
+        else:
+            layout = generate(grid)
         print({key: len(rows) for key, rows in layout.items()})
         (DATA / 'streetscape.json').write_text(
             json.dumps(layout, separators=(',', ':')) + '\n'

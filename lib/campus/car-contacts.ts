@@ -21,6 +21,7 @@ const receivers: Readonly<Record<string, string>> = {
   'college/gym-cars': 'college/gym-west',
   'college/gym-south-cars': 'college/gym-plaza',
   'college/animal-cars': 'college/animal-walk',
+  'college/student-cars': 'college/student-bays',
   'college/agriculture-cars': 'college/agriculture-walk',
   'college/clinic-cars': 'college/clinic-walk',
   'college/life-cars': 'college/life-walk',

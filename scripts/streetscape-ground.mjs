@@ -111,8 +111,12 @@ async function sample(file, base) {
     const node = doc.nodes[index];
     if (node.extras?.GXU_Shrubs)
       parking.shrubs.push(...JSON.parse(node.extras.GXU_Shrubs));
-    if (node.extras?.GXU_LampSeats)
-      parking.lampSeats.push(...JSON.parse(node.extras.GXU_LampSeats));
+    if (node.extras?.GXU_LampSeats) {
+      const posts = JSON.parse(node.extras.GXU_LampSeats);
+      parking.lampSeats.push(...posts);
+      if (node.extras.GXU_Fitment === 'college/student-walk')
+        parking.activityLampSeats = posts;
+    }
     if (node.extras?.GXU_CourtTrees)
       parking.trees.push(...JSON.parse(node.extras.GXU_CourtTrees));
     if (node.extras?.GXU_Parking) {
