@@ -449,6 +449,7 @@ def source(scene, look):
         'college/student-curb': 'campusPavement',
         'college/student-bays': 'campusPavement',
         'college/student-cars': 'campusVehicle',
+        'college/animal-wing': 'campusFitment',
         'college/sports-walk': 'campusPavement',
         'college/sports-stone': 'campusPavement',
         'college/sports-cars': 'campusVehicle',

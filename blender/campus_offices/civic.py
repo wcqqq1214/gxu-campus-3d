@@ -36,4 +36,8 @@ def build(b, datum, C, detail, ordinary):
     mesh.add_part('实拍可见立面', relief(key, datum, C, detail))
     if key in {'759337787', '759147086', '759096563', '11564704', '1501460942'}:
         mesh.add_part('多角度屋体、窗框与门厅', full_details(key, datum, C, detail))
+    if key == '11564704':
+        from animal_wing import apply_mesh
+
+        apply_mesh(mesh, datum)
     return mesh

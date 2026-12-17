@@ -369,6 +369,8 @@ def bays(slab, m, cars, frame, link, z):
 
 
 def animal(scene, b, ground):
+    from animal_wing import animal_wing
+
     frame = entrance(b)
     z = b['elevation']
     link = link_surface(scene, frame, 'animal')
@@ -413,3 +415,4 @@ def animal(scene, b, ground):
         {},
     )
     yield 'animal-lights', '南门顶灯', frame.place(lights), 'buildings', {}
+    yield from animal_wing(scene, b, ground)
